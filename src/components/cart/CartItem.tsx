@@ -5,9 +5,7 @@ import { deliverySummary, formatTL, itemTotal } from "@/lib/cart-utils";
 import { deliveryLabel, deliverySummary as deliveryLine } from "@/lib/delivery/labels";
 import type { CatalogAvailabilityVerdict } from "@/lib/availability";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
-
-/** New cart items carry a real /products/... path; older ones a gradient class. */
-const isPhoto = (image: string) => image.startsWith("/");
+import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 
 function QtyControl({
   value,

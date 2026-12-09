@@ -12,17 +12,56 @@
 
 /** folder under /public/products  ->  real filenames present there */
 const FOLDER_IMAGES: Record<string, string[]> = {
-  "yas-pastalar": ["yaspasta1.jpg", "yaspasta2.jpg", "yaspasta3.jpg"],
-  "adet-pastalar": ["adetpasta1.jpg", "adetpasta4.jpg", "adetpasta10.jpg"],
-  "mini-lezzetler": ["minilezzet1.jpg"],
-  "kuru-pastalar": ["kurupasta4.jpg"],
+  // order matters: the nth product of a category gets the nth photo
+  "yas-pastalar": [
+    "cilekli-cikolatali-pasta.jpg",
+    "cilekli-beyaz-cikolatali-pasta.jpg",
+    "meyveli-katli-pasta.jpg",
+    "kestaneli-pasta.jpg",
+    "sacher-pasta.jpg",
+    "limonlu-pasta.jpg",
+    "fistikli-cikolatali-pasta.jpg",
+    "fistikli-cilekli-pasta.jpg",
+    "orman-meyveli-cikolatali-pasta.jpg",
+    "visneli-cikolatali-pasta.jpg",
+    "meyveli-bademli-pasta.jpg",
+    "kakaolu-cikolatali-pasta.jpg",
+    "meyveli-sarlot-pasta.jpg",
+    "cikolatali-pasta.jpg",
+  ],
+  "adet-pastalar": [
+    "cilekli-adet-pasta.jpg",
+    "meyveli-adet-pasta.jpg",
+    "limonlu-frambuazli-adet-pasta.jpg",
+    "cikolatali-dilim-pasta.jpg",
+    "muzlu-rulo-adet-pasta.jpg",
+    "sacher-adet-pasta.jpg",
+    "kestaneli-fistikli-adet-pasta.jpg",
+    "fistikli-cilekli-adet-pasta.jpg",
+    "kivili-cilekli-adet-pasta.jpg",
+    "yer-fistikli-cikolatali-adet-pasta.jpg",
+  ],
+  // no shop category of their own yet
+  "baton-pastalar": ["muzlu-beyaz-cikolatali-baton.jpg", "cikolatali-cilekli-baton.jpg", "frambuazli-baton.jpg"],
+  "mini-lezzetler": ["minilezzet1.jpg", "lotus-puf.jpg"],
+  "kuru-pastalar": [
+    "sade-kurabiye.jpg",
+    "sirli-kurabiye.jpg",
+    "pudrali-ay-kurabiye.jpg",
+    "lotuslu-kurabiye.jpg",
+    "cikolata-soslu-kurabiye.jpg",
+    "cikolata-dolgulu-kurabiye.jpg",
+    "kakaolu-cicek-kurabiye.jpg",
+    "cikolata-kapli-kurabiye.jpg",
+    "cikolatali-burgu-kurabiye.jpg",
+  ],
   "borekler-ve-mayalilar": ["borek2.jpg"],
   kekler: ["kekler3.jpg"],
   "sutlu-tatlilar": ["sutlu3.jpg"],
   "serbetli-tatlilar": ["serbetli4.jpg"],
   cikolatalar: ["cikolatalar1-detay.jpg"],
-  atistirmaliklar: ["atistirmaliklar3.jpg"],
-  "ozel-gun-pastalari": [], // not shot yet
+  atistirmaliklar: [], // no photo now: products keep the gradient placeholder
+  "ozel-gun-pastalari": ["yilbasi-pastasi-4-6-kisilik.jpg", "yilbasi-pastasi-8-10-kisilik.jpg"],
 };
 
 /** product `categorySlug` -> /public/products folder (identical unless listed) */
@@ -72,4 +111,15 @@ export function imageFromFolders(folders: string[], n = 0): string | null {
   const all = folders.flatMap((folder) => imagesForFolder(folder));
   if (all.length === 0) return null;
   return all[n % all.length];
+}
+
+/**
+ * A product image value that is a photo: a demo photo here (/products/...)
+ * or a panel product's photo in Storage (https://…, D45) — anything else is
+ * a gradient class fragment, the placeholder for products without a photo.
+ * The Storage address is served through next/image (next.config allows that
+ * one bucket only).
+ */
+export function isPhotoSrc(src: string): boolean {
+  return src.startsWith("/") || /^https?:\/\//.test(src);
 }

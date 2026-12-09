@@ -22,13 +22,13 @@ type ResolvedImage = { src: string; position: string };
  * the same 4:3 frame, and these square studio shots keep their tops (lattice,
  * strawberry) only when the crop leans upward.
  */
-const CAMPAIGN_FALLBACK_DEFAULT: ResolvedImage = { src: "/products/adet-pastalar/adetpasta10.jpg", position: "50% 32%" };
+const CAMPAIGN_FALLBACK_DEFAULT: ResolvedImage = { src: "/products/adet-pastalar/cilekli-adet-pasta.jpg", position: "50% 45%" };
 const CAMPAIGN_FALLBACK_RULES: { keywords: string[]; image: ResolvedImage }[] = [
   { keywords: ["çikolata", "cikolata"], image: { src: "/products/cikolatalar/cikolatalar1-detay.jpg", position: "50% 55%" } },
-  { keywords: ["kahve", "kuru pasta", "kurabiye"], image: { src: "/products/kuru-pastalar/kurupasta4.jpg", position: "50% 50%" } },
+  { keywords: ["kahve", "kuru pasta", "kurabiye"], image: { src: "/products/kuru-pastalar/lotuslu-kurabiye.jpg", position: "50% 50%" } },
   {
     keywords: ["kutlama", "doğum günü", "dogum gunu", "özel gün", "ozel gun", "pasta"],
-    image: { src: "/products/adet-pastalar/adetpasta4.jpg", position: "50% 38%" },
+    image: { src: "/products/adet-pastalar/meyveli-adet-pasta.jpg", position: "50% 45%" },
   },
 ];
 

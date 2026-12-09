@@ -14,9 +14,7 @@ import { earliestLabel } from "@/lib/delivery/labels";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { ProductFulfillment, type FulfillmentSelection } from "./ProductFulfillment";
 import { SampleDataNote } from "@/components/delivery/SampleDataNote";
-
-/** demo photo (public path) vs. a gradient class fragment */
-const isPhoto = (src: string) => src.startsWith("/");
+import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 
 const VARIANT_TITLE: Record<string, string> = {
   serving: "Boyut Seçin",

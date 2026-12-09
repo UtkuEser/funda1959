@@ -495,8 +495,8 @@ export const homeCategories: HomeCategory[] = [
   {
     name: "Pastalar",
     href: "/lezzetlerimiz/yas-pastalar",
-    image: "/products/yas-pastalar/yaspasta3.jpg",
-    alt: "Çikolata yapraklarıyla çevrili, kakaolu yaş pasta",
+    image: "/products/yas-pastalar/cilekli-cikolatali-pasta.jpg",
+    alt: "Çilek ve çikolata parçalarıyla süslenmiş çikolatalı yaş pasta",
     links: [
       { label: "Yaş Pastalar", href: "/lezzetlerimiz/yas-pastalar" },
       { label: "Adet Pastalar", href: "/lezzetlerimiz/adet-pastalar" },
@@ -563,7 +563,8 @@ export const giftCollections = [
     description: "Çayın yanına yakışan kurabiye ve mini tatlı derlemeleri.",
     href: "/lezzetlerimiz/kuru-pastalar",
     gradient: "from-[#EAD9C0] to-[#D2B78E]",
-    image: imageFromFolders(["atistirmaliklar", "kuru-pastalar"], 0),
+    // atıştırmalıklar has no photo now: a different kurabiye than "Özel Kutular" above
+    image: imageFromFolders(["atistirmaliklar", "kuru-pastalar"], 3),
   },
 ];
 
