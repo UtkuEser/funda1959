@@ -24,10 +24,24 @@ export function isQrMenuManagementOpen(): boolean {
 
 /**
  * The address printed in the QR code. `PUBLIC_SITE_URL` (e.g.
- * https://funda1959.com) names the live site; without it the address this
- * panel was opened on is used and marked temporary (a QR code for localhost or
- * a Preview address must not be printed).
+ * https://funda1959.com) names the live site. Without it the address is
+ * marked temporary (a QR code for localhost or a Preview address must not be
+ * printed) and is, on Vercel, the stable one Vercel itself provides — the
+ * branch address on Preview, the production domain on Production — never the
+ * address of one deployment (it stops showing the newest version after the
+ * next push). Elsewhere: the address this panel was opened on.
  */
+function vercelStableOrigin(): string | null {
+  const host =
+    process.env.VERCEL_ENV === "production"
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+      : process.env.VERCEL_ENV === "preview"
+        ? process.env.VERCEL_BRANCH_URL
+        : undefined;
+  const h = host?.trim();
+  return h && /^[a-z0-9.-]+$/i.test(h) ? `https://${h}` : null;
+}
+
 export function qrMenuAddress(requestOrigin: string | null): { url: string; temporary: boolean } {
   const configured = process.env.PUBLIC_SITE_URL?.trim();
   if (configured) {
@@ -40,5 +54,5 @@ export function qrMenuAddress(requestOrigin: string | null): { url: string; temp
       /* not a URL — fall through */
     }
   }
-  return { url: `${requestOrigin ?? ""}${QR_MENU_PATH}`, temporary: true };
+  return { url: `${vercelStableOrigin() ?? requestOrigin ?? ""}${QR_MENU_PATH}`, temporary: true };
 }

@@ -186,7 +186,7 @@ async function QrMenuSection({ scope }: { scope: AdminScope }) {
           canSave: false,
           canUpload: false,
           notice:
-            "Kurulum eksik: QR menü tabloları bu veritabanında yok — migration 0017_qr_menu.sql uygulanmadı. Uygulanana kadar hiçbir şey kaydedilmez; müşteri menüsü “Menü hazırlanıyor” gösterir.",
+            "Kurulum eksik: QR menü tabloları bu veritabanında yok — migration 0017_qr_menu.sql uygulanmadı. Uygulanana kadar hiçbir şey kaydedilmez; müşteri menüsü “Menü hazırlanıyor” gösterir. Kurulum: Supabase SQL Editor'da önce 0017_qr_menu.sql, ardından menü aktarımı supabase/seed/qr_menu_import_2026_12.sql.",
         };
       } else if (err instanceof QrMenuStoreUnavailableError || err instanceof DataEnvironmentError) {
         setup = { canSave: false, canUpload: false, notice: "Kayıt yapılamaz: bu ortamda kullanılabilir bir veritabanı bağlantısı yok." };

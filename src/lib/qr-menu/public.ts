@@ -35,7 +35,16 @@ const shared = globalThis as unknown as {
   __fundaQrMenu?: { at: number; categories: PublicMenuCategory[] };
   __fundaQrMenuInflight?: Promise<PublicMenu>;
   __fundaQrMenuGeneration?: number;
+  __fundaQrMenuNotReadyLoggedAt?: number;
 };
+
+/** Once a minute per instance at most: the QR menu tables are missing in the connected project. */
+function logNotReady(): void {
+  const now = Date.now();
+  if (now - (shared.__fundaQrMenuNotReadyLoggedAt ?? 0) < 60_000) return;
+  shared.__fundaQrMenuNotReadyLoggedAt = now;
+  console.error("[qr-menu] public menu empty: QR menu tables missing in the connected project (migration 0017 not applied)");
+}
 
 export function invalidatePublicMenu(): void {
   delete shared.__fundaQrMenu;
@@ -83,8 +92,12 @@ export async function readPublicMenu(): Promise<PublicMenu> {
       if ((shared.__fundaQrMenuGeneration ?? 0) === generation) shared.__fundaQrMenu = { at: Date.now(), categories };
       return { status: "ok", categories };
     } catch (err) {
-      // only on Vercel (the developer machine falls back to the local file)
-      if (err instanceof QrMenuNotReadyError) return { status: "not_ready" };
+      // only on Vercel (the developer machine falls back to the local file):
+      // the page says "Menü hazırlanıyor"; the log says why
+      if (err instanceof QrMenuNotReadyError) {
+        logNotReady();
+        return { status: "not_ready" };
+      }
       console.error("[qr-menu] public read failed", { error: (err as Error).message?.slice(0, 300) });
       // the last good menu is better than an error page in the shop
       return hit ? { status: "ok", categories: hit.categories } : { status: "unavailable" };
