@@ -5,7 +5,7 @@ import { qrJson, qrMenuErrorResponse, qrMenuGate } from "@/lib/qr-menu/http";
 export const dynamic = "force-dynamic";
 
 /**
- * POST { id?, expectedVersion?, clientRequestId?, name, isPublished } —
+ * POST { id?, expectedVersion?, clientRequestId?, name, isPublished, sectionId? } —
  * create (no id; the same clientRequestId again returns the first row) or
  * update a QR menu category (Merkez only). The answer is the saved state.
  */

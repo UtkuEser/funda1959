@@ -151,7 +151,7 @@ async function QrMenuSection({ scope }: { scope: AdminScope }) {
   const proto = h.get("x-forwarded-proto") ?? (host && /^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? "http" : "https");
   const address = qrMenuAddress(host ? `${proto}://${host}` : null);
 
-  let state: QrMenuAdminState = { categories: [], items: [] };
+  let state: QrMenuAdminState = { sections: [], categories: [], items: [] };
   let setup: QrMenuSetup;
   if (!isQrMenuManagementOpen()) {
     setup = { canSave: false, canUpload: false, notice: "QR menü yönetimi bu ortamda kapalı (yalnızca test ortamında açık). Açılması ayrı bir değişiklik ve onay gerektirir." };

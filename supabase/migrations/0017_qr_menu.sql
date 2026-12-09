@@ -9,18 +9,22 @@
 --     product_prices, branch_product_status or orders, and nothing here is read
 --     by the shop, the cart or an order. A QR menu price or visibility change
 --     never changes a shop price, a stock status or an order;
---   * categories and items; each has its own sort order and its own published
---     flag. An item has one base price, optional extra options with their own
+--   * two levels: main categories ("sections": Kahvaltılar, Başlangıçlar, …,
+--     shown on the opening page with their own photo) hold categories
+--     (Çorbalar, Aperatifler, …), which hold items. A category belongs to one
+--     section or to none (then listed under "Diğer"). Every level has its own
+--     sort order and published flag. An item has one base price, optional extra options with their own
 --     price (e.g. "Dondurmalı" 390 next to the base 300) and an optional short
 --     note (e.g. a choice to make when ordering). The public menu shows an
 --     item only when the item AND its category are published (view
---     qr_menu_public); a published category with no visible item doesn't
+--     qr_menu_public) and, for a category in a section, that section is
+--     published too; a published category with no visible item doesn't
 --     appear;
 --   * there is NO delete (like the shop's panel products, D45): an entry is
 --     taken off the menu by unpublishing it;
 --   * photos: objects in the public Storage bucket `qr-menu-images` under
---     items/<uuid>.<ext>; one object per upload, never reused by two items
---     (unique image_path). The app checks each file's content before storing
+--     items/<uuid>.<ext> (items) and sections/<uuid>.<ext> (main categories);
+--     one object per upload, never reused (unique image_path). The app checks each file's content before storing
 --     it and deletes the replaced object after the save;
 --   * writes only from the server (service role, RPCs below) and only for
 --     Merkez (actor_account 'merkez'); RLS on, no policies, nothing granted to
@@ -55,12 +59,15 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- qr_menu_categories
+-- qr_menu_sections — the main categories of the opening page
 -- ---------------------------------------------------------------------------
-create table if not exists public.qr_menu_categories (
+create table if not exists public.qr_menu_sections (
   id                uuid        primary key default gen_random_uuid(),
+  -- the section's address: /qr-menu/<slug>; set once, from the name
+  slug              text        not null,
   name              text        not null,
   sort_order        integer     not null default 0,
+  image_path        text,
   is_published      boolean     not null default false,
   version           integer     not null default 1,
   client_request_id text        not null,
@@ -69,6 +76,63 @@ create table if not exists public.qr_menu_categories (
   updated_at        timestamptz not null default now(),
   updated_by        text        not null
 );
+
+alter table public.qr_menu_sections drop constraint if exists qr_menu_sections_slug_check;
+alter table public.qr_menu_sections add constraint qr_menu_sections_slug_check
+  check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(slug) <= 40);
+alter table public.qr_menu_sections drop constraint if exists qr_menu_sections_slug_key;
+alter table public.qr_menu_sections add constraint qr_menu_sections_slug_key unique (slug);
+alter table public.qr_menu_sections drop constraint if exists qr_menu_sections_name_check;
+alter table public.qr_menu_sections add constraint qr_menu_sections_name_check
+  check (length(btrim(name)) between 1 and 40 and name = btrim(name));
+alter table public.qr_menu_sections drop constraint if exists qr_menu_sections_image_check;
+alter table public.qr_menu_sections add constraint qr_menu_sections_image_check
+  check (image_path is null
+         or image_path ~ '^sections/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$');
+alter table public.qr_menu_sections drop constraint if exists qr_menu_sections_image_key;
+alter table public.qr_menu_sections add constraint qr_menu_sections_image_key unique (image_path);
+alter table public.qr_menu_sections drop constraint if exists qr_menu_sections_request_key;
+alter table public.qr_menu_sections add constraint qr_menu_sections_request_key unique (client_request_id);
+alter table public.qr_menu_sections drop constraint if exists qr_menu_sections_request_check;
+alter table public.qr_menu_sections add constraint qr_menu_sections_request_check check (length(client_request_id) between 8 and 80);
+alter table public.qr_menu_sections drop constraint if exists qr_menu_sections_by_check;
+alter table public.qr_menu_sections add constraint qr_menu_sections_by_check
+  check (length(btrim(created_by)) > 0 and length(btrim(updated_by)) > 0);
+
+create unique index if not exists qr_menu_sections_name_key on public.qr_menu_sections (lower(name));
+
+drop trigger if exists qr_menu_sections_set_updated_at on public.qr_menu_sections;
+create trigger qr_menu_sections_set_updated_at
+  before update on public.qr_menu_sections
+  for each row execute function public.set_updated_at();
+
+alter table public.qr_menu_sections enable row level security;
+revoke all on table public.qr_menu_sections from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- qr_menu_categories (the sub-categories of a section)
+-- ---------------------------------------------------------------------------
+create table if not exists public.qr_menu_categories (
+  id                uuid        primary key default gen_random_uuid(),
+  name              text        not null,
+  sort_order        integer     not null default 0,
+  -- its main category; null = in none (listed under "Diğer")
+  section_id        uuid,
+  is_published      boolean     not null default false,
+  version           integer     not null default 1,
+  client_request_id text        not null,
+  created_at        timestamptz not null default now(),
+  created_by        text        not null,
+  updated_at        timestamptz not null default now(),
+  updated_by        text        not null
+);
+
+-- a table created by an earlier draft of this file gets the section link
+alter table public.qr_menu_categories add column if not exists section_id uuid;
+alter table public.qr_menu_categories drop constraint if exists qr_menu_categories_section_fkey;
+alter table public.qr_menu_categories add constraint qr_menu_categories_section_fkey
+  foreign key (section_id) references public.qr_menu_sections (id) on delete restrict;
+create index if not exists qr_menu_categories_section_idx on public.qr_menu_categories (section_id, sort_order);
 
 alter table public.qr_menu_categories drop constraint if exists qr_menu_categories_name_check;
 alter table public.qr_menu_categories add constraint qr_menu_categories_name_check
@@ -157,19 +221,30 @@ alter table public.qr_menu_items enable row level security;
 revoke all on table public.qr_menu_items from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- qr_menu_public — the ONLY read the public menu makes: published items of
--- published categories. No audit fields, no hidden entries.
+-- qr_menu_public / qr_menu_public_sections — the ONLY reads the public menu
+-- makes: published items of published categories (in a published section, or
+-- in none), and the published sections. No audit fields, no hidden entries.
 -- ---------------------------------------------------------------------------
 create or replace view public.qr_menu_public
 with (security_invoker = true) as
   select c.id as category_id, c.name as category_name, c.sort_order as category_sort,
-         i.id, i.name, i.description, i.price, i.options, i.note, i.image_path, i.sort_order
+         i.id, i.name, i.description, i.price, i.options, i.note, i.image_path, i.sort_order,
+         c.section_id as category_section_id
     from public.qr_menu_categories c
     join public.qr_menu_items i on i.category_id = c.id
-   where c.is_published and i.is_published;
+    left join public.qr_menu_sections s on s.id = c.section_id
+   where c.is_published and i.is_published and (c.section_id is null or s.is_published);
+
+create or replace view public.qr_menu_public_sections
+with (security_invoker = true) as
+  select s.id, s.slug, s.name, s.sort_order, s.image_path
+    from public.qr_menu_sections s
+   where s.is_published;
 
 revoke all on table public.qr_menu_public from public, anon, authenticated;
 grant select on table public.qr_menu_public to service_role;
+revoke all on table public.qr_menu_public_sections from public, anon, authenticated;
+grant select on table public.qr_menu_public_sections to service_role;
 
 -- ---------------------------------------------------------------------------
 -- qr_menu_admin_state — everything (hidden entries too), for the Merkez panel
@@ -182,9 +257,17 @@ security definer
 set search_path = public
 as $$
   select jsonb_build_object(
+    'sections', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', s.id, 'slug', s.slug, 'name', s.name, 'sort_order', s.sort_order,
+               'image_path', s.image_path, 'is_published', s.is_published,
+               'version', s.version, 'updated_at', s.updated_at, 'updated_by', s.updated_by)
+             order by s.sort_order, s.name, s.id)
+        from qr_menu_sections s), '[]'::jsonb),
     'categories', coalesce((
       select jsonb_agg(jsonb_build_object(
-               'id', c.id, 'name', c.name, 'sort_order', c.sort_order, 'is_published', c.is_published,
+               'id', c.id, 'name', c.name, 'sort_order', c.sort_order, 'section_id', c.section_id,
+               'is_published', c.is_published,
                'version', c.version, 'updated_at', c.updated_at, 'updated_by', c.updated_by)
              order by c.sort_order, c.name, c.id)
         from qr_menu_categories c), '[]'::jsonb),
@@ -235,10 +318,84 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- qr_menu_save_section — a main category: create (same client_request_id ->
+-- same row) or update (expected_version must match). Merkez only.
+-- p_payload: { actor_account, actor, client_request_id?, id?, expected_version?,
+--              name, slug (create only; the address never changes), is_published,
+--              image: "keep" | "set" | "remove", image_path (for "set") }
+-- Answer: { saved_id, duplicate, previous_image_path, state } — the app
+-- deletes previous_image_path after this commits.
+-- ---------------------------------------------------------------------------
+create or replace function public.qr_menu_save_section(p_payload jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_actor text := nullif(btrim(coalesce(p_payload->>'actor', '')), '');
+  v_req   text := btrim(coalesce(p_payload->>'client_request_id', ''));
+  v_id    uuid;
+  v_name  text := btrim(coalesce(p_payload->>'name', ''));
+  v_slug  text := btrim(coalesce(p_payload->>'slug', ''));
+  v_pub   boolean := coalesce((p_payload->>'is_published')::boolean, false);
+  v_image text := coalesce(p_payload->>'image', 'keep');
+  v_path  text := nullif(p_payload->>'image_path', '');
+  v_row   qr_menu_sections%rowtype;
+  v_prev  text;
+begin
+  if p_payload->>'actor_account' is distinct from 'merkez' or v_actor is null then
+    raise exception 'forbidden';
+  end if;
+  if v_image not in ('keep', 'set', 'remove') or (v_image = 'set') <> (v_path is not null) then
+    raise exception 'invalid_fields';
+  end if;
+  begin
+    v_id := nullif(btrim(coalesce(p_payload->>'id', '')), '')::uuid;
+  exception when invalid_text_representation then
+    raise exception 'not_found';
+  end;
+
+  if v_id is null then
+    if length(v_req) not between 8 and 80 then raise exception 'invalid_request_id'; end if;
+    perform pg_advisory_xact_lock(hashtextextended('qr_menu_section_request:' || v_req, 0));
+    select * into v_row from qr_menu_sections where client_request_id = v_req;
+    if found then
+      return jsonb_build_object('saved_id', v_row.id, 'duplicate', true, 'previous_image_path', null,
+                                'state', public.qr_menu_admin_state());
+    end if;
+    if exists (select 1 from qr_menu_sections where lower(name) = lower(v_name) or slug = v_slug) then
+      raise exception 'name_taken';
+    end if;
+    insert into qr_menu_sections (slug, name, sort_order, image_path, is_published, client_request_id, created_by, updated_by)
+    values (v_slug, v_name, coalesce((select max(sort_order) from qr_menu_sections), 0) + 10,
+            case when v_image = 'set' then v_path end, v_pub, v_req, v_actor, v_actor)
+    returning * into v_row;
+    return jsonb_build_object('saved_id', v_row.id, 'duplicate', false, 'previous_image_path', null,
+                              'state', public.qr_menu_admin_state());
+  end if;
+
+  select * into v_row from qr_menu_sections where id = v_id for update;
+  if not found then raise exception 'not_found'; end if;
+  if v_row.version is distinct from (p_payload->>'expected_version')::integer then raise exception 'version_conflict'; end if;
+  if exists (select 1 from qr_menu_sections where lower(name) = lower(v_name) and id <> v_id) then raise exception 'name_taken'; end if;
+  v_prev := case when v_image in ('set', 'remove') then v_row.image_path end;
+  update qr_menu_sections
+     set name = v_name, is_published = v_pub,
+         image_path = case v_image when 'keep' then image_path when 'set' then v_path else null end,
+         version = version + 1, updated_by = v_actor
+   where id = v_id;
+  return jsonb_build_object('saved_id', v_id, 'duplicate', false, 'previous_image_path', v_prev,
+                            'state', public.qr_menu_admin_state());
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- qr_menu_save_category — create (same client_request_id -> same row) or
 -- update (expected_version must match). Merkez only.
 -- p_payload: { actor_account, actor, client_request_id?, id?, expected_version?,
---              name, is_published }
+--              name, is_published, section_id? (left out on an update =
+--              unchanged; null = no main category) }
 -- ---------------------------------------------------------------------------
 create or replace function public.qr_menu_save_category(p_payload jsonb)
 returns jsonb
@@ -252,6 +409,7 @@ declare
   v_id    uuid;
   v_name  text := btrim(coalesce(p_payload->>'name', ''));
   v_pub   boolean := coalesce((p_payload->>'is_published')::boolean, false);
+  v_sec   uuid;
   v_row   qr_menu_categories%rowtype;
 begin
   if p_payload->>'actor_account' is distinct from 'merkez' or v_actor is null then
@@ -262,6 +420,14 @@ begin
   exception when invalid_text_representation then
     raise exception 'not_found';
   end;
+  begin
+    v_sec := nullif(btrim(coalesce(p_payload->>'section_id', '')), '')::uuid;
+  exception when invalid_text_representation then
+    raise exception 'section_not_found';
+  end;
+  if v_sec is not null and not exists (select 1 from qr_menu_sections where id = v_sec) then
+    raise exception 'section_not_found';
+  end if;
 
   if v_id is null then
     if length(v_req) not between 8 and 80 then raise exception 'invalid_request_id'; end if;
@@ -271,8 +437,8 @@ begin
       return jsonb_build_object('saved_id', v_row.id, 'duplicate', true, 'state', public.qr_menu_admin_state());
     end if;
     if exists (select 1 from qr_menu_categories where lower(name) = lower(v_name)) then raise exception 'name_taken'; end if;
-    insert into qr_menu_categories (name, sort_order, is_published, client_request_id, created_by, updated_by)
-    values (v_name, coalesce((select max(sort_order) from qr_menu_categories), 0) + 10, v_pub, v_req, v_actor, v_actor)
+    insert into qr_menu_categories (name, sort_order, section_id, is_published, client_request_id, created_by, updated_by)
+    values (v_name, coalesce((select max(sort_order) from qr_menu_categories), 0) + 10, v_sec, v_pub, v_req, v_actor, v_actor)
     returning * into v_row;
     return jsonb_build_object('saved_id', v_row.id, 'duplicate', false, 'state', public.qr_menu_admin_state());
   end if;
@@ -282,7 +448,9 @@ begin
   if v_row.version is distinct from (p_payload->>'expected_version')::integer then raise exception 'version_conflict'; end if;
   if exists (select 1 from qr_menu_categories where lower(name) = lower(v_name) and id <> v_id) then raise exception 'name_taken'; end if;
   update qr_menu_categories
-     set name = v_name, is_published = v_pub, version = version + 1, updated_by = v_actor
+     set name = v_name, is_published = v_pub,
+         section_id = case when p_payload ? 'section_id' then v_sec else section_id end,
+         version = version + 1, updated_by = v_actor
    where id = v_id;
   return jsonb_build_object('saved_id', v_id, 'duplicate', false, 'state', public.qr_menu_admin_state());
 end;
@@ -387,7 +555,7 @@ $$;
 -- qr_menu_reorder — the full new order of the categories, or of one
 -- category's items. The list must name exactly the current entries (someone
 -- added or moved one meanwhile -> order_conflict). Merkez only.
--- p_payload: { actor_account, actor, kind: "categories" | "items", category_id?, ids: [uuid, …] }
+-- p_payload: { actor_account, actor, kind: "sections" | "categories" | "items", category_id?, ids: [uuid, …] }
 -- ---------------------------------------------------------------------------
 create or replace function public.qr_menu_reorder(p_payload jsonb)
 returns jsonb
@@ -415,7 +583,16 @@ begin
   end;
   if cardinality(v_ids) <> (select count(distinct x) from unnest(v_ids) x) then raise exception 'invalid_fields'; end if;
 
-  if v_kind = 'categories' then
+  if v_kind = 'sections' then
+    perform 1 from qr_menu_sections for update;
+    select coalesce(array_agg(id order by id), '{}') into v_current from qr_menu_sections;
+    if v_current is distinct from (select coalesce(array_agg(x order by x), '{}') from unnest(v_ids) x) then
+      raise exception 'order_conflict';
+    end if;
+    update qr_menu_sections s set sort_order = o.n * 10
+      from unnest(v_ids) with ordinality as o(id, n)
+     where s.id = o.id and s.sort_order is distinct from o.n * 10;
+  elsif v_kind = 'categories' then
     perform 1 from qr_menu_categories for update;
     select coalesce(array_agg(id order by id), '{}') into v_current from qr_menu_categories;
     if v_current is distinct from (select coalesce(array_agg(x order by x), '{}') from unnest(v_ids) x) then
@@ -459,6 +636,8 @@ on conflict (id) do update
 revoke all on function public.qr_menu_admin_state() from public, anon, authenticated;
 grant execute on function public.qr_menu_admin_state() to service_role;
 revoke all on function public.qr_menu_place_item(uuid, integer, boolean) from public, anon, authenticated;
+revoke all on function public.qr_menu_save_section(jsonb) from public, anon, authenticated;
+grant execute on function public.qr_menu_save_section(jsonb) to service_role;
 revoke all on function public.qr_menu_save_category(jsonb) from public, anon, authenticated;
 grant execute on function public.qr_menu_save_category(jsonb) to service_role;
 revoke all on function public.qr_menu_save_item(jsonb) from public, anon, authenticated;

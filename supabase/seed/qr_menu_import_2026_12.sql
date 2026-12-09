@@ -1,5 +1,6 @@
 -- Funda 1959 — QR menü aktarımı (Merkez'in gönderdiği menü listesi, 2026-12-05)
--- 29 kategori, 201 ürün; liste sırası ve kategori içi ürün sırası korunur.
+-- 5 ana kategori, 29 alt kategori, 201 ürün; liste sırası ve kategori içi
+-- ürün sırası korunur.
 --
 -- Önce migration 0017_qr_menu.sql uygulanmış olmalı. TEST projesinde, SQL
 -- editöründe bu dosyanın tamamını bir kez çalıştırın.
@@ -15,6 +16,16 @@
 -- * Kategoriler YAYINDA, ürünler "görünür" işaretli eklenir: aktarımdan sonra
 --   müşteri menüsü (/qr-menu) hepsini gösterir. Gizlemek admin > QR Menü'den
 --   kategori/ürün düzenlenerek yapılır.
+-- * İki seviye: ana kategori (açılış ekranı) → alt kategori → ürün.
+--   KAHVALTILAR: Kahvaltı Tabakları (listedeki "Kahvaltılar"), Yumurtalar,
+--   Omletler, Tostlar, Gözlemeler · BAŞLANGIÇLAR: Çorbalar, Aperatifler ·
+--   ANA YEMEKLER: Sandviçler, Makarnalar, Salatalar, Basmati Kaseler, Dürümler,
+--   Krepler, Quesadilla, Burgerler, Pizzalar, Yoğurtlu Yemekler, Schnitzel,
+--   Tavuk Yemekleri, Et Yemekleri · TATLILAR: Pastalar ve Tatlılar (listedeki
+--   "Tatlılar"), Sütlü Tatlılar · İÇECEKLER: Sıcak İçecekler, Espresso Bazlı
+--   Kahveler, Doğal Soğuk Çaylar, Limonatalar, Frozen & Milkshake, Italian
+--   Sodas, Soğuk İçecekler. Ana kategoriler adresle (slug) eşleşir; hepsi
+--   admin'den değiştirilebilir.
 -- * Listedeki yorumlar: "Browni / Islak Kek / Sacher — Dondurmalı" fiyatları
 --   seçenek olarak (temel fiyat + "Dondurmalı"); "Brioche / kruvasan üstü —
 --   Lütfen hamur seçiniz" notu yalnız Kahvaltı Tabağı 1–3'e; Yumurtalar'daki
@@ -28,9 +39,32 @@ truncate qr_import_result;
 do $import$
 declare
   v_data  jsonb := $json${
+ "sections": [
+  {
+   "slug": "kahvaltilar",
+   "name": "Kahvaltılar"
+  },
+  {
+   "slug": "baslangiclar",
+   "name": "Başlangıçlar"
+  },
+  {
+   "slug": "ana-yemekler",
+   "name": "Ana Yemekler"
+  },
+  {
+   "slug": "tatlilar",
+   "name": "Tatlılar"
+  },
+  {
+   "slug": "icecekler",
+   "name": "İçecekler"
+  }
+ ],
  "categories": [
   {
    "name": "ÇORBALAR",
+   "section": "baslangiclar",
    "items": [
     {
      "name": "Günün Çorbası",
@@ -49,7 +83,8 @@ declare
    ]
   },
   {
-   "name": "KAHVALTILAR",
+   "name": "KAHVALTI TABAKLARI",
+   "section": "kahvaltilar",
    "items": [
     {
      "name": "Ev Böreği (Adet)",
@@ -132,6 +167,7 @@ declare
   },
   {
    "name": "YUMURTALAR",
+   "section": "kahvaltilar",
    "items": [
     {
      "name": "Sahanda Yumurta",
@@ -172,6 +208,7 @@ declare
   },
   {
    "name": "OMLETLER",
+   "section": "kahvaltilar",
    "items": [
     {
      "name": "Sade Omlet",
@@ -226,6 +263,7 @@ declare
   },
   {
    "name": "TOSTLAR",
+   "section": "kahvaltilar",
    "items": [
     {
      "name": "Kaşarlı Peynirli Tost",
@@ -287,6 +325,7 @@ declare
   },
   {
    "name": "GÖZLEMELER",
+   "section": "kahvaltilar",
    "items": [
     {
      "name": "Beyaz Peynirli Gözleme",
@@ -320,6 +359,7 @@ declare
   },
   {
    "name": "APERATİFLER",
+   "section": "baslangiclar",
    "items": [
     {
      "name": "Parmak Patates",
@@ -367,6 +407,7 @@ declare
   },
   {
    "name": "SANDVİÇLER",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Hindi Füme Sandviç",
@@ -414,6 +455,7 @@ declare
   },
   {
    "name": "MAKARNALAR",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Penne Arabiata",
@@ -454,6 +496,7 @@ declare
   },
   {
    "name": "SALATALAR",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Hellim Salata",
@@ -487,6 +530,7 @@ declare
   },
   {
    "name": "BASMATİ KASELER",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Soya Soslu Tavuk Kase",
@@ -534,6 +578,7 @@ declare
   },
   {
    "name": "DÜRÜMLER",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Tavuk Dürüm",
@@ -574,6 +619,7 @@ declare
   },
   {
    "name": "KREPLER",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Sebzeli Krep",
@@ -600,6 +646,7 @@ declare
   },
   {
    "name": "QUESEDILLA",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Tavuklu Quesadilla",
@@ -619,6 +666,7 @@ declare
   },
   {
    "name": "BURGERLER",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Çıtır Tavuk Burger",
@@ -666,6 +714,7 @@ declare
   },
   {
    "name": "PİZZALAR",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Margherita Pizza",
@@ -734,6 +783,7 @@ declare
   },
   {
    "name": "YOĞURTLU YEMEKLER",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Yoğurtlu Tavuk Sarma",
@@ -774,6 +824,7 @@ declare
   },
   {
    "name": "SCHNITZEL",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Tavuk Schnitzel",
@@ -807,6 +858,7 @@ declare
   },
   {
    "name": "TAVUK YEMEKLERİ",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Tavuk Stroganoff",
@@ -847,6 +899,7 @@ declare
   },
   {
    "name": "ET YEMEKLERİ",
+   "section": "ana-yemekler",
    "items": [
     {
      "name": "Güveçte Köfte",
@@ -886,7 +939,8 @@ declare
    ]
   },
   {
-   "name": "TATLILAR",
+   "name": "PASTALAR VE TATLILAR",
+   "section": "tatlilar",
    "items": [
     {
      "name": "Yaş Pasta",
@@ -1089,6 +1143,7 @@ declare
   },
   {
    "name": "SÜTLÜ TATLILAR",
+   "section": "tatlilar",
    "items": [
     {
      "name": "Fırın Sütlaç",
@@ -1171,6 +1226,7 @@ declare
   },
   {
    "name": "SICAK İÇECEKLER",
+   "section": "icecekler",
    "items": [
     {
      "name": "Çay",
@@ -1274,6 +1330,7 @@ declare
   },
   {
    "name": "ESPRESSO BAZLI KAHVELER",
+   "section": "icecekler",
    "items": [
     {
      "name": "Espresso",
@@ -1356,6 +1413,7 @@ declare
   },
   {
    "name": "DOĞAL SOĞUK ÇAYLAR",
+   "section": "icecekler",
    "items": [
     {
      "name": "Teakina Hibiskus – Orman Meyveli Demleme Çay",
@@ -1389,6 +1447,7 @@ declare
   },
   {
    "name": "LİMONATALAR",
+   "section": "icecekler",
    "items": [
     {
      "name": "Limonata",
@@ -1422,6 +1481,7 @@ declare
   },
   {
    "name": "FROZEN & MILKSHAKE",
+   "section": "icecekler",
    "items": [
     {
      "name": "Karadut & Karpuz",
@@ -1462,6 +1522,7 @@ declare
   },
   {
    "name": "ITALIAN SODAS",
+   "section": "icecekler",
    "items": [
     {
      "name": "Mint Lime",
@@ -1495,6 +1556,7 @@ declare
   },
   {
    "name": "SOĞUK İÇECEKLER",
+   "section": "icecekler",
    "items": [
     {
      "name": "Portakal Suyu Taze Sıkım",
@@ -1605,6 +1667,8 @@ declare
   it      jsonb;
   ii      bigint;
   v_cat   uuid;
+  v_sec   uuid;
+  sc      jsonb;
   v_res   jsonb;
   v_found integer;
 begin
@@ -1613,7 +1677,22 @@ begin
     raise exception 'Bu aktarım yalnız test projesi içindir (app_environment = %).', coalesce(v_env, 'yok');
   end if;
 
+  -- the main categories first (matched by address), in the list's order
+  for sc in select value from jsonb_array_elements(v_data->'sections') loop
+    if exists (select 1 from public.qr_menu_sections where slug = sc->>'slug') then
+      insert into qr_import_result values ('ana kategori', sc->>'name', sc->>'name', 'mevcut');
+    else
+      v_res := public.qr_menu_save_section(jsonb_build_object(
+        'actor_account', 'merkez', 'actor', v_actor,
+        'client_request_id', 'qrimp-s-' || (sc->>'slug'),
+        'slug', sc->>'slug', 'name', sc->>'name', 'is_published', true, 'image', 'keep'));
+      insert into qr_import_result values ('ana kategori', sc->>'name', sc->>'name',
+        case when (v_res->>'duplicate')::boolean then 'mevcut' else 'eklendi' end);
+    end if;
+  end loop;
+
   for c, ci in select value, ordinality from jsonb_array_elements(v_data->'categories') with ordinality loop
+    select id into v_sec from public.qr_menu_sections where slug = c->>'section';
     select id into v_cat from public.qr_menu_categories where lower(name) = lower(c->>'name');
     if found then
       insert into qr_import_result values ('kategori', c->>'name', c->>'name', 'mevcut');
@@ -1621,7 +1700,7 @@ begin
       v_res := public.qr_menu_save_category(jsonb_build_object(
         'actor_account', 'merkez', 'actor', v_actor,
         'client_request_id', 'qrimp-c-' || md5(c->>'name'),
-        'name', c->>'name', 'is_published', true));
+        'name', c->>'name', 'section_id', v_sec, 'is_published', true));
       v_cat := (v_res->>'saved_id')::uuid;
       insert into qr_import_result values ('kategori', c->>'name', c->>'name',
         case when (v_res->>'duplicate')::boolean then 'mevcut' else 'eklendi' end);
@@ -1649,7 +1728,11 @@ begin
     end loop;
   end loop;
 
-  -- every listed category and item is now in the database, in its category
+  -- every listed main category, category and item is now in the database
+  select count(*) into v_found
+    from jsonb_array_elements(v_data->'sections') ss
+    join public.qr_menu_sections qs on qs.slug = ss->>'slug';
+  if v_found <> 5 then raise exception 'Doğrulama: % / 5 ana kategori bulundu; hiçbir şey kaydedilmedi.', v_found; end if;
   select count(*) into v_found
     from jsonb_array_elements(v_data->'categories') cc
     join public.qr_menu_categories qc on lower(qc.name) = lower(cc->>'name');
@@ -1664,7 +1747,12 @@ end
 $import$;
 
 -- sonuç: bu çalıştırmada eklenen / zaten var olan, ve veritabanındaki toplamlar
-select 'kategori' as kayit,
+select 'ana kategori' as kayit,
+       count(*) filter (where result = 'eklendi') as eklenen,
+       count(*) filter (where result = 'mevcut') as zaten_vardi
+  from qr_import_result where kind = 'ana kategori'
+union all
+select 'kategori',
        count(*) filter (where result = 'eklendi') as eklenen,
        count(*) filter (where result = 'mevcut') as zaten_vardi
   from qr_import_result where kind = 'kategori'
@@ -1673,6 +1761,8 @@ select 'ürün',
        count(*) filter (where result = 'eklendi'),
        count(*) filter (where result = 'mevcut')
   from qr_import_result where kind = 'ürün'
+union all
+select 'toplam ana kategori (veritabanı)', (select count(*) from public.qr_menu_sections), null
 union all
 select 'toplam kategori (veritabanı)', (select count(*) from public.qr_menu_categories), null
 union all

@@ -6,7 +6,7 @@
  * (SUPER_ADMIN). Hiding the tab is not the boundary; the database refuses any
  * actor but "merkez" as well.
  *
- * A photo arrives with the item's save (one request, one explicit "Kaydet"):
+ * A photo arrives with the item's (or main category's) save (one request, one explicit "Kaydet"):
  * its content is checked here, it is stored under a fresh path, then the row
  * is saved. If the save fails the new object is deleted again; after a save
  * that replaced or removed a photo the old object is deleted. Nothing is kept
@@ -18,7 +18,17 @@ import type { AdminScope } from "../admin/access";
 import { readImageHeader } from "../image-header";
 import { isQrMenuManagementOpen } from "./config";
 import { invalidatePublicMenu } from "./public";
-import { checkCategory, checkItem, isUuid, qrImageProblem, QR_IMAGE_RULES, type QrFieldErrors, type QrMenuAdminState } from "./rules";
+import {
+  checkCategory,
+  checkItem,
+  checkSection,
+  isUuid,
+  qrImageProblem,
+  QR_IMAGE_RULES,
+  QR_MENU_OTHER,
+  type QrFieldErrors,
+  type QrMenuAdminState,
+} from "./rules";
 import { qrImageStorage, qrMenuImageUrl } from "./storage";
 import { currentQrMenuMode, withQrMenuStore, type QrMenuMode } from "./source";
 import { qrMenuStore, type Actor, type AdminStateRow } from "./store";
@@ -56,10 +66,22 @@ function actorOf(scope: AdminScope): Actor {
 
 export function toAdminState(row: AdminStateRow): QrMenuAdminState {
   return {
+    sections: (row.sections ?? []).map((s) => ({
+      id: s.id,
+      slug: s.slug,
+      name: s.name,
+      sortOrder: s.sort_order,
+      imageUrl: s.image_path ? qrMenuImageUrl(s.image_path) : null,
+      isPublished: s.is_published,
+      version: s.version,
+      updatedAt: s.updated_at,
+      updatedBy: s.updated_by,
+    })),
     categories: (row.categories ?? []).map((c) => ({
       id: c.id,
       name: c.name,
       sortOrder: c.sort_order,
+      sectionId: c.section_id ?? null,
       isPublished: c.is_published,
       version: c.version,
       updatedAt: c.updated_at,
@@ -101,7 +123,7 @@ export async function photoBucketReady(scope: AdminScope): Promise<boolean> {
 
 export async function saveCategory(
   scope: AdminScope,
-  raw: { id?: unknown; expectedVersion?: unknown; clientRequestId?: unknown; name?: unknown; isPublished?: unknown },
+  raw: { id?: unknown; expectedVersion?: unknown; clientRequestId?: unknown; name?: unknown; isPublished?: unknown; sectionId?: unknown },
 ): Promise<{ state: QrMenuAdminState; savedId: string; duplicate: boolean }> {
   const actor = actorOf(scope);
   const checked = checkCategory(raw);
@@ -140,6 +162,54 @@ function checkPhoto(bytes: Uint8Array, declaredType: string | null): { mime: str
   return { mime, ext: header.type === "jpeg" ? "jpg" : header.type };
 }
 
+export async function saveSection(
+  scope: AdminScope,
+  raw: { id?: unknown; expectedVersion?: unknown; clientRequestId?: unknown; name?: unknown; isPublished?: unknown },
+  image: ImageChange,
+): Promise<{ state: QrMenuAdminState; savedId: string; duplicate: boolean }> {
+  const actor = actorOf(scope);
+  const checked = checkSection(raw);
+  if ("errors" in checked) throw new QrMenuValidationError(checked.errors);
+  const id = raw.id === undefined || raw.id === null || raw.id === "" ? null : raw.id;
+  if (id !== null && !isUuid(id)) throw new QrMenuValidationError({ form: "Ana kategori bulunamadı." });
+  // "Diğer" is the page for categories without a main category: its address stays free
+  if (id === null && checked.value.slug === QR_MENU_OTHER.slug) throw new QrMenuValidationError({ name: "Bu ad ayrılmış; başka bir ad seçin." });
+  const clientRequestId = id === null ? requestIdOf(raw.clientRequestId) : null;
+  if (id === null && !clientRequestId) throw new QrMenuValidationError({ form: "İstek kimliği geçersiz; sayfayı yenileyin." });
+  const expectedVersion = id === null ? null : versionOf(raw.expectedVersion);
+  if (id !== null && expectedVersion === null) throw new QrMenuValidationError({ form: "Sürüm bilgisi eksik; sayfayı yenileyin." });
+  if (id === null && image.kind === "remove") throw new QrMenuValidationError({ form: "Geçersiz istek." });
+
+  const newPath = await storePhoto(image, "sections");
+  let res: Awaited<ReturnType<typeof qrMenuStore.saveSection>>;
+  try {
+    ({ value: res } = await withQrMenuStore((s) =>
+      s.saveSection({ actor, clientRequestId, id, expectedVersion, ...checked.value, image: image.kind, imagePath: newPath }),
+    ));
+  } catch (err) {
+    if (newPath) await removeQuietly([newPath], "rollback");
+    throw err;
+  }
+  if (res.duplicate && newPath) await removeQuietly([newPath], "duplicate");
+  if (res.previous_image_path) await removeQuietly([res.previous_image_path], "replaced");
+  invalidatePublicMenu();
+  return { state: toAdminState(res.state), savedId: res.saved_id, duplicate: res.duplicate };
+}
+
+/** Checks the photo, then stores it under a fresh path (null = no new photo). */
+async function storePhoto(image: ImageChange, folder: "items" | "sections"): Promise<string | null> {
+  if (image.kind !== "set") return null;
+  // photos go to Storage, which the local file mode (no 0017) doesn't have
+  if ((await currentQrMenuMode()) === "local") {
+    throw new QrImageRejectedError("Yerel kayıtta görsel yüklenemez; görsel yükleme migration 0017 uygulandıktan sonra açılır.");
+  }
+  const { mime, ext } = checkPhoto(image.bytes, image.declaredType);
+  // a fresh path per attempt: an object is never overwritten or shared
+  const path = `${folder}/${randomUUID()}.${ext}`;
+  await qrImageStorage.upload(path, image.bytes, mime);
+  return path;
+}
+
 export async function saveItem(
   scope: AdminScope,
   raw: {
@@ -168,17 +238,7 @@ export async function saveItem(
   if (id === null && image.kind === "remove") throw new QrMenuValidationError({ form: "Geçersiz istek." });
 
   // the photo is checked before anything is stored
-  let newPath: string | null = null;
-  if (image.kind === "set") {
-    // photos go to Storage, which the local file mode (no 0017) doesn't have
-    if ((await currentQrMenuMode()) === "local") {
-      throw new QrImageRejectedError("Yerel kayıtta görsel yüklenemez; görsel yükleme migration 0017 uygulandıktan sonra açılır.");
-    }
-    const { mime, ext } = checkPhoto(image.bytes, image.declaredType);
-    // a fresh path per attempt: an object is never overwritten or shared
-    newPath = `items/${randomUUID()}.${ext}`;
-    await qrImageStorage.upload(newPath, image.bytes, mime);
-  }
+  const newPath = await storePhoto(image, "items");
 
   let res: Awaited<ReturnType<typeof qrMenuStore.saveItem>>;
   try {
@@ -210,7 +270,7 @@ export async function reorder(
   raw: { kind?: unknown; categoryId?: unknown; ids?: unknown },
 ): Promise<{ state: QrMenuAdminState }> {
   const actor = actorOf(scope);
-  const kind = raw.kind === "categories" || raw.kind === "items" ? raw.kind : null;
+  const kind = raw.kind === "sections" || raw.kind === "categories" || raw.kind === "items" ? raw.kind : null;
   if (!kind) throw new QrMenuValidationError({ form: "Geçersiz istek." });
   if (!Array.isArray(raw.ids) || raw.ids.length > 1000 || !raw.ids.every(isUuid)) throw new QrMenuValidationError({ form: "Geçersiz sıralama." });
   const categoryId = kind === "items" ? raw.categoryId : null;

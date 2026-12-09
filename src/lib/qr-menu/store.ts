@@ -36,11 +36,12 @@ export type QrMenuRefusal =
   | "invalid_request_id"
   | "not_found"
   | "category_not_found"
+  | "section_not_found"
   | "version_conflict"
   | "name_taken"
   | "order_conflict";
 
-const KNOWN = new Set<string>(["forbidden", "invalid_fields", "invalid_request_id", "not_found", "category_not_found", "version_conflict", "name_taken", "order_conflict"]);
+const KNOWN = new Set<string>(["forbidden", "invalid_fields", "invalid_request_id", "not_found", "category_not_found", "section_not_found", "version_conflict", "name_taken", "order_conflict"]);
 
 /** A rule the database refused (`raise exception` text or a constraint). */
 export class QrMenuRefusedError extends Error {
@@ -86,10 +87,27 @@ async function rpc<T>(fn: string, body: unknown): Promise<T> {
 
 export type Actor = { account: "merkez"; name: string };
 
+/** A main category (ana kategori) — one tile on the opening page. */
+export type SectionRow = {
+  id: string;
+  slug: string;
+  name: string;
+  sort_order: number;
+  image_path: string | null;
+  is_published: boolean;
+  version: number;
+  updated_at: string;
+  updated_by: string;
+};
+
+export type PublicSectionRow = { id: string; slug: string; name: string; sort_order: number; image_path: string | null };
+
 export type CategoryRow = {
   id: string;
   name: string;
   sort_order: number;
+  /** its main category (qr_menu_sections.id), null = none yet */
+  section_id: string | null;
   is_published: boolean;
   version: number;
   updated_at: string;
@@ -112,7 +130,7 @@ export type ItemRow = {
   updated_by: string;
 };
 
-export type AdminStateRow = { categories: CategoryRow[]; items: ItemRow[] };
+export type AdminStateRow = { sections: SectionRow[]; categories: CategoryRow[]; items: ItemRow[] };
 
 export type PublicRow = {
   category_id: string;
@@ -126,6 +144,7 @@ export type PublicRow = {
   note: string | null;
   image_path: string | null;
   sort_order: number;
+  category_section_id: string | null;
 };
 
 export const qrMenuStore = {
@@ -137,12 +156,51 @@ export const qrMenuStore = {
     requireConfigured();
     try {
       return await supabaseRest<PublicRow[]>(
-        "/qr_menu_public?select=category_id,category_name,category_sort,id,name,description,price,options,note,image_path,sort_order" +
+        "/qr_menu_public?select=category_id,category_name,category_sort,id,name,description,price,options,note,image_path,sort_order,category_section_id" +
           "&order=category_sort.asc,category_name.asc,category_id.asc,sort_order.asc,name.asc,id.asc",
       );
     } catch (err) {
       throw translate(err);
     }
+  },
+
+  async publicSections(): Promise<PublicSectionRow[]> {
+    requireConfigured();
+    try {
+      return await supabaseRest<PublicSectionRow[]>(
+        "/qr_menu_public_sections?select=id,slug,name,sort_order,image_path&order=sort_order.asc,name.asc,id.asc",
+      );
+    } catch (err) {
+      throw translate(err);
+    }
+  },
+
+  async saveSection(input: {
+    actor: Actor;
+    clientRequestId: string | null;
+    id: string | null;
+    expectedVersion: number | null;
+    name: string;
+    /** used on create only; the address stays the same after a rename */
+    slug: string;
+    isPublished: boolean;
+    image: "keep" | "set" | "remove";
+    imagePath: string | null;
+  }): Promise<{ saved_id: string; duplicate: boolean; previous_image_path: string | null; state: AdminStateRow }> {
+    return rpc("qr_menu_save_section", {
+      p_payload: {
+        actor_account: input.actor.account,
+        actor: input.actor.name,
+        client_request_id: input.clientRequestId,
+        id: input.id,
+        expected_version: input.expectedVersion,
+        name: input.name,
+        slug: input.slug,
+        is_published: input.isPublished,
+        image: input.image,
+        image_path: input.imagePath,
+      },
+    });
   },
 
   async saveCategory(input: {
@@ -152,6 +210,8 @@ export const qrMenuStore = {
     expectedVersion: number | null;
     name: string;
     isPublished: boolean;
+    /** undefined = unchanged (an update); null = no main category */
+    sectionId?: string | null;
   }): Promise<{ saved_id: string; duplicate: boolean; state: AdminStateRow }> {
     return rpc("qr_menu_save_category", {
       p_payload: {
@@ -162,6 +222,7 @@ export const qrMenuStore = {
         expected_version: input.expectedVersion,
         name: input.name,
         is_published: input.isPublished,
+        ...(input.sectionId !== undefined ? { section_id: input.sectionId } : {}),
       },
     });
   },
@@ -202,7 +263,7 @@ export const qrMenuStore = {
     });
   },
 
-  async reorder(input: { actor: Actor; kind: "categories" | "items"; categoryId: string | null; ids: string[] }): Promise<{ state: AdminStateRow }> {
+  async reorder(input: { actor: Actor; kind: "sections" | "categories" | "items"; categoryId: string | null; ids: string[] }): Promise<{ state: AdminStateRow }> {
     return rpc("qr_menu_reorder", {
       p_payload: {
         actor_account: input.actor.account,

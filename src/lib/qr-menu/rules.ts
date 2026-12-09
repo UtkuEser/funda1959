@@ -14,10 +14,48 @@ export function isQrMenuPath(pathname: string): boolean {
   return pathname === QR_MENU_PATH || pathname.startsWith(`${QR_MENU_PATH}/`);
 }
 
+/**
+ * Two levels: a main category ("section": Kahvaltılar, Başlangıçlar, …) is a
+ * tile on the opening page (/qr-menu) and has its own page (/qr-menu/<slug>);
+ * it holds categories (Çorbalar, Aperatifler, …), which hold items. A
+ * category in no section is listed under "Diğer" (/qr-menu/diger).
+ */
+export type QrMenuSection = {
+  id: string;
+  /** the address: /qr-menu/<slug>; set once, from the first name */
+  slug: string;
+  name: string;
+  sortOrder: number;
+  /** the opening page's photo, null = none yet */
+  imageUrl: string | null;
+  isPublished: boolean;
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+};
+
+export const QR_MENU_OTHER = { slug: "diger", name: "Diğer" } as const;
+
+/** "Ana Yemekler" -> "ana-yemekler" (Turkish letters spelled out; 0017 checks the shape) */
+export function sectionSlug(name: string): string {
+  const map: Record<string, string> = { ç: "c", ğ: "g", ı: "i", i: "i", ö: "o", ş: "s", ü: "u", â: "a", î: "i", û: "u" };
+  return name
+    .toLocaleLowerCase("tr")
+    .replace(/[çğıiöşüâîû]/g, (ch) => map[ch] ?? ch)
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+}
+
 export type QrMenuCategory = {
   id: string;
   name: string;
   sortOrder: number;
+  /** its main category, null = none ("Diğer") */
+  sectionId: string | null;
   isPublished: boolean;
   version: number;
   updatedAt: string;
@@ -46,12 +84,13 @@ export type QrMenuItem = {
   updatedBy: string;
 };
 
-export type QrMenuAdminState = { categories: QrMenuCategory[]; items: QrMenuItem[] };
+export type QrMenuAdminState = { sections: QrMenuSection[]; categories: QrMenuCategory[]; items: QrMenuItem[] };
 
 /** One category as the public menu shows it (published, with at least one visible item). */
 export type PublicMenuCategory = {
   id: string;
   name: string;
+  sectionId: string | null;
   items: {
     id: string;
     name: string;
@@ -63,7 +102,17 @@ export type PublicMenuCategory = {
   }[];
 };
 
+/** One main category as the public menu shows it, with its categories that have something to show. */
+export type PublicMenuSection = {
+  id: string;
+  slug: string;
+  name: string;
+  imageUrl: string | null;
+  categories: PublicMenuCategory[];
+};
+
 export const QR_MENU_LIMITS = {
+  sectionName: 40,
   categoryName: 60,
   itemName: 80,
   description: 500,
@@ -128,7 +177,7 @@ export function parsePrice(input: unknown): number | null {
   return n > 0 && n <= QR_MENU_LIMITS.priceMax ? n : null;
 }
 
-export type CategoryInput = { name: string; isPublished: boolean };
+export type CategoryInput = { name: string; isPublished: boolean; sectionId?: string | null };
 export type ItemInput = {
   categoryId: string;
   name: string;
@@ -141,7 +190,7 @@ export type ItemInput = {
   options?: QrMenuOption[];
 };
 
-export type QrFieldErrors = Partial<Record<"name" | "description" | "price" | "categoryId" | "position" | "options" | "image" | "form", string>>;
+export type QrFieldErrors = Partial<Record<"name" | "description" | "price" | "categoryId" | "position" | "options" | "section" | "image" | "form", string>>;
 
 /** At most 6 options, labels 1–40 characters and distinct, prices like the base price (0017 qr_menu_options_valid). */
 export function checkOptions(raw: unknown): { value: QrMenuOption[] } | { error: string } {
@@ -164,14 +213,33 @@ export function checkOptions(raw: unknown): { value: QrMenuOption[] } | { error:
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 
-export function checkCategory(raw: { name?: unknown; isPublished?: unknown }): { value: CategoryInput } | { errors: QrFieldErrors } {
+export type SectionInput = { name: string; isPublished: boolean };
+
+export function checkSection(raw: { name?: unknown; isPublished?: unknown }): { value: SectionInput & { slug: string } } | { errors: QrFieldErrors } {
+  const name = cleanLine(raw.name);
+  const errors: QrFieldErrors = {};
+  if (name === null) errors.name = "Ana kategori adında geçersiz karakter var.";
+  else if (!name) errors.name = "Ana kategori adını yazın.";
+  else if (name.length > QR_MENU_LIMITS.sectionName) errors.name = `Ana kategori adı en fazla ${QR_MENU_LIMITS.sectionName} karakter olabilir.`;
+  else if (!sectionSlug(name)) errors.name = "Ad en az bir harf ya da rakam içermeli.";
+  if (Object.keys(errors).length || name === null) return { errors };
+  return { value: { name, isPublished: raw.isPublished === true, slug: sectionSlug(name) } };
+}
+
+export function checkCategory(raw: { name?: unknown; isPublished?: unknown; sectionId?: unknown }): { value: CategoryInput } | { errors: QrFieldErrors } {
   const name = cleanLine(raw.name);
   const errors: QrFieldErrors = {};
   if (name === null) errors.name = "Kategori adında geçersiz karakter var.";
   else if (!name) errors.name = "Kategori adını yazın.";
   else if (name.length > QR_MENU_LIMITS.categoryName) errors.name = `Kategori adı en fazla ${QR_MENU_LIMITS.categoryName} karakter olabilir.`;
+  // undefined = leave the main category as it is; null / "" = none
+  let sectionId: string | null | undefined;
+  if (raw.sectionId === undefined) sectionId = undefined;
+  else if (raw.sectionId === null || raw.sectionId === "") sectionId = null;
+  else if (isUuid(raw.sectionId)) sectionId = raw.sectionId;
+  else errors.section = "Geçerli bir ana kategori seçin.";
   if (Object.keys(errors).length || name === null) return { errors };
-  return { value: { name, isPublished: raw.isPublished === true } };
+  return { value: { name, isPublished: raw.isPublished === true, ...(sectionId !== undefined ? { sectionId } : {}) } };
 }
 
 export function checkItem(raw: {

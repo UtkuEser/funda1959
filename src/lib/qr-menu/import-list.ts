@@ -17,17 +17,23 @@ if (typeof window !== "undefined") {
 export const IMPORT_SOURCE = "supabase/seed/qr_menu_import_2026_12.sql";
 
 export type ImportItem = { name: string; description: string | null; price: number; options: QrMenuOption[]; note: string | null };
-export type ImportCategory = { name: string; items: ImportItem[] };
+/** `section` = the main category's slug (ImportSection.slug), null = none */
+export type ImportCategory = { name: string; section: string | null; items: ImportItem[] };
+export type ImportSection = { slug: string; name: string };
+export type ImportList = { sections: ImportSection[]; categories: ImportCategory[] };
 
 /** The import file's menu list; throws when it can't be read (nothing is invented instead). */
-export async function readImportList(): Promise<ImportCategory[]> {
+export async function readImportList(): Promise<ImportList> {
   const sql = await readFile(path.join(process.cwd(), IMPORT_SOURCE), "utf8");
   const json = /\$json\$([\s\S]*?)\$json\$/.exec(sql)?.[1];
   if (!json) throw new Error(`${IMPORT_SOURCE}: menu list not found`);
-  const parsed = JSON.parse(json) as { categories?: ImportCategory[] };
+  const parsed = JSON.parse(json) as { sections?: ImportSection[]; categories?: ImportCategory[] };
   if (!Array.isArray(parsed.categories)) throw new Error(`${IMPORT_SOURCE}: categories missing`);
-  return parsed.categories.map((c) => ({
+  if (!Array.isArray(parsed.sections)) throw new Error(`${IMPORT_SOURCE}: sections missing`);
+  const sections = parsed.sections.map((s) => ({ slug: String(s.slug), name: String(s.name) }));
+  const categories = parsed.categories.map((c) => ({
     name: String(c.name),
+    section: typeof c.section === "string" && c.section ? c.section : null,
     items: (c.items ?? []).map((i) => ({
       name: String(i.name),
       description: i.description ?? null,
@@ -36,4 +42,5 @@ export async function readImportList(): Promise<ImportCategory[]> {
       note: i.note ?? null,
     })),
   }));
+  return { sections, categories };
 }

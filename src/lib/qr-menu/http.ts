@@ -13,8 +13,9 @@ import { resolveAdminScope, type AdminScope } from "../admin/access";
 import { isSameOrigin } from "../customer-auth/next";
 import { PersistenceUnavailableError, assertPersistentWrite, logPersistenceRefusal } from "../persistence";
 import { DataEnvironmentError } from "../supabase-server";
-import { QrImageRejectedError, QrMenuAccessError, QrMenuClosedError, QrMenuValidationError } from "./admin";
+import { QrImageRejectedError, QrMenuAccessError, QrMenuClosedError, QrMenuValidationError, type ImageChange } from "./admin";
 import { isQrMenuManagementOpen } from "./config";
+import { QR_IMAGE_RULES } from "./rules";
 import { QrImageStorageError } from "./storage";
 import { QrMenuNotReadyError, QrMenuRefusedError, QrMenuStoreUnavailableError } from "./store";
 
@@ -55,9 +56,49 @@ const REFUSAL: Record<string, { status: number; error: string; field?: string }>
   name_taken: { status: 409, error: "Bu adla bir kategori zaten var.", field: "name" },
   not_found: { status: 404, error: "Kayıt bulunamadı. Sayfayı yenileyin." },
   category_not_found: { status: 400, error: "Kategori bulunamadı.", field: "categoryId" },
+  section_not_found: { status: 400, error: "Ana kategori bulunamadı. Sayfayı yenileyin.", field: "section" },
   invalid_request_id: { status: 400, error: "İstek kimliği geçersiz; sayfayı yenileyin." },
   invalid_fields: { status: 400, error: "Bilgiler geçersiz." },
 };
+
+const TOO_BIG = "Görsel en fazla 4 MB olabilir.";
+
+/**
+ * A save with an optional photo, as multipart/form-data:
+ *   payload — JSON object with image: "keep" | "set" | "remove"
+ *   file    — the photo, only with image "set"
+ * An oversized body is refused before it is read.
+ */
+export async function readPhotoForm(request: Request): Promise<{ payload: Record<string, unknown>; image: ImageChange } | NextResponse> {
+  // a little room for the fields
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > QR_IMAGE_RULES.maxBytes + 64 * 1024) return qrJson({ error: TOO_BIG, fields: { image: TOO_BIG } }, 413);
+
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return qrJson({ error: "Geçersiz istek." }, 400);
+  }
+
+  let payload: Record<string, unknown>;
+  try {
+    const raw = form.get("payload");
+    const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+    payload = parsed as Record<string, unknown>;
+  } catch {
+    return qrJson({ error: "Geçersiz istek." }, 400);
+  }
+
+  if (payload.image === "set") {
+    const file = form.get("file");
+    if (!(file instanceof File)) return qrJson({ error: "Görsel seçin.", fields: { image: "Görsel seçin." } }, 400);
+    if (file.size > QR_IMAGE_RULES.maxBytes) return qrJson({ error: TOO_BIG, fields: { image: TOO_BIG } }, 413);
+    return { payload, image: { kind: "set", bytes: new Uint8Array(await file.arrayBuffer()), declaredType: file.type || null } };
+  }
+  return { payload, image: payload.image === "remove" ? { kind: "remove" } : { kind: "keep" } };
+}
 
 export function qrMenuErrorResponse(err: unknown, where: string): NextResponse {
   if (err instanceof QrMenuClosedError) return qrJson({ error: CLOSED }, 503);

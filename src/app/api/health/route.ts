@@ -53,9 +53,11 @@ const TABLE_PROBES: { table: string; select: string; migration: string }[] = [
   { table: "catalog_storefront_products", select: "id,slug,image_path,sizes", migration: "0013" },
   { table: "product_visibility", select: "product_id,is_published", migration: "0014" },
   { table: "delivery_areas", select: "district,neighborhood,area_key,zone_id,branch_slug,delivery_enabled,updated_by,updated_at", migration: "0015" },
-  { table: "qr_menu_categories", select: "id,name,sort_order,is_published,version", migration: "0017" },
+  { table: "qr_menu_sections", select: "id,slug,name,sort_order,image_path,is_published,version", migration: "0017" },
+  { table: "qr_menu_categories", select: "id,name,sort_order,section_id,is_published,version", migration: "0017" },
   { table: "qr_menu_items", select: "id,category_id,name,description,price,options,note,image_path,sort_order,is_published,version", migration: "0017" },
-  { table: "qr_menu_public", select: "category_id,id,name,price,image_path", migration: "0017" },
+  { table: "qr_menu_public", select: "category_id,category_section_id,id,name,price,image_path", migration: "0017" },
+  { table: "qr_menu_public_sections", select: "id,slug,name,sort_order,image_path", migration: "0017" },
 ];
 
 export async function GET() {

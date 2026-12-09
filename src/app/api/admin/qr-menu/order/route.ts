@@ -5,8 +5,8 @@ import { qrJson, qrMenuErrorResponse, qrMenuGate } from "@/lib/qr-menu/http";
 export const dynamic = "force-dynamic";
 
 /**
- * POST { kind: "categories" | "items", categoryId?, ids: [...] } — the full
- * new order of the categories, or of one category's items (Merkez only). The
+ * POST { kind: "sections" | "categories" | "items", categoryId?, ids: [...] } — the full
+ * new order of the main categories, the categories, or of one category's items (Merkez only). The
  * list must name exactly the current entries; the answer is the saved state.
  */
 export async function POST(request: Request) {

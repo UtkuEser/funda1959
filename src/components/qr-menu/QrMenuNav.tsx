@@ -13,9 +13,10 @@ function headerHeight(bar: HTMLElement | null): number {
 }
 
 /**
- * The menu's category bar: one chip per category, the one being read
- * highlighted (follows the scroll), a tap jumps to that category. Sits inside
- * the sticky header; the sections offset themselves with scroll-margin.
+ * A main category's sub-category chips: one per category, the one being read
+ * highlighted (follows the scroll), a tap jumps to that category's heading.
+ * Sits inside the sticky header; the headings offset themselves with
+ * scroll-margin.
  */
 export function QrMenuNav({ categories }: { categories: NavCategory[] }) {
   const [active, setActive] = useState(categories[0]?.anchor ?? "");
@@ -91,10 +92,10 @@ export function QrMenuNav({ categories }: { categories: NavCategory[] }) {
   if (categories.length === 0) return null;
 
   return (
-    <nav aria-label="Kategoriler">
+    <nav aria-label="Alt kategoriler" className="border-t border-[#DCCDB2]/70">
       <div
         ref={barRef}
-        className="flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_right,transparent,#000_14px,#000_calc(100%-14px),transparent)]"
       >
         {categories.map((c) => {
           const isActive = c.anchor === active;
@@ -105,10 +106,10 @@ export function QrMenuNav({ categories }: { categories: NavCategory[] }) {
               data-anchor={c.anchor}
               aria-current={isActive ? "true" : undefined}
               onClick={(e) => jump(e, c.anchor)}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13.5px] font-medium leading-none transition-colors ${
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[14px] font-medium leading-none transition-colors ${
                 isActive
-                  ? "border-burgundy bg-burgundy text-cream-light"
-                  : "border-sand bg-white/70 text-warm-brown active:bg-cream"
+                  ? "border-burgundy/80 bg-burgundy/[.08] text-burgundy"
+                  : "border-[#D9C9AD] bg-[#F7F0E4]/80 text-warm-brown active:bg-cream"
               }`}
             >
               {c.name}
