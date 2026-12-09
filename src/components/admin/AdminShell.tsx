@@ -16,6 +16,7 @@ const NAV = [
   { key: "campaigns", label: "Kampanyalar" },
   { key: "funda-puan", label: "Funda Puan" },
   { key: "contact", label: "İletişim Talepleri" },
+  { key: "qr-menu", label: "QR Menü" },
   { key: "zones", label: "Teslimat Bölgeleri" },
   { key: "slots", label: "Teslimat Slotları" },
   { key: "branches", label: "Şubeler" },

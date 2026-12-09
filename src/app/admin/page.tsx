@@ -58,6 +58,14 @@ import {
 import { requireAdminScope, repoScope, type AdminScope } from "@/lib/admin/access";
 import { dayTime } from "@/lib/admin/format";
 import { isSectionAllowed } from "@/lib/admin/section-access";
+import { headers } from "next/headers";
+import { photoBucketReady, readAdminState } from "@/lib/qr-menu/admin";
+import { LOCAL_FILE } from "@/lib/qr-menu/local-store";
+import { isQrMenuManagementOpen, qrMenuAddress } from "@/lib/qr-menu/config";
+import { QrMenuNotReadyError, QrMenuStoreUnavailableError } from "@/lib/qr-menu/store";
+import { QR_MENU_PATH, type QrMenuAdminState } from "@/lib/qr-menu/rules";
+import { DataEnvironmentError } from "@/lib/supabase-server";
+import { AdminQrMenu, type QrMenuSetup } from "@/components/admin/AdminQrMenu";
 
 export const dynamic = "force-dynamic";
 
@@ -121,6 +129,7 @@ export default async function AdminPage({ searchParams }: Props) {
       {section === "campaigns" && <CampaignsSection scope={scope} />}
       {section === "funda-puan" && <FundaPointsSection scope={scope} />}
       {section === "contact" && <ContactRequestsSection scope={scope} />}
+      {section === "qr-menu" && <QrMenuSection scope={scope} />}
       {section === "prices" && <PricesSection scope={scope} />}
       {section === "product-new" && <ProductNewSection scope={scope} />}
       {section === "product-edit" && <ProductEditSection scope={scope} id={sp.id} />}
@@ -132,6 +141,73 @@ export default async function AdminPage({ searchParams }: Props) {
 }
 
 /* -------------------------------------------------------------------------- */
+
+async function QrMenuSection({ scope }: { scope: AdminScope }) {
+  // Reachable only for SUPER_ADMIN — see the section-access guard in AdminPage
+  // above; the QR menu service and APIs check the role again, and the database
+  // refuses any change not signed by "merkez".
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto") ?? (host && /^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? "http" : "https");
+  const address = qrMenuAddress(host ? `${proto}://${host}` : null);
+
+  let state: QrMenuAdminState = { categories: [], items: [] };
+  let setup: QrMenuSetup;
+  if (!isQrMenuManagementOpen()) {
+    setup = { canSave: false, canUpload: false, notice: "QR menü yönetimi bu ortamda kapalı (yalnızca test ortamında açık). Açılması ayrı bir değişiklik ve onay gerektirir." };
+  } else {
+    const [read, bucket] = await Promise.allSettled([readAdminState(scope), photoBucketReady(scope)]);
+    if (read.status === "fulfilled" && read.value.mode === "local") {
+      // developer machine, no QR menu tables: saved to the local file (local-store.ts)
+      state = read.value.state;
+      setup = {
+        canSave: true,
+        canUpload: false,
+        notice: `Yerel kayıt: QR menü tabloları bu veritabanında yok (migration 0017 uygulanmadı), bu yüzden değişiklikler bu bilgisayarda ${LOCAL_FILE} dosyasına kaydediliyor. Supabase'te ve Vercel'de görünmez; görsel yüklenemez.`,
+      };
+    } else if (read.status === "fulfilled") {
+      state = read.value.state;
+      if (bucket.status === "rejected") {
+        console.error("[admin] qr menu bucket check failed", (bucket.reason as Error)?.message);
+        setup = { canSave: true, canUpload: true, notice: "Görsel deposu şu an doğrulanamadı; görsel yüklemeyi deneyebilirsiniz, sunucu sonucu bildirir." };
+      } else if (!bucket.value) {
+        setup = {
+          canSave: true,
+          canUpload: false,
+          notice: "Kurulum eksik: görsel deposu (qr-menu-images) bu projede yok — migration 0017 tam uygulanmamış. Görselsiz kayıt yapılabilir; görsel yüklenemez.",
+        };
+      } else {
+        setup = { canSave: true, canUpload: true, notice: null };
+      }
+    } else {
+      const err = read.reason;
+      if (err instanceof QrMenuNotReadyError) {
+        setup = {
+          canSave: false,
+          canUpload: false,
+          notice:
+            "Kurulum eksik: QR menü tabloları bu veritabanında yok — migration 0017_qr_menu.sql uygulanmadı. Uygulanana kadar hiçbir şey kaydedilmez; müşteri menüsü “Menü hazırlanıyor” gösterir.",
+        };
+      } else if (err instanceof QrMenuStoreUnavailableError || err instanceof DataEnvironmentError) {
+        setup = { canSave: false, canUpload: false, notice: "Kayıt yapılamaz: bu ortamda kullanılabilir bir veritabanı bağlantısı yok." };
+      } else {
+        console.error("[admin] qr menu read failed", (err as Error)?.message);
+        setup = { canSave: false, canUpload: false, notice: "QR menü şu an okunamadı. Sayfayı yenileyip tekrar deneyin." };
+      }
+    }
+  }
+
+  return (
+    <>
+      <PageIntro>
+        Şubede masadaki QR koddan açılan menü. E-ticaret kataloğundan bağımsızdır: buradaki fiyat ve görünürlük değişiklikleri
+        sitedeki alışveriş fiyatlarını, stokları ve siparişleri etkilemez. Gizli kategori ve ürünler müşteri menüsünde görünmez.
+        Değişiklikler yalnızca Kaydet ile kalıcı olur.
+      </PageIntro>
+      <AdminQrMenu initial={state} setup={setup} menuUrl={address.url} menuUrlTemporary={address.temporary} previewPath={QR_MENU_PATH} />
+    </>
+  );
+}
 
 async function OverviewSection({ scope, date }: { scope: AdminScope; date: string }) {
   const branches = listBranches(repoScope(scope));

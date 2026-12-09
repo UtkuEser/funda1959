@@ -1,0 +1,44 @@
+/**
+ * QR menu — deployment switches. Server-only.
+ *
+ * Management (the panel's "QR Menü" tab and its APIs) follows the same rule as
+ * product management (D46): open on a developer machine and Vercel Preview
+ * (funda1959-test), closed on Production — every QR menu API answers 503
+ * there before reading the request. Opening it on Production is a separate
+ * change and approval.
+ *
+ * The public menu (/qr-menu) has no switch: it shows what the connected
+ * project's view returns, or "Menü hazırlanıyor" when there is nothing.
+ */
+
+import { expectedDataEnvironment } from "../supabase-server";
+import { QR_MENU_PATH } from "./rules";
+
+if (typeof window !== "undefined") {
+  throw new Error("qr-menu/config.ts must never be imported on the client");
+}
+
+export function isQrMenuManagementOpen(): boolean {
+  return expectedDataEnvironment() === "test";
+}
+
+/**
+ * The address printed in the QR code. `PUBLIC_SITE_URL` (e.g.
+ * https://funda1959.com) names the live site; without it the address this
+ * panel was opened on is used and marked temporary (a QR code for localhost or
+ * a Preview address must not be printed).
+ */
+export function qrMenuAddress(requestOrigin: string | null): { url: string; temporary: boolean } {
+  const configured = process.env.PUBLIC_SITE_URL?.trim();
+  if (configured) {
+    try {
+      const u = new URL(configured);
+      if (u.protocol === "https:" || u.protocol === "http:") {
+        return { url: `${u.origin}${QR_MENU_PATH}`, temporary: false };
+      }
+    } catch {
+      /* not a URL — fall through */
+    }
+  }
+  return { url: `${requestOrigin ?? ""}${QR_MENU_PATH}`, temporary: true };
+}

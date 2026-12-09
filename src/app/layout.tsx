@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
-import { SiteChrome } from "@/components/layout/SiteChrome";
-import { DeliveryProvider } from "@/lib/delivery/context";
-import { AddressSelectorDialog } from "@/components/delivery/AddressSelectorDialog";
-import { CartAddressWatcher } from "@/components/cart/CartAddressWatcher";
+import { RootChrome } from "@/components/layout/RootChrome";
 import { generateLocalBusinessSchema } from "@/lib/schema";
 
 const fraunces = Fraunces({
@@ -80,11 +77,8 @@ export default function RootLayout({
       <body
         className={`${fraunces.variable} ${inter.variable} font-sans bg-cream-light text-espresso antialiased`}
       >
-        <DeliveryProvider>
-          <SiteChrome>{children}</SiteChrome>
-          <AddressSelectorDialog />
-          <CartAddressWatcher />
-        </DeliveryProvider>
+        {/* shop chrome + providers; the QR menu (/qr-menu) renders without them */}
+        <RootChrome>{children}</RootChrome>
       </body>
     </html>
   );
