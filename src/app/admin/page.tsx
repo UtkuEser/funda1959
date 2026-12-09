@@ -61,7 +61,8 @@ import { isSectionAllowed } from "@/lib/admin/section-access";
 import { headers } from "next/headers";
 import { photoBucketReady, readAdminState } from "@/lib/qr-menu/admin";
 import { LOCAL_FILE } from "@/lib/qr-menu/local-store";
-import { isQrMenuManagementOpen, qrMenuAddress } from "@/lib/qr-menu/config";
+import { isQrMenuManagementOpen, qrMenuAddress, qrMenuStaticMode } from "@/lib/qr-menu/config";
+import { STATIC_MENU_EXPORTED_AT } from "@/lib/qr-menu/static-store";
 import { QrMenuNotReadyError, QrMenuStoreUnavailableError } from "@/lib/qr-menu/store";
 import { QR_MENU_PATH, type QrMenuAdminState } from "@/lib/qr-menu/rules";
 import { DataEnvironmentError } from "@/lib/supabase-server";
@@ -156,8 +157,18 @@ async function QrMenuSection({ scope }: { scope: AdminScope }) {
   if (!isQrMenuManagementOpen()) {
     setup = { canSave: false, canUpload: false, notice: "QR menü yönetimi bu ortamda kapalı (yalnızca test ortamında açık). Açılması ayrı bir değişiklik ve onay gerektirir." };
   } else {
-    const [read, bucket] = await Promise.allSettled([readAdminState(scope), photoBucketReady(scope)]);
-    if (read.status === "fulfilled" && read.value.mode === "local") {
+    const staticMode = qrMenuStaticMode();
+    // static menu mode has no photo bucket to check
+    const [read, bucket] = await Promise.allSettled([readAdminState(scope), staticMode ? Promise.resolve(false) : photoBucketReady(scope)]);
+    if (read.status === "fulfilled" && read.value.mode === "static") {
+      // Preview: the menu comes from the committed copy of the local menu (static-store.ts); nothing can be saved here
+      state = read.value.state;
+      setup = {
+        canSave: false,
+        canUpload: false,
+        notice: `Statik menü modu: bu ortamda QR menü, yerel panelden dışa aktarılan sabit dosyadan gösteriliyor (${STATIC_MENU_EXPORTED_AT.slice(0, 16).replace("T", " ")} UTC). Burada yapılan değişiklik kaydedilemez; menü yerel panelde düzenlenip scripts/export-qr-menu-static.mjs ile yeniden aktarılır.`,
+      };
+    } else if (read.status === "fulfilled" && read.value.mode === "local") {
       // developer machine, no QR menu tables: saved to the local file (local-store.ts)
       state = read.value.state;
       setup = {

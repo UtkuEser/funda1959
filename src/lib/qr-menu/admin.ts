@@ -16,7 +16,7 @@
 import { randomUUID } from "node:crypto";
 import type { AdminScope } from "../admin/access";
 import { readImageHeader } from "../image-header";
-import { isQrMenuManagementOpen } from "./config";
+import { isQrMenuManagementOpen, qrMenuStaticMode } from "./config";
 import { invalidatePublicMenu } from "./public";
 import {
   checkCategory,
@@ -30,6 +30,7 @@ import {
   type QrMenuAdminState,
 } from "./rules";
 import { qrImageStorage, qrMenuImageUrl } from "./storage";
+import { QrMenuStaticError } from "./static-store";
 import { currentQrMenuMode, withQrMenuStore, type QrMenuMode } from "./source";
 import { qrMenuStore, type Actor, type AdminStateRow } from "./store";
 
@@ -62,6 +63,13 @@ function actorOf(scope: AdminScope): Actor {
   if (!isQrMenuManagementOpen()) throw new QrMenuClosedError();
   if (scope.user.role !== "SUPER_ADMIN") throw new QrMenuAccessError();
   return { account: "merkez", name: scope.user.name };
+}
+
+/** Every save: the same checks, and in static menu mode a refusal before anything (a photo too) is stored. */
+function writerOf(scope: AdminScope): Actor {
+  const actor = actorOf(scope);
+  if (qrMenuStaticMode()) throw new QrMenuStaticError();
+  return actor;
 }
 
 export function toAdminState(row: AdminStateRow): QrMenuAdminState {
@@ -125,7 +133,7 @@ export async function saveCategory(
   scope: AdminScope,
   raw: { id?: unknown; expectedVersion?: unknown; clientRequestId?: unknown; name?: unknown; isPublished?: unknown; sectionId?: unknown },
 ): Promise<{ state: QrMenuAdminState; savedId: string; duplicate: boolean }> {
-  const actor = actorOf(scope);
+  const actor = writerOf(scope);
   const checked = checkCategory(raw);
   if ("errors" in checked) throw new QrMenuValidationError(checked.errors);
   const id = raw.id === undefined || raw.id === null || raw.id === "" ? null : raw.id;
@@ -167,7 +175,7 @@ export async function saveSection(
   raw: { id?: unknown; expectedVersion?: unknown; clientRequestId?: unknown; name?: unknown; isPublished?: unknown },
   image: ImageChange,
 ): Promise<{ state: QrMenuAdminState; savedId: string; duplicate: boolean }> {
-  const actor = actorOf(scope);
+  const actor = writerOf(scope);
   const checked = checkSection(raw);
   if ("errors" in checked) throw new QrMenuValidationError(checked.errors);
   const id = raw.id === undefined || raw.id === null || raw.id === "" ? null : raw.id;
@@ -226,7 +234,7 @@ export async function saveItem(
   },
   image: ImageChange,
 ): Promise<{ state: QrMenuAdminState; savedId: string; duplicate: boolean }> {
-  const actor = actorOf(scope);
+  const actor = writerOf(scope);
   const checked = checkItem(raw);
   if ("errors" in checked) throw new QrMenuValidationError(checked.errors);
   const id = raw.id === undefined || raw.id === null || raw.id === "" ? null : raw.id;
@@ -269,7 +277,7 @@ export async function reorder(
   scope: AdminScope,
   raw: { kind?: unknown; categoryId?: unknown; ids?: unknown },
 ): Promise<{ state: QrMenuAdminState }> {
-  const actor = actorOf(scope);
+  const actor = writerOf(scope);
   const kind = raw.kind === "sections" || raw.kind === "categories" || raw.kind === "items" ? raw.kind : null;
   if (!kind) throw new QrMenuValidationError({ form: "Geçersiz istek." });
   if (!Array.isArray(raw.ids) || raw.ids.length > 1000 || !raw.ids.every(isUuid)) throw new QrMenuValidationError({ form: "Geçersiz sıralama." });

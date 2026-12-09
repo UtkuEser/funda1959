@@ -18,6 +18,23 @@ if (typeof window !== "undefined") {
   throw new Error("qr-menu/config.ts must never be imported on the client");
 }
 
+/**
+ * Static menu mode: the QR menu (public page and panel) is read from
+ * static-menu.json (static-store.ts) instead of the database, and nothing can
+ * be saved. Chosen explicitly:
+ *   QR_MENU_SOURCE=static    on (any environment but Production)
+ *   QR_MENU_SOURCE=database  off
+ *   not set                  on for Vercel Preview only
+ * Never on Vercel Production, whatever is set.
+ */
+export function qrMenuStaticMode(): boolean {
+  if (process.env.VERCEL_ENV === "production") return false;
+  const chosen = process.env.QR_MENU_SOURCE?.trim().toLowerCase();
+  if (chosen === "static") return true;
+  if (chosen === "database") return false;
+  return process.env.VERCEL_ENV === "preview";
+}
+
 export function isQrMenuManagementOpen(): boolean {
   return expectedDataEnvironment() === "test";
 }

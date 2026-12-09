@@ -16,6 +16,7 @@ import { DataEnvironmentError } from "../supabase-server";
 import { QrImageRejectedError, QrMenuAccessError, QrMenuClosedError, QrMenuValidationError, type ImageChange } from "./admin";
 import { isQrMenuManagementOpen } from "./config";
 import { QR_IMAGE_RULES } from "./rules";
+import { QrMenuStaticError } from "./static-store";
 import { QrImageStorageError } from "./storage";
 import { QrMenuNotReadyError, QrMenuRefusedError, QrMenuStoreUnavailableError } from "./store";
 
@@ -23,6 +24,8 @@ const HEADERS = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollo
 
 const CLOSED = "QR menü yönetimi bu ortamda kapalı.";
 const FORBIDDEN = "Bu işlem için yetkiniz yok.";
+export const STATIC_MENU =
+  "Kaydedilmedi: bu ortamda QR menü sabit dosyadan gösteriliyor (statik menü modu), değişiklik kaydedilemez. Menü yerel panelde düzenlenip yeniden dışa aktarılır.";
 export const SETUP_MISSING = "Kaydedilemedi: QR menü kurulumu eksik (migration 0017 bu veritabanında uygulanmadı).";
 
 export function qrJson(body: unknown, status = 200): NextResponse {
@@ -112,6 +115,7 @@ export function qrMenuErrorResponse(err: unknown, where: string): NextResponse {
     return qrJson({ error: r.error, code: err.code, ...(r.field ? { fields: { [r.field]: r.error } } : {}) }, r.status);
   }
   if (err instanceof QrMenuNotReadyError) return qrJson({ error: SETUP_MISSING, code: "setup_required" }, 503);
+  if (err instanceof QrMenuStaticError) return qrJson({ error: STATIC_MENU, code: "static_menu" }, 409);
   if (err instanceof QrImageStorageError) {
     console.error(`[${where}] storage failed`, { error: err.message });
     if (err.bucketMissing) {

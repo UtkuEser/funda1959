@@ -106,6 +106,8 @@ export async function readPublicMenu(): Promise<PublicMenu> {
       const sections = group(value[0], value[1]);
       // the local file is read fresh each time (edits show at once, nothing to drop)
       if (mode === "local") return { status: "local", sections };
+      // static menu mode: in the deployment itself, nothing to keep
+      if (mode === "static") return { status: "ok", sections };
       if ((shared.__fundaQrMenuGeneration ?? 0) === generation) shared.__fundaQrMenu = { at: Date.now(), sections };
       return { status: "ok", sections };
     } catch (err) {

@@ -25,6 +25,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { readImportList } from "./import-list";
+import { publicRowsOf, publicSectionsOf } from "./static-store";
 import type { QrMenuOption } from "./rules";
 import {
   QrMenuRefusedError,
@@ -193,27 +194,11 @@ export const localQrMenuStore = {
   },
 
   async publicSections(): Promise<PublicSectionRow[]> {
-    const data = await exclusive(load);
-    return data.sections
-      .filter((s) => s.is_published)
-      .sort(byOrder)
-      .map((s) => ({ id: s.id, slug: s.slug, name: s.name, sort_order: s.sort_order, image_path: s.image_path }));
+    return publicSectionsOf(await exclusive(load));
   },
 
   async publicRows(): Promise<PublicRow[]> {
-    const data = await exclusive(load);
-    const shown = new Set(data.sections.filter((s) => s.is_published).map((s) => s.id));
-    // the view's rule: a hidden main category hides its categories
-    const cats = data.categories.filter((c) => c.is_published && (c.section_id === null || shown.has(c.section_id))).sort(byOrder);
-    return cats.flatMap((c) =>
-      data.items
-        .filter((i) => i.category_id === c.id && i.is_published)
-        .sort(byOrder)
-        .map((i) => ({
-          category_id: c.id, category_name: c.name, category_sort: c.sort_order, category_section_id: c.section_id, id: i.id, name: i.name,
-          description: i.description, price: i.price, options: i.options, note: i.note, image_path: i.image_path, sort_order: i.sort_order,
-        })),
-    );
+    return publicRowsOf(await exclusive(load));
   },
 
   async saveSection(input: {

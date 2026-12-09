@@ -1,6 +1,8 @@
 /**
  * Where the QR menu is read and saved — server-only.
  *
+ *   static menu mode (config.ts; Vercel
+ *   Preview by default)                     -> static-menu.json, read-only
  *   Vercel (Preview / Production)          -> the database only (0017), always
  *   developer machine, 0017 applied         -> the database
  *   developer machine, no Supabase or no
@@ -12,20 +14,24 @@
  */
 
 import { isServerlessRuntime } from "../persistence";
+import { qrMenuStaticMode } from "./config";
 import { isSupabaseConfigured } from "../supabase-server";
 import { localQrMenuStore } from "./local-store";
+import { staticQrMenuStore } from "./static-store";
 import { QrMenuNotReadyError, qrMenuStore } from "./store";
 
 if (typeof window !== "undefined") {
   throw new Error("qr-menu/source.ts must never be imported on the client");
 }
 
-export type QrMenuMode = "database" | "local";
+export type QrMenuMode = "database" | "local" | "static";
 type StoreApi = typeof qrMenuStore;
 
 const localAllowed = () => !isServerlessRuntime();
 
 export async function withQrMenuStore<T>(op: (store: StoreApi) => Promise<T>): Promise<{ value: T; mode: QrMenuMode }> {
+  // no database query and no setup check in static menu mode
+  if (qrMenuStaticMode()) return { value: await op(staticQrMenuStore), mode: "static" };
   if (localAllowed() && !isSupabaseConfigured()) return { value: await op(localQrMenuStore), mode: "local" };
   try {
     return { value: await op(qrMenuStore), mode: "database" };
