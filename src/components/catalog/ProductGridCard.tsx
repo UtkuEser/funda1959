@@ -4,8 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
 import { canQuickAddToCart, showsOldPrice, type CatalogProduct } from "@/lib/data";
-import { addToCart } from "@/lib/cart";
-import { planCartLine } from "@/lib/cart-fulfillment";
+import { useCartFlow } from "@/components/cart/CartFlowProvider";
 import { useDelivery } from "@/lib/delivery/context";
 import { deliveryLabel } from "@/lib/delivery/labels";
 import type { CatalogAvailabilityVerdict } from "@/lib/availability";
@@ -39,7 +38,8 @@ export function ProductGridCard({
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { context, isResolved, openSelector } = useDelivery();
+  const { isResolved, openSelector } = useDelivery();
+  const { requestAdd } = useCartFlow();
   const href = `/urunler/${product.slug}`;
   const quickAdd = canQuickAddToCart(product);
   const badges = showBadges ? badgesFor(product) : [];
@@ -54,36 +54,26 @@ export function ProductGridCard({
       return;
     }
     setBusy(true);
-    const plan = await planCartLine({
-      productId: product.id,
-      productSlug: product.slug,
-      variantId: null,
-      quantity: 1,
-      context,
+    const result = await requestAdd({
+      line: {
+        productId: product.id,
+        slug: product.slug,
+        productName: product.name,
+        categoryName: product.categoryName,
+        image: product.image ?? PRODUCT_PLACEHOLDER_IMAGE,
+        selectedVariant: null,
+        variantLabel: null,
+        unitPrice: product.priceValue,
+        quantity: 1,
+        quantityEnabled: true,
+        customization: { extras: [] },
+      },
     });
     setBusy(false);
-    if (!plan.ok) {
-      setError(plan.message);
+    if (!result.ok) {
+      if (result.message) setError(result.message);
       return;
     }
-    addToCart({
-      productId: product.id,
-      slug: product.slug,
-      productName: product.name,
-      categoryName: product.categoryName,
-      image: product.image ?? PRODUCT_PLACEHOLDER_IMAGE,
-      selectedVariant: null,
-      variantLabel: null,
-      unitPrice: product.priceValue,
-      quantity: 1,
-      quantityEnabled: true,
-      customization: { extras: [] },
-      deliveryType: plan.deliveryType,
-      deliveryDate: plan.date,
-      deliveryTime: plan.slotLabel,
-      branch: plan.branchId,
-      addedAt: Date.now(),
-    });
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1800);
   };

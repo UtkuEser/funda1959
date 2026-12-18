@@ -12,6 +12,7 @@ import { routeCookieJar } from "@/lib/customer-auth/next";
 import { resolveOrderMember } from "@/lib/customer-auth/operations";
 import { isFundaPointsActive } from "@/lib/funda-points";
 import { getCheckoutPoints } from "@/lib/funda-points/service";
+import { ORDER_EXTRAS_UNAVAILABLE, orderExtrasSupported, requestNeedsExtras } from "@/lib/orders/capabilities";
 
 export const dynamic = "force-dynamic";
 
@@ -130,6 +131,11 @@ export async function POST(request: Request) {
       console.error("[api/orders] refused: points balance could not be read", { error: (err as Error).message });
       return NextResponse.json({ ok: false, error: "Funda Puan bakiyeniz şu an doğrulanamadı; siparişiniz alınmadı." }, { status: 503 });
     }
+  }
+
+  // before 0021 the database would drop a recipient / corporate invoice without a word: refused instead
+  if (requestNeedsExtras(body) && !(await orderExtrasSupported())) {
+    return NextResponse.json({ ok: false, error: ORDER_EXTRAS_UNAVAILABLE }, { status: 409 });
   }
 
   const built = buildOrderPayload(body, { customerUserId: member.userId, points });

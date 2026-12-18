@@ -48,32 +48,47 @@ const K = {
   cakes: ["yas-pastalar", "baton-pastalar", "cheesecake"],
   slices: ["adet-pastalar"],
   small: ["ekler-ve-petifur"],
-  chocolate: ["madlen", "spesiyal-cikolatalar", "draje", "lokum-ve-sekerlemeler"],
+  chocolate: ["madlen", "spesiyal-cikolatalar"],
+  candy: ["draje", "lokum-ve-sekerlemeler"],
+  cookies: ["tatli-kuru-pastalar"],
   syrup: ["baklavalar", "kadayiflar", "diger-serbetli-tatlilar"],
   milk: ["sutlu-tatlilar", "kase-tatlilari"],
   dry: ["tatli-kuru-pastalar", "tuzlu-kuru-pastalar", "dunya-lezzetleri"],
   loaf: ["dilim-kekler", "butun-kekler"],
-  dough: ["su-borekleri", "ev-borekleri", "diger-borekler", "pogacalar", "acmalar", "simitler", "corekler", "mini-pizzalar", "kruvasanlar", "ekmekler"],
+  borek: ["su-borekleri", "ev-borekleri", "diger-borekler"],
+  dough: ["pogacalar", "acmalar", "simitler", "corekler", "mini-pizzalar", "kruvasanlar", "ekmekler"],
 };
 
+/**
+ * The pairings (2026-12 brief): yaş pasta -> çikolata, kurabiye, mum;
+ * baklava -> lokum, draje; kuru pasta -> çikolata; börek -> tatlı;
+ * hediyelik -> small complements. "Hediyelikler" is a collection, not a
+ * product category — gift products sit in their own kind (çikolata,
+ * şekerleme), whose rule offers the small complements.
+ */
 export const CART_SUGGESTION_RULES: SuggestionRule[] = [
-  // pasta -> celebration items such as candles (by name: the catalog has none yet, so skipped), small sweets, chocolate
+  // pasta -> candles (by name: skipped while the catalog has none), chocolate, kurabiye
   {
     when: K.cakes,
-    offer: [{ nameWords: ["mum", "maytap", "balon", "parti"] }, { category: K.small }, { category: K.chocolate }],
+    offer: [{ nameWords: ["mum", "maytap", "balon", "parti"] }, { category: K.chocolate }, { category: K.cookies }],
   },
-  // baklava, kadayıf -> kuru pasta, chocolate
-  { when: K.syrup, offer: [{ category: K.dry }, { category: K.chocolate }] },
-  { when: K.milk, offer: [{ category: K.dry }, { category: K.syrup }] },
-  { when: K.dry, offer: [{ category: K.syrup }, { category: K.chocolate }] },
-  { when: K.loaf, offer: [{ category: K.dry }, { category: K.dough }] },
-  { when: K.dough, offer: [{ category: K.loaf }, { category: K.dry }] },
-  { when: K.chocolate, offer: [{ category: K.small }, { category: K.dry }] },
-  { when: [...K.small, ...K.slices], offer: [{ category: K.chocolate }, { category: K.dry }] },
+  // baklava, kadayıf -> lokum, draje
+  { when: K.syrup, offer: [{ category: ["lokum-ve-sekerlemeler"] }, { category: ["draje"] }] },
+  // kuru pasta -> chocolate
+  { when: K.dry, offer: [{ category: K.chocolate }, { category: K.candy }] },
+  // börek -> a sweet
+  { when: K.borek, offer: [{ category: K.syrup }, { category: K.milk }, { category: K.slices }] },
+  { when: K.dough, offer: [{ category: K.syrup }, { category: K.milk }, { category: K.dry }] },
+  { when: K.milk, offer: [{ category: K.dry }, { category: K.chocolate }] },
+  { when: K.loaf, offer: [{ category: K.dry }, { category: K.chocolate }] },
+  // chocolate / gift boxes -> small complements
+  { when: K.chocolate, offer: [{ category: K.candy }, { category: K.small }] },
+  { when: K.candy, offer: [{ category: K.chocolate }, { category: K.small }] },
+  { when: [...K.small, ...K.slices], offer: [{ category: K.chocolate }, { category: K.cookies }] },
 ];
 
 /** shown at most */
-export const SUGGESTION_LIMIT = 4;
+export const SUGGESTION_LIMIT = 8;
 
 /**
  * Does some line's kind have pairings? — read from the lines' own category

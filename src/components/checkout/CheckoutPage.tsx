@@ -5,119 +5,102 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Container } from "@/components/shared/Container";
 import { EmptyCart } from "@/components/cart/EmptyCart";
-import type { CartItem } from "@/lib/cart";
+import { clearCart } from "@/lib/cart";
 import { useCart } from "@/lib/use-cart";
-import { branchName, formatTL, subtotal } from "@/lib/cart-utils";
+import { formatTL, subtotal } from "@/lib/cart-utils";
 import { isValidEmail, isValidFullName, isValidPhone } from "@/lib/checkout-utils";
-import type { CreateOrderRequest } from "@/lib/order";
+import type { CreateOrderRequest, CreateOrderResult } from "@/lib/order";
 import type { AccountAddress, CheckoutMember } from "@/lib/account-service";
-import { isServiceArea } from "@/lib/customers/validation";
 import { maxRedeemablePoints } from "@/lib/funda-points";
-import { FundaPointsRedeem } from "./FundaPointsRedeem";
-import { setCheckoutHandoff } from "@/lib/checkout-handoff";
 import { cartDeliveryPlan } from "@/lib/cart-fulfillment";
 import { resolveZone } from "@/lib/delivery/zones";
 import { useDelivery } from "@/lib/delivery/context";
 import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
-import {
-  HORIZON_DAYS,
-  reasonMessage,
-  type CartAvailabilityResult,
-  type DeliveryContext,
-} from "@/lib/availability";
+import { HORIZON_DAYS, reasonMessage, type CartAvailabilityResult, type DeliveryContext } from "@/lib/availability";
 import { slotHasStarted } from "@/lib/delivery/slots";
 import { addDaysISO, istanbulDateISO } from "@/lib/time/istanbul";
 import { useNow } from "@/lib/time/use-now";
-import { CheckoutSummary } from "./CheckoutSummary";
 import { MIN_DELIVERY_ORDER_TL, deliveryMinimumShortfall } from "@/lib/order-rules";
-import { ContactStep } from "./ContactStep";
-import { DeliveryStep } from "./DeliveryStep";
-import { ShippingTimeBox } from "./ShippingTimeBox";
-import { TextAreaField } from "./fields";
+import { LEGAL_CONSENT_ACTIVE } from "@/lib/legal/consent";
+import { useCartFlow } from "@/components/cart/CartFlowProvider";
 import { CartSuggestions } from "@/components/cart/CartSuggestions";
+import { EMPTY_ORDER_CONSENT, OrderConsents, type OrderConsentValue } from "@/components/legal/ConsentGroups";
+import { EMPTY_CARD, PaymentForm, validateCard, type CardFormErrors, type CardFormValue } from "@/components/payment/PaymentForm";
+import { FundaPointsRedeem } from "./FundaPointsRedeem";
+import { CheckoutSummary, MobileSummary } from "./CheckoutSummary";
+import { TextAreaField } from "./fields";
+import {
+  AddressSection,
+  ContactSection,
+  DeliveryOverview,
+  InvoiceSection,
+  NOTE_MAX,
+  RecipientSection,
+  type AddressErrors,
+  type AddressFields,
+  type ContactErrors,
+  type ContactInfo,
+  type InvoiceErrors,
+  type InvoiceValue,
+  type RecipientErrors,
+  type RecipientValue,
+} from "./sections";
 
-export type ContactInfo = { fullName: string; phone: string; email: string };
-export type ContactErrors = Partial<Record<keyof ContactInfo, string>>;
-
-export type CheckoutState = {
-  contact: ContactInfo;
-  deliveryType: "delivery" | "pickup";
-  branch: string | null;
-  address: {
-    district: string;
-    neighborhood: string;
-    addressLine: string;
-    building: string;
-    floor: string;
-    apartment: string;
-    note: string;
-  };
-  /** the cart's shipping time (`cartDeliveryPlan`) — not chosen on this page */
-  date: string;
-  timeSlot: string | null;
-  orderNote: string;
-};
-
-export type DeliveryErrors = Partial<Record<"district" | "neighborhood" | "addressLine" | "branch", string>>;
-
-/** The "Gönderim Zamanı" box: the cart's shipping time and whether the order can go out then. */
-export type ShippingTime = {
-  date: string | null;
-  slotLabel: string | null;
-  /** the products were chosen for different dates / windows */
-  mixed: boolean;
-  /** pending = waiting for the address / store; checking = waiting for the server */
-  status: "ok" | "pending" | "checking" | "blocked";
-  /** why the order can't go out at that time (blocked only) */
-  problem: string | null;
-  /** the fix is changing the chosen dates / windows in the cart */
-  editInCart: boolean;
-};
+export type { ContactErrors, ContactInfo } from "./sections";
 
 /**
- * The address fields the customer types here. District and neighbourhood are
- * NOT form state: they are the shared delivery context (header "Adres", home
- * page address bar, localStorage) — read from it and written back through it.
+ * Checkout on one page (2026-12 brief): contact, the delivery chosen on the
+ * product pages (summary + "Değiştir", never asked again), the open address
+ * (delivery only), "başkasına gönderiyorum", invoice, payment, agreements,
+ * the summary and "Siparişi Tamamla". Method, district / neighbourhood and
+ * the pickup store are the shared delivery context; the day + window is the
+ * cart's shipping time. Membership is optional. A member's saved details and
+ * addresses fill the form only on the customer's click, and the account is
+ * never changed from here.
+ *
+ * Payment is not integrated yet: "Siparişi Tamamla" checks everything and
+ * says so; local / Preview also offer the demo order (no payment, D8).
  */
-export type AddressFields = Omit<CheckoutState["address"], "district" | "neighborhood">;
-type FormState = Omit<CheckoutState, "address" | "date" | "timeSlot"> & { address: AddressFields };
-export type DeliveryPatch = Partial<Pick<CheckoutState, "deliveryType" | "branch">>;
 
-const EMPTY_ADDRESS: AddressFields = {
-  addressLine: "",
-  building: "",
-  floor: "",
-  apartment: "",
-  note: "",
+/** "Gönderim Zamanı": the cart's shipping time and whether the order can go out then. */
+type ShippingTime = {
+  date: string | null;
+  slotLabel: string | null;
+  mixed: boolean;
+  status: "ok" | "pending" | "checking" | "blocked";
+  problem: string | null;
 };
 
-// Order used to scroll to / focus the first invalid field on submit — the page's order ("Gönderim Zamanı" is on top).
+const EMPTY_ADDRESS: AddressFields = { addressLine: "", building: "", floor: "", apartment: "", note: "" };
+const EMPTY_RECIPIENT: RecipientValue = { enabled: false, fullName: "", phone: "", giftNote: "", deliveryNote: "" };
+const EMPTY_INVOICE: InvoiceValue = { type: "individual", companyName: "", taxOffice: "", taxNumber: "", address: "" };
+
+// the page's order — the first invalid one is scrolled to and focused
 const FIELD_ORDER = [
-  "shipTime",
   "fullName",
   "phone",
   "email",
-  "district",
-  "neighborhood",
+  "shipTime",
   "addressLine",
-  "branch",
+  "recipientName",
+  "recipientPhone",
+  "giftNote",
+  "deliveryNote",
+  "companyName",
+  "taxOffice",
+  "taxNumber",
+  "invoiceAddress",
+  "cc-name",
+  "cc-number",
+  "cc-exp",
+  "cc-csc",
+  "order-preinfo",
+  "order-distance-sales",
 ];
 
-/** "10:00 – 11:00" -> "10:00" */
-const slotStartOf = (label: string | null) => label?.match(/(\d{2}:\d{2})/)?.[1];
+const CARD_FIELD_ID: Record<keyof CardFormValue, string> = { name: "cc-name", number: "cc-number", expiry: "cc-exp", cvv: "cc-csc" };
 
-function initialState(items: CartItem[], member: CheckoutMember | null): FormState {
-  const first = items[0];
-  const p = member?.profile;
-  return {
-    // D24: a member's contact comes from the profile; editable for this order only
-    contact: p ? { fullName: p.fullName, phone: p.phone, email: p.email } : { fullName: "", phone: "", email: "" },
-    deliveryType: first?.deliveryType === "pickup" ? "pickup" : "delivery",
-    branch: first?.branch ?? null,
-    address: { ...EMPTY_ADDRESS },
-    orderNote: "",
-  };
-}
+const slotStartOf = (label: string | null) => label?.match(/(\d{2}:\d{2})/)?.[1];
 
 function Breadcrumb() {
   return (
@@ -130,180 +113,98 @@ function Breadcrumb() {
         Sepet
       </Link>
       <span>/</span>
-      <span className="text-warm-brown">Sipariş Bilgileri</span>
+      <span className="text-warm-brown">Ödeme</span>
     </nav>
   );
 }
 
-export function CheckoutPage({ member = null }: { member?: CheckoutMember | null }) {
+const without = <T extends object>(o: T, keys: string[]): T => {
+  const next = { ...o } as Record<string, unknown>;
+  for (const k of keys) delete next[k];
+  return next as T;
+};
+
+export function CheckoutPage({
+  member = null,
+  demoOrdersEnabled = false,
+  extrasEnabled = true,
+}: {
+  member?: CheckoutMember | null;
+  demoOrdersEnabled?: boolean;
+  /** the database stores a recipient and an invoice (0021); otherwise those sections are not shown */
+  extrasEnabled?: boolean;
+}) {
   const router = useRouter();
   const items = useCart();
+  const { context, isHydrated, setDeliveryAddress, rememberTime } = useDelivery();
+  const { changeDeliveryTime } = useCartFlow();
 
-  const { context, isHydrated, areasReady, setDeliveryAddress, setDeliveryDistrict } = useDelivery();
-  const [state, setState] = useState<FormState>(() => initialState([], member));
-  // the saved address the delivery fields currently hold (null once the customer edits them)
+  const [contact, setContact] = useState<ContactInfo>({ fullName: "", phone: "", email: "" });
+  const [address, setAddress] = useState<AddressFields>(EMPTY_ADDRESS);
   const [savedAddressId, setSavedAddressId] = useState<string | null>(null);
-  // Funda Puan to use — only when the server offered points (on + member, D41)
-  const pointsInfo = member?.points ?? null;
-  const [pointsWanted, setPointsWanted] = useState(0);
-  const [seeded, setSeeded] = useState(false);
-  const [contactErrors, setContactErrors] = useState<ContactErrors>({});
-  const [deliveryErrors, setDeliveryErrors] = useState<DeliveryErrors>({});
-  // Europe/Istanbul "now", refreshed while the page is open: past dates and
-  // windows that have started can't be chosen (D44); null before mount
-  const now = useNow();
-  const todayISO = now ? istanbulDateISO(now) : "";
-  const [submitting, setSubmitting] = useState(false);
-  const [showErrorHint, setShowErrorHint] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [recipient, setRecipient] = useState<RecipientValue>(EMPTY_RECIPIENT);
+  const [invoice, setInvoice] = useState<InvoiceValue>(EMPTY_INVOICE);
+  const [card, setCard] = useState<CardFormValue>(EMPTY_CARD);
+  const [consent, setConsent] = useState<OrderConsentValue>(EMPTY_ORDER_CONSENT);
+  const [orderNote, setOrderNote] = useState("");
   const [showNote, setShowNote] = useState(false);
 
+  const [contactErrors, setContactErrors] = useState<ContactErrors>({});
+  const [addressErrors, setAddressErrors] = useState<AddressErrors>({});
+  const [recipientErrors, setRecipientErrors] = useState<RecipientErrors>({});
+  const [invoiceErrors, setInvoiceErrors] = useState<InvoiceErrors>({});
+  const [cardErrors, setCardErrors] = useState<CardFormErrors>({});
+  const [consentErrors, setConsentErrors] = useState<Partial<Record<keyof OrderConsentValue, string>>>({});
+  const [showErrorHint, setShowErrorHint] = useState(false);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [paymentPending, setPaymentPending] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const requestIdRef = useRef("");
 
-  // district + neighbourhood come from the shared context only — nothing here
-  // writes them until the customer changes them, so the stored choice can't be
-  // overwritten by an empty form before localStorage has been read
+  const pointsInfo = member?.points ?? null;
+  const [pointsWanted, setPointsWanted] = useState(0);
+
+  const now = useNow();
+  const todayISO = now ? istanbulDateISO(now) : "";
+
+  const pickup = context.fulfillmentType === "pickup";
   const district = context.district ?? "";
   const neighborhood = context.neighborhood ?? "";
-  // the order's one shipping time: the latest date + window chosen for the cart's products
   const plan = cartDeliveryPlan(items);
-  const view: CheckoutState = {
-    ...state,
-    address: { ...state.address, district, neighborhood },
-    date: plan.date ?? "",
-    timeSlot: plan.slotLabel,
-  };
-  const [regionNotice, setRegionNotice] = useState<string | null>(null);
 
-  // Seed the form from the cart once real items are available (render-phase adjust).
-  if (!seeded && items.length > 0) {
-    setSeeded(true);
-    setState(initialState(items, member));
-  }
+  /* ---------------------------------------------------------------- address */
 
-  const patch = (p: DeliveryPatch) => {
-    setState((s) => ({ ...s, ...p }));
-    setDeliveryErrors((e) => {
-      const next = { ...e };
-      for (const k of Object.keys(p)) delete next[k as keyof DeliveryErrors];
-      // Switching delivery type hides one field group — drop its stale errors.
-      if ("deliveryType" in p) {
-        delete next.district;
-        delete next.neighborhood;
-        delete next.addressLine;
-        delete next.branch;
-      }
-      return next;
-    });
-  };
-
-  const patchContact = (p: Partial<ContactInfo>) => {
-    setState((s) => ({ ...s, contact: { ...s.contact, ...p } }));
-    setContactErrors((e) => {
-      const next = { ...e };
-      for (const k of Object.keys(p)) delete next[k as keyof ContactInfo];
-      return next;
-    });
-  };
-
-  const clearRegionErrors = () =>
-    setDeliveryErrors((e) => {
-      const next = { ...e };
-      delete next.district;
-      delete next.neighborhood;
-      return next;
-    });
-
-  // a new district clears the neighbourhood (shared-context rule)
-  const changeDistrict = (d: string) => {
-    setDeliveryDistrict(d || null);
-    setSavedAddressId(null);
-    clearRegionErrors();
-  };
-  const changeNeighborhood = (n: string) => {
-    if (n) setDeliveryAddress(district, n);
-    else setDeliveryDistrict(district || null);
-    setSavedAddressId(null);
-    clearRegionErrors();
-  };
-
-  /** A member picks one of their saved addresses: its area goes to the shared context, the rest to the form. */
-  const applySavedAddress = (a: AccountAddress) => {
+  /** a member picks a saved address: its area goes to the shared context (branch, fee, stock and time are checked again), the rest to the form */
+  const pickSaved = (a: AccountAddress) => {
     if (a.district !== district || a.neighborhood !== neighborhood) setDeliveryAddress(a.district, a.neighborhood);
-    setState((s) => ({
-      ...s,
-      address: {
-        addressLine: a.addressLine,
-        building: a.building ?? "",
-        floor: a.floor ?? "",
-        apartment: a.apartment ?? "",
-        note: a.note ?? "",
-      },
-    }));
+    setAddress({ addressLine: a.addressLine, building: a.building ?? "", floor: a.floor ?? "", apartment: a.apartment ?? "", note: a.note ?? "" });
     setSavedAddressId(a.id);
-    setDeliveryErrors((e) => {
-      const next = { ...e };
-      delete next.district;
-      delete next.neighborhood;
-      delete next.addressLine;
-      return next;
-    });
-  };
-  const selectSavedAddress = (id: string) => {
-    const a = member?.addresses.find((x) => x.id === id);
-    if (a) applySavedAddress(a);
-    else setSavedAddressId(null);
+    setSavedOpen(false);
+    setAddressErrors({});
   };
 
-  /*
-   * D24: the member's default address may start selected — only when the form
-   * has no address yet and the stored area is empty or already that address's
-   * area (an area chosen in the header is never overridden). Once per visit.
-   */
-  const defaultApplied = useRef(false);
-  useEffect(() => {
-    if (defaultApplied.current || !member || !isHydrated || !seeded) return;
-    defaultApplied.current = true;
-    const def = member.addresses.find((a) => a.isDefault && isServiceArea(a.district, a.neighborhood));
-    if (!def || state.deliveryType !== "delivery" || state.address.addressLine.trim()) return;
-    const sameArea = (!district && !neighborhood) || (district === def.district && neighborhood === def.neighborhood);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time prefill after the stored area is read
-    if (sameArea) applySavedAddress(def);
-    // runs once, when the stored delivery context and the cart are both available
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [member, isHydrated, seeded]);
-
-  /*
-   * The stored address when the page opens, and every change of it (here, in
-   * the header or anywhere else) or of the delivery type -> check the cart for
-   * that address: serving branch, delivery fee (set / readable) and products
-   * offered there; the customer is told what changed. The shipping time is
-   * checked for the new address by the "Gönderim Zamanı" box (top of the page).
-   */
-  const latest = useRef({ state, items });
-  useEffect(() => {
-    latest.current = { state, items };
-  });
-  const regionKey = isHydrated && seeded ? `${state.deliveryType}|${district}|${neighborhood}` : null;
-  const lastRegion = useRef<string | null>(null);
+  // a changed address / method -> the cart is checked for it: serving branch, delivery fee and products offered there
+  const regionKey = isHydrated ? `${context.fulfillmentType}|${district}|${neighborhood}` : null;
   const lastBranch = useRef<string | null>(null);
-
+  const firstRegion = useRef(true);
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  });
+  const [regionNotice, setRegionNotice] = useState<string | null>(null);
   useEffect(() => {
     if (regionKey === null) return;
-    const prev = lastRegion.current;
-    lastRegion.current = regionKey;
-    const { state: s, items: cart } = latest.current;
-    if (prev === null) {
-      // first look at the stored address: checked like a change, without a "branch changed" note
+    const cart = itemsRef.current;
+    if (firstRegion.current) {
+      firstRegion.current = false;
       lastBranch.current = resolveZone(district, neighborhood)?.branchId ?? cart[0]?.branch ?? null;
-    } else if (prev === regionKey) {
-      return;
     }
-    // district changed and the neighbourhood is still empty, or the address isn't used (pickup)
-    if (!district || !neighborhood || s.deliveryType !== "delivery" || cart.length === 0) {
+    if (pickup || !district || !neighborhood || cart.length === 0) {
       setRegionNotice(null);
       return;
     }
-
     const ctrl = new AbortController();
     fetch("/api/availability", {
       method: "POST",
@@ -317,68 +218,54 @@ export function CheckoutPage({ member = null }: { member?: CheckoutMember | null
     })
       .then((r) => r.json() as Promise<CartAvailabilityResult>)
       .then((res) => {
-        // not served at all
         const noBranch = res.itemIssues.find((i) => i.productId === "*");
         if (noBranch || !res.branchId) {
           lastBranch.current = null;
           setRegionNotice(reasonMessage(noBranch?.reason ?? "DELIVERY_ZONE_NOT_FOUND"));
           return;
         }
-
         const parts: string[] = [];
-        const before = lastBranch.current ?? latest.current.items[0]?.branch ?? null;
-        if (res.branchId !== before && res.branchName) {
+        if (lastBranch.current && res.branchId !== lastBranch.current && res.branchName) {
           parts.push(`Teslimat bölgeniz güncellendi; siparişiniz ${res.branchName} şubesinden hazırlanacak.`);
         }
         lastBranch.current = res.branchId;
-
         const notOffered = res.itemIssues.filter((i) => i.reason === "PRODUCT_DISABLED_AT_BRANCH").map((i) => i.productName);
         if (notOffered.length > 0) parts.push(`${notOffered.join(", ")} bu bölgede sunulmuyor.`);
         setRegionNotice(parts.length > 0 ? parts.join(" ") : null);
       })
       .catch(() => {});
     return () => ctrl.abort();
-    // runs on the first read and on region / delivery-type changes; form values are read through `latest`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [regionKey]);
 
-  /*
-   * "Gönderim Zamanı": the whole order goes out at the latest date + window
-   * chosen for its products (`plan`). It is checked with the server's own
-   * rules — the engine POST /api/orders runs too: the branch serving this
-   * address / store, its windows and hours, each product's stock that day
-   * (D44) — and, by the Istanbul clock, a passed date, a started window and
-   * the order horizon. A time that doesn't work is never moved here; the
-   * customer changes it in the cart. Re-checked when the time, address /
-   * store, cart or Istanbul day changes.
-   */
-  const slotContext: DeliveryContext | null =
-    state.deliveryType === "pickup"
-      ? state.branch
-        ? { fulfillmentType: "pickup", district: null, neighborhood: null, deliveryZoneId: null, branchId: state.branch }
-        : null
-      : district && neighborhood
-        ? { fulfillmentType: "delivery", district, neighborhood, deliveryZoneId: null, branchId: null }
-        : null;
+  /* ---------------------------------------------------------- shipping time */
+
+  // the order goes out at the cart's time, checked with the server's own rules (the ones POST /api/orders runs)
+  const slotContext: DeliveryContext | null = pickup
+    ? context.branchId
+      ? { fulfillmentType: "pickup", district: null, neighborhood: null, deliveryZoneId: null, branchId: context.branchId }
+      : null
+    : district && neighborhood
+      ? { fulfillmentType: "delivery", district, neighborhood, deliveryZoneId: null, branchId: null }
+      : null;
   const cartKey = items.map((i) => `${i.productId}:${i.slug}:${i.selectedVariant ?? ""}:${i.quantity}`).join(",");
   const planStart = slotStartOf(plan.slotLabel);
   const shipKey =
-    isHydrated && seeded && todayISO && slotContext && plan.date && planStart && !plan.incomplete
+    isHydrated && todayISO && slotContext && plan.date && planStart && !plan.incomplete
       ? JSON.stringify([slotContext, plan.date, planStart, cartKey, todayISO])
       : null;
-  // the server's answer for a key; result null = the check itself failed
   const [shipCheck, setShipCheck] = useState<{ key: string; result: CartAvailabilityResult | null } | null>(null);
   useEffect(() => {
     if (!shipKey) return;
-    const [context, date, slotStart] = JSON.parse(shipKey) as [DeliveryContext, string, string];
+    const [ctx, date, slotStart] = JSON.parse(shipKey) as [DeliveryContext, string, string];
     const ctrl = new AbortController();
     fetch("/api/availability", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         kind: "cart",
-        context,
-        items: latest.current.items.map((i) => ({ productId: i.productId, productSlug: i.slug, variantId: i.selectedVariant, quantity: i.quantity })),
+        context: ctx,
+        items: itemsRef.current.map((i) => ({ productId: i.productId, productSlug: i.slug, variantId: i.selectedVariant, quantity: i.quantity })),
         date,
         slotStart,
       }),
@@ -394,26 +281,22 @@ export function CheckoutPage({ member = null }: { member?: CheckoutMember | null
 
   const shipping = ((): ShippingTime => {
     const base = { date: plan.date, slotLabel: plan.slotLabel, mixed: plan.mixed };
-    const blocked = (problem: string, editInCart = true): ShippingTime => ({ ...base, status: "blocked", problem, editInCart });
-    const waiting = (status: "pending" | "checking"): ShippingTime => ({ ...base, status, problem: null, editInCart: false });
-
-    if (!plan.date || !planStart) return blocked("Sepetinizdeki ürünler için teslimat zamanı seçilmemiş.");
-    if (plan.incomplete) return blocked("Sepetinizdeki bazı ürünler için teslimat zamanı seçilmemiş.");
+    const blocked = (problem: string): ShippingTime => ({ ...base, status: "blocked", problem });
+    const waiting = (status: "pending" | "checking"): ShippingTime => ({ ...base, status, problem: null });
+    if (!slotContext && isHydrated) return blocked(pickup ? "Teslim alacağınız mağazayı seçin." : "Teslimat adresinizin ilçe ve mahallesini seçin.");
+    if (!plan.date || !planStart) return blocked("Siparişiniz için teslimat zamanı seçilmedi.");
+    if (plan.incomplete) return blocked("Sepetinizdeki bazı ürünler için teslimat zamanı seçilmedi.");
     if (!now) return waiting("pending");
-    if (plan.date < todayISO) return blocked("Seçilen teslimat tarihi geçti.");
-    if (slotHasStarted(plan.date, planStart, now)) return blocked("Seçilen saat aralığı başladı.");
+    if (plan.date < todayISO) return blocked("Seçilen teslimat tarihi geçti; lütfen yeni bir zaman seçin.");
+    if (slotHasStarted(plan.date, planStart, now)) return blocked("Seçilen saat aralığı başladı; lütfen yeni bir zaman seçin.");
     if (plan.date > addDaysISO(todayISO, HORIZON_DAYS - 1)) return blocked("Seçilen teslimat tarihi için henüz sipariş alınmıyor.");
-    // the address / store isn't known yet — those fields ask for it
     if (!shipKey) return waiting("pending");
     if (shipCheck?.key !== shipKey) return waiting("checking");
-
     const res = shipCheck.result;
-    if (!res) return blocked("Gönderim zamanı şu an doğrulanamadı. Lütfen biraz sonra tekrar deneyin.", false);
-    if (res.available && res.requestedDate === plan.date) return { ...base, status: "ok", problem: null, editInCart: false };
-    // the address / store itself isn't served: fixed above, not in the cart
+    if (!res) return blocked("Gönderim zamanı şu an doğrulanamadı. Lütfen biraz sonra tekrar deneyin.");
+    if (res.available && res.requestedDate === plan.date) return { ...base, status: "ok", problem: null };
     const place = res.itemIssues.find((i) => i.productId === "*");
-    if (place) return blocked(reasonMessage(place.reason), false);
-    // same reading as POST /api/orders: a product first, then the window
+    if (place) return blocked(reasonMessage(place.reason));
     const issue = res.itemIssues[0];
     const slot = res.slots.find((s) => s.startTime === planStart);
     const why = issue
@@ -424,129 +307,110 @@ export function CheckoutPage({ member = null }: { member?: CheckoutMember | null
     return blocked(`Bu gönderim zamanı ${res.branchName ? `${res.branchName} şubesi` : "şube"} için uygun değil. ${why}`);
   })();
 
-  const patchAddress = (p: Partial<AddressFields>) => {
-    setState((s) => ({ ...s, address: { ...s.address, ...p } }));
-    setSavedAddressId(null);
-    setDeliveryErrors((e) => {
-      const next = { ...e };
-      for (const k of Object.keys(p)) delete next[k as keyof DeliveryErrors];
-      return next;
-    });
-  };
+  /* ------------------------------------------------------- money and rules */
 
-  // Validate the whole form in one pass. Reuses the existing field-level helpers.
-  const validateAll = () => {
-    const c: ContactErrors = {};
-    if (!isValidFullName(state.contact.fullName)) c.fullName = "Ad ve soyadınızı girin.";
-    if (!isValidPhone(state.contact.phone)) c.phone = "Geçerli bir telefon numarası girin.";
-    if (!isValidEmail(state.contact.email)) c.email = "Geçerli bir e-posta adresi girin.";
-
-    const d: DeliveryErrors = {};
-    if (state.deliveryType === "delivery") {
-      if (!district) d.district = "İlçe seçin.";
-      if (!neighborhood) d.neighborhood = "Mahalle seçin.";
-      // the map not loaded: no verdict here — the server resolves the address on the order anyway
-      else if (areasReady && !resolveZone(district, neighborhood)) d.neighborhood = reasonMessage("DELIVERY_ZONE_NOT_FOUND");
-      if (state.address.addressLine.trim().length < 10) d.addressLine = "Açık adres girin.";
-    } else if (!state.branch) {
-      d.branch = "Bir mağaza seçin.";
-    }
-    setContactErrors(c);
-    setDeliveryErrors(d);
-
-    // the shipping time's problem shows in its own box (it is changed in the cart)
-    const merged = {
-      ...c,
-      ...d,
-      ...(shipping.status === "blocked" ? { shipTime: shipping.problem ?? "" } : {}),
-    } as Record<string, string | undefined>;
-    return { ok: Object.keys(merged).length === 0 && shipping.status === "ok", merged };
-  };
-
-  const focusFirstError = (merged: Record<string, string | undefined>) => {
-    const key = FIELD_ORDER.find((k) => merged[k]);
-    if (!key) return;
-    const el = document.getElementById(key);
-    el?.scrollIntoView({ behavior: "smooth", block: "center" });
-    if (el instanceof HTMLElement) el.focus({ preventScroll: true });
-  };
-
-  // Checkout no longer creates the order directly — it validates, hands the
-  // (non-sensitive) order request to the payment step and navigates to /hizli-siparis-odeme.
-  // The /api/orders backend is untouched; order creation happens after payment.
-  // D14: delivery minimum (products − discount; no discount logic yet, the
-  // server re-checks with the real one); pickup is exempt
-  const deliveryShortfall = deliveryMinimumShortfall(state.deliveryType, subtotal(items), 0);
+  const sub = subtotal(items);
+  const deliveryShortfall = deliveryMinimumShortfall(context.fulfillmentType, sub, 0);
   const minimumError =
     deliveryShortfall > 0
-      ? `Adrese teslim için minimum sipariş tutarı ${formatTL(MIN_DELIVERY_ORDER_TL)} (teslimat ücreti hariç). ${formatTL(deliveryShortfall)} daha ekleyin veya "Mağazadan Teslim"i seçin.`
+      ? `Adrese teslim için minimum sipariş tutarı ${formatTL(MIN_DELIVERY_ORDER_TL)} (teslimat ücreti hariç). ${formatTL(deliveryShortfall)} daha ekleyin veya “Mağazadan Teslim”i seçin.`
       : null;
-
-  // D15: the zone's current fee from the server; no payment step without it
-  // (not set / outside every zone / unreadable -> the reason shows in the summary)
-  const fee = useDeliveryFee(state.deliveryType, district, neighborhood, isHydrated && seeded);
-  const addressGiven = state.deliveryType === "delivery" && Boolean(district && neighborhood);
+  const fee = useDeliveryFee(context.fulfillmentType, district, neighborhood, isHydrated);
+  const addressGiven = !pickup && Boolean(district && neighborhood);
   const feeBlocked = addressGiven && (fee.status === "loading" || fee.status === "refused");
-  const submitError =
-    minimumError ??
-    (addressGiven && fee.status === "loading"
-      ? "Teslimat ücreti hesaplanıyor…"
-      : shipping.status === "checking"
-        ? "Gönderim zamanı kontrol ediliyor…"
-        : null);
-
-  // never more than the products (after discount) and the balance; the server checks again
-  const pointsMax = pointsInfo ? maxRedeemablePoints({ subtotal: subtotal(items), discount: 0 }, pointsInfo.available) : 0;
+  const pointsMax = pointsInfo ? maxRedeemablePoints({ subtotal: sub, discount: 0 }, pointsInfo.available) : 0;
   const pointsToRedeem = Math.min(pointsWanted, pointsMax);
+  const submitNote =
+    minimumError ??
+    (addressGiven && fee.status === "loading" ? "Teslimat ücreti hesaplanıyor…" : shipping.status === "checking" ? "Gönderim zamanı kontrol ediliyor…" : null);
 
-  const proceedToPayment = () => {
-    if (submitting || minimumError || feeBlocked || shipping.status === "checking") return;
+  /* ------------------------------------------------------------- validation */
 
-    const { ok, merged } = validateAll();
-    if (!ok) {
-      setShowErrorHint(true);
-      focusFirstError(merged);
-      return;
+  const validateAll = (withCard: boolean) => {
+    const c: ContactErrors = {};
+    if (!isValidFullName(contact.fullName)) c.fullName = "Ad ve soyadınızı girin.";
+    if (!isValidPhone(contact.phone)) c.phone = "Geçerli bir telefon numarası girin.";
+    if (!isValidEmail(contact.email)) c.email = "Geçerli bir e-posta adresi girin.";
+
+    const a: AddressErrors = {};
+    if (!pickup && address.addressLine.trim().length < 10) a.addressLine = "Sokak / cadde ve açık adresinizi girin (en az 10 karakter).";
+
+    const r: RecipientErrors = {};
+    if (extrasEnabled && recipient.enabled) {
+      if (!isValidFullName(recipient.fullName)) r.recipientName = "Alıcının adını ve soyadını girin.";
+      if (!isValidPhone(recipient.phone)) r.recipientPhone = "Alıcının telefon numarasını girin.";
+      if (recipient.giftNote.length > NOTE_MAX) r.giftNote = `En fazla ${NOTE_MAX} karakter.`;
+      if (recipient.deliveryNote.length > NOTE_MAX) r.deliveryNote = `En fazla ${NOTE_MAX} karakter.`;
     }
-    setShowErrorHint(false);
 
+    const inv: InvoiceErrors = {};
+    if (extrasEnabled && invoice.type === "corporate") {
+      const name = invoice.companyName.trim();
+      if (name.length < 2 || name.length > 160) inv.companyName = "Firma unvanını girin.";
+      if (invoice.taxOffice.trim().length < 2) inv.taxOffice = "Vergi dairesini girin.";
+      if (!/^\d{10,11}$/.test(invoice.taxNumber.replace(/\s/g, ""))) inv.taxNumber = "Vergi numarası 10, T.C. kimlik numarası 11 haneli olmalıdır.";
+    }
+
+    const k: CardFormErrors = withCard ? validateCard(card) : {};
+    const cons: Partial<Record<keyof OrderConsentValue, string>> = {};
+    if (LEGAL_CONSENT_ACTIVE) {
+      if (!consent.preInfo) cons.preInfo = "Devam etmek için Ön Bilgilendirme Formu’nu onaylayın.";
+      if (!consent.distanceSales) cons.distanceSales = "Devam etmek için Mesafeli Satış Sözleşmesi’ni onaylayın.";
+    }
+
+    setContactErrors(c);
+    setAddressErrors(a);
+    setRecipientErrors(r);
+    setInvoiceErrors(inv);
+    setCardErrors(k);
+    setConsentErrors(cons);
+
+    const failed = new Set<string>([
+      ...Object.keys(c),
+      ...Object.keys(a),
+      ...Object.keys(r),
+      ...Object.keys(inv),
+      ...Object.keys(k).map((f) => CARD_FIELD_ID[f as keyof CardFormValue]),
+      ...(cons.preInfo ? ["order-preinfo"] : []),
+      ...(cons.distanceSales ? ["order-distance-sales"] : []),
+      ...(shipping.status === "blocked" ? ["shipTime"] : []),
+    ]);
+    const first = FIELD_ORDER.find((id) => failed.has(id));
+    if (first) {
+      const el = document.getElementById(first);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (el instanceof HTMLElement) el.focus({ preventScroll: true });
+    }
+    return failed.size === 0 && shipping.status === "ok";
+  };
+
+  const buildRequest = (): CreateOrderRequest => {
     if (!requestIdRef.current) {
       requestIdRef.current =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
           : `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     }
-
-    // validateAll above: the cart's shipping time, confirmed by the server — never replaced here;
-    // the payment summary, the quote and the order all carry this one date + window
-    const deliveryDate = plan.date ?? "";
-    const deliveryTimeSlot = plan.slotLabel ?? "";
-
-    // branch routing: pickup uses the chosen branch; delivery uses the zone of
-    // the address shown here — the same resolution as the shared context
-    const zone = state.deliveryType === "delivery" ? resolveZone(district, neighborhood) : null;
-    const branchId = state.deliveryType === "pickup" ? state.branch : zone?.branchId ?? null;
-
-    const request: CreateOrderRequest = {
+    const zone = pickup ? null : resolveZone(district, neighborhood);
+    return {
       clientRequestId: requestIdRef.current,
-      customer: { ...state.contact },
+      customer: { fullName: contact.fullName.trim(), phone: contact.phone.trim(), email: contact.email.trim() },
       delivery: {
-        type: state.deliveryType,
-        branchSlug: branchId,
-        date: deliveryDate,
-        timeSlot: deliveryTimeSlot,
-        address:
-          state.deliveryType === "delivery"
-            ? {
-                district,
-                neighborhood,
-                addressLine: state.address.addressLine,
-                building: state.address.building || undefined,
-                floor: state.address.floor || undefined,
-                apartment: state.address.apartment || undefined,
-                note: state.address.note || undefined,
-              }
-            : null,
+        type: context.fulfillmentType,
+        branchSlug: pickup ? context.branchId : (zone?.branchId ?? null),
+        date: plan.date ?? "",
+        timeSlot: plan.slotLabel ?? "",
+        address: pickup
+          ? null
+          : {
+              district,
+              neighborhood,
+              addressLine: address.addressLine.trim(),
+              building: address.building.trim() || undefined,
+              floor: address.floor.trim() || undefined,
+              apartment: address.apartment.trim() || undefined,
+              note: address.note.trim() || undefined,
+            },
       },
       items: items.map((ci) => ({
         productId: ci.productId,
@@ -560,31 +424,76 @@ export function CheckoutPage({ member = null }: { member?: CheckoutMember | null
         extras: ci.customization.extras.length > 0 ? ci.customization.extras : undefined,
         note: ci.customization.note || undefined,
       })),
-      orderNote: state.orderNote.trim() || undefined,
+      orderNote: orderNote.trim() || undefined,
+      recipient: extrasEnabled && recipient.enabled
+        ? {
+            fullName: recipient.fullName.trim(),
+            phone: recipient.phone.trim(),
+            giftNote: recipient.giftNote.trim() || undefined,
+            deliveryNote: recipient.deliveryNote.trim() || undefined,
+          }
+        : undefined,
+      invoice: !extrasEnabled
+        ? undefined
+        : invoice.type === "corporate"
+          ? {
+              type: "corporate",
+              companyName: invoice.companyName.trim(),
+              taxOffice: invoice.taxOffice.trim(),
+              taxNumber: invoice.taxNumber.replace(/\s/g, ""),
+              address: invoice.address.trim() || undefined,
+            }
+          : { type: "individual" },
       ...(pointsInfo && pointsToRedeem > 0 ? { pointsToRedeem } : {}),
     };
+  };
 
-    const addressText =
-      state.deliveryType === "delivery"
-        ? [neighborhood, state.address.addressLine, district].filter(Boolean).join(", ")
-        : state.branch
-          ? branchName(state.branch)
-          : null;
+  const blockedBy = minimumError || feeBlocked || shipping.status === "checking";
 
+  /** "Siparişi Tamamla": everything checked; the card is not charged until a payment provider is integrated */
+  const completeOrder = () => {
+    if (submitting || blockedBy) return;
+    setOrderError(null);
+    if (!validateAll(true)) {
+      setShowErrorHint(true);
+      setPaymentPending(false);
+      return;
+    }
+    setShowErrorHint(false);
+    setPaymentPending(true);
+  };
+
+  /** local + Preview only: the order is created without payment (demo, stays "pending", D8) */
+  const demoComplete = async () => {
+    if (submitting || blockedBy) return;
+    setOrderError(null);
+    setPaymentPending(false);
+    if (!validateAll(false)) {
+      setShowErrorHint(true);
+      return;
+    }
+    setShowErrorHint(false);
     setSubmitting(true);
-    setCheckoutHandoff({
-      request,
-      summary: {
-        fullName: state.contact.fullName,
-        phone: state.contact.phone,
-        deliveryLabel: state.deliveryType === "pickup" ? "Mağazadan Teslim" : "Adrese Teslim",
-        addressText,
-        date: deliveryDate,
-        timeSlot: deliveryTimeSlot,
-      },
-      deliveryZoneId: zone?.id ?? null,
-    });
-    router.push("/hizli-siparis-odeme");
+    try {
+      const request = buildRequest();
+      const zone = pickup ? null : resolveZone(district, neighborhood);
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...request, deliveryZoneId: zone?.id ?? null }),
+      });
+      const data = (await res.json().catch(() => null)) as CreateOrderResult | null;
+      if (res.ok && data && data.ok) {
+        if (plan.date && plan.slotLabel) rememberTime(plan.date, plan.slotLabel);
+        clearCart();
+        router.push(`/siparis-basarili?order=${encodeURIComponent(data.order.orderNumber)}`);
+        return;
+      }
+      setOrderError(data && !data.ok && data.error ? data.error : "Siparişiniz oluşturulamadı. Lütfen tekrar deneyin.");
+    } catch {
+      setOrderError("Siparişiniz oluşturulamadı. Lütfen tekrar deneyin.");
+    }
+    setSubmitting(false);
   };
 
   if (items.length === 0) {
@@ -596,110 +505,196 @@ export function CheckoutPage({ member = null }: { member?: CheckoutMember | null
     );
   }
 
-  const hasErrors =
-    Object.keys(contactErrors).length > 0 || Object.keys(deliveryErrors).length > 0 || shipping.status === "blocked";
+  const shippingNote =
+    shipping.status === "ok" ? (shipping.mixed ? "Tüm ürünleriniz bu zamanda birlikte gönderilir." : "Tüm ürünleriniz birlikte gönderilir.") : null;
+  const pointsControl = pointsInfo ? (
+    <FundaPointsRedeem available={pointsInfo.available} max={pointsMax} value={pointsToRedeem} onChange={setPointsWanted} />
+  ) : null;
+
+  const actions = (
+    <div>
+      <button
+        type="button"
+        onClick={completeOrder}
+        disabled={submitting}
+        aria-busy={submitting}
+        className="h-12 w-full rounded-md bg-burgundy font-sans text-[15px] font-semibold text-cream-light transition-colors hover:bg-chocolate-light disabled:cursor-not-allowed disabled:bg-burgundy/45"
+      >
+        Siparişi Tamamla
+      </button>
+      {submitNote && (
+        <p role="status" className="mt-2 font-sans text-[12.5px] leading-relaxed text-chocolate-light">
+          {submitNote}
+        </p>
+      )}
+      {paymentPending && (
+        <p role="status" className="mt-3 rounded-md border border-burgundy/15 bg-burgundy/[0.03] px-4 py-3 font-sans text-[13px] leading-relaxed text-warm-brown">
+          Ödeme altyapısı entegrasyon aşamasında. Bu ekran şu an yalnızca önizleme amaçlıdır; kartınızdan herhangi bir çekim yapılmaz ve sipariş oluşturulmaz.
+        </p>
+      )}
+      {demoOrdersEnabled && (
+        <button
+          type="button"
+          onClick={demoComplete}
+          disabled={submitting}
+          className="mt-3 font-sans text-[12.5px] font-semibold text-taupe underline decoration-taupe/40 underline-offset-4 transition-colors hover:text-burgundy disabled:opacity-50"
+        >
+          {submitting ? "Demo sipariş oluşturuluyor…" : "Demo Akışı Tamamla (test siparişi, ödeme alınmaz)"}
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <Container className="pt-24 pb-16 md:pt-28 md:pb-16">
       <Breadcrumb />
+      <h1 className="mt-5 font-serif text-[30px] font-semibold leading-[1.12] text-burgundy md:text-[38px]">Siparişinizi Tamamlayın</h1>
+      <p className="mt-2 font-sans text-[14px] text-warm-brown">Bilgilerinizi kontrol edin ve siparişinizi tek adımda tamamlayın.</p>
 
-      <h1 className="mt-5 font-serif text-[30px] md:text-[38px] font-semibold leading-[1.12] text-burgundy">
-        Siparişinizi Tamamlayın
-      </h1>
-      <p className="mt-2 font-sans text-[14px] text-warm-brown">
-        Teslimat ve iletişim bilgilerinizi tamamlayın, ardından ödeme adımına geçin.
-      </p>
+      {/* phones: the summary on top, compact and expandable */}
+      <MobileSummary items={items} fee={fee} pointsRedeemed={pointsToRedeem} className="mt-5 lg:hidden" />
 
-      {showErrorHint && hasErrors && (
-        <p className="mt-4 font-sans text-[13px] text-chocolate-light">
-          Lütfen işaretli alanları kontrol edin.
+      {orderError && (
+        <p role="alert" className="mt-4 rounded-md border border-chocolate-light/30 bg-chocolate-light/[0.05] px-3 py-2 font-sans text-[13px] text-chocolate-light">
+          {orderError}
         </p>
       )}
+      {showErrorHint && <p className="mt-4 font-sans text-[13px] text-chocolate-light">Lütfen işaretli alanları kontrol edin.</p>}
 
-      <div className="mt-7 grid gap-10 lg:grid-cols-[1fr_360px] lg:gap-14 lg:items-start">
-        {/* Form */}
-        <div>
-          {/* the cart's shipping time first — from the cart, not chosen here */}
-          <ShippingTimeBox value={shipping} />
+      <div className="mt-7 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-14">
+        <div className="space-y-9">
+          <ContactSection
+            value={contact}
+            errors={contactErrors}
+            profile={member?.profile ?? null}
+            onChange={(p) => {
+              setContact((c) => ({ ...c, ...p }));
+              setContactErrors((e) => without(e, Object.keys(p)));
+            }}
+          />
 
-          <div className="mt-8">
-            <ContactStep value={state.contact} errors={contactErrors} onChange={patchContact} isMember={Boolean(member)} />
-          </div>
-
-          <div className="mt-8 border-t border-sand-light pt-8">
-            <DeliveryStep
-              value={view}
-              errors={deliveryErrors}
-              onChange={patch}
-              onAddressChange={patchAddress}
-              onDistrictChange={changeDistrict}
-              onNeighborhoodChange={changeNeighborhood}
-              regionNotice={state.deliveryType === "delivery" ? regionNotice : null}
-              savedAddresses={member?.addresses ?? []}
-              savedAddressId={savedAddressId}
-              onSavedAddressChange={selectSavedAddress}
+          <div className="border-t border-sand-light pt-8">
+            <DeliveryOverview
+              date={shipping.date}
+              slotLabel={shipping.slotLabel}
+              problem={shipping.status === "blocked" ? shipping.problem : null}
+              note={shippingNote}
+              onChange={() => void changeDeliveryTime()}
             />
           </div>
 
-          <div className="mt-6">
-            {!showNote ? (
-              <button
-                type="button"
-                onClick={() => setShowNote(true)}
-                className="font-sans text-[13px] font-semibold text-burgundy transition-colors hover:text-chocolate-light"
-              >
-                + Sipariş notu ekle
-              </button>
-            ) : (
-              <div>
-                <label
-                  htmlFor="orderNote"
-                  className="block font-sans text-[13px] font-semibold text-espresso"
-                >
-                  Sipariş Notu
-                </label>
-                <div className="mt-1.5">
-                  <TextAreaField
-                    id="orderNote"
-                    rows={3}
-                    value={state.orderNote}
-                    onChange={(v) => setState((s) => ({ ...s, orderNote: v }))}
-                    placeholder="Siparişinizle ilgili eklemek istediğiniz bir not varsa yazabilirsiniz."
-                  />
-                </div>
-              </div>
+          {!pickup && (
+            <div className="border-t border-sand-light pt-8">
+              <AddressSection
+                value={address}
+                errors={addressErrors}
+                onChange={(p) => {
+                  setAddress((a) => ({ ...a, ...p }));
+                  setSavedAddressId(null);
+                  setAddressErrors((e) => without(e, Object.keys(p)));
+                }}
+                saved={member?.addresses ?? []}
+                savedId={savedAddressId}
+                onPickSaved={pickSaved}
+                pickerOpen={savedOpen}
+                onTogglePicker={() => setSavedOpen((v) => !v)}
+                regionNotice={regionNotice}
+              />
+            </div>
+          )}
+
+          <div className="border-t border-sand-light pt-8">
+            {extrasEnabled && (
+            <RecipientSection
+              value={recipient}
+              errors={recipientErrors}
+              pickup={pickup}
+              onChange={(p) => {
+                setRecipient((r) => ({ ...r, ...p }));
+                setRecipientErrors({});
+              }}
+            />
             )}
+            <div className={extrasEnabled ? "mt-6" : ""}>
+              {!showNote ? (
+                <button type="button" onClick={() => setShowNote(true)} className="font-sans text-[13px] font-semibold text-burgundy hover:text-chocolate-light">
+                  + Sipariş notu ekle
+                </button>
+              ) : (
+                <div>
+                  <label htmlFor="orderNote" className="block font-sans text-[13px] font-semibold text-espresso">
+                    Sipariş Notu
+                  </label>
+                  <div className="mt-1.5">
+                    <TextAreaField
+                      id="orderNote"
+                      rows={3}
+                      value={orderNote}
+                      onChange={setOrderNote}
+                      placeholder="Siparişinizle ilgili eklemek istediğiniz bir not varsa yazabilirsiniz."
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* after the form, before the summary + payment button (below on phones) — checked with this page's address / store */}
-          <CartSuggestions context={slotContext} hydrated={isHydrated} className="mt-8 border-t border-sand-light pt-7" />
-
-          <div className="mt-8">
-            <Link
-              href="/sepet"
-              className="font-sans text-[13px] font-semibold text-burgundy transition-colors hover:text-chocolate-light"
-            >
-              ← Sepete Dön
-            </Link>
+          {extrasEnabled && (
+          <div className="border-t border-sand-light pt-8">
+            <InvoiceSection
+              value={invoice}
+              errors={invoiceErrors}
+              onChange={(p) => {
+                setInvoice((v) => ({ ...v, ...p }));
+                setInvoiceErrors({});
+              }}
+            />
           </div>
+          )}
+
+          <div className="border-t border-sand-light pt-8">
+            <PaymentForm
+              value={card}
+              errors={cardErrors}
+              onChange={(p) => {
+                setCard((c) => ({ ...c, ...p }));
+                setCardErrors((e) => without(e, Object.keys(p)));
+                setPaymentPending(false);
+              }}
+              onBlurField={(f) => setCardErrors((e) => ({ ...e, [f]: validateCard(card)[f] }))}
+            />
+          </div>
+
+          <div className="rounded-xl border border-sand-light bg-white/50 px-4 py-4 sm:px-5">
+            <OrderConsents
+              value={consent}
+              errors={consentErrors}
+              onChange={(p) => {
+                setConsent((c) => ({ ...c, ...p }));
+                setConsentErrors((e) => without(e, Object.keys(p)));
+              }}
+            />
+          </div>
+
+          <CartSuggestions context={slotContext} hydrated={isHydrated} className="border-t border-sand-light pt-7" />
+
+          {/* phones: the order total and the button at the end of the form */}
+          <div className="lg:hidden">
+            {pointsControl && <div className="mb-4">{pointsControl}</div>}
+            <MobileSummary items={items} fee={fee} pointsRedeemed={pointsToRedeem} totalsOnly />
+            <div className="mt-4">{actions}</div>
+          </div>
+
+          <Link href="/sepet" className="inline-block font-sans text-[13px] font-semibold text-burgundy hover:text-chocolate-light">
+            ← Sepete Dön
+          </Link>
         </div>
 
-        {/* Summary + CTA */}
-        <div>
+        <div className="hidden lg:block">
           <div className="lg:sticky lg:top-24">
-            <CheckoutSummary
-              items={items}
-              fee={fee}
-              submitting={submitting}
-              submitError={submitError}
-              onSubmit={proceedToPayment}
-              pointsRedeemed={pointsToRedeem}
-              pointsControl={
-                pointsInfo ? (
-                  <FundaPointsRedeem available={pointsInfo.available} max={pointsMax} value={pointsToRedeem} onChange={setPointsWanted} />
-                ) : null
-              }
-            />
+            <CheckoutSummary items={items} fee={fee} pointsRedeemed={pointsToRedeem} pointsControl={pointsControl}>
+              {actions}
+            </CheckoutSummary>
           </div>
         </div>
       </div>

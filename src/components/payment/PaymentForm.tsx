@@ -7,7 +7,7 @@ import { Field } from "@/components/checkout/fields";
 /*                                                                            */
 /* This is a PREVIEW form only. No validation here asserts a card is really   */
 /* valid or chargeable — it only checks basic shape for UX. Card data lives   */
-/* exclusively in React state (see PaymentPage) and is never persisted, sent  */
+/* exclusively in React state (see CheckoutPage) and is never persisted, sent */
 /* to any API, logged, or placed in an order payload.                         */
 /* -------------------------------------------------------------------------- */
 

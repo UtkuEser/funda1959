@@ -197,3 +197,60 @@ html {
 @media (prefers-reduced-motion: reduce) {
   [class*="animate-[cart-pop"], [class*="animate-[fade-in"], [class*="animate-[sheet-in"] { animation: none !important; }
 }
+
+/* ── admin order slips (AdminOrderDetail + PrintSlipButton) ──
+   Hidden on screen. While a slip is printing (html[data-print-slip]),
+   only that slip is printed: black on white, large and readable. */
+.fnd-slip { display: none; }
+@media print {
+  html[data-print-slip] body * { visibility: hidden !important; }
+  html[data-print-slip="hazirlik"] .fnd-slip[data-slip-kind="hazirlik"],
+  html[data-print-slip="teslimat"] .fnd-slip[data-slip-kind="teslimat"] {
+    display: block !important;
+    position: absolute; left: 0; top: 0; width: 100%;
+    padding: 6mm;
+    color: #000; background: #fff;
+    font: 12pt/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  html[data-print-slip="hazirlik"] .fnd-slip[data-slip-kind="hazirlik"],
+  html[data-print-slip="hazirlik"] .fnd-slip[data-slip-kind="hazirlik"] *,
+  html[data-print-slip="teslimat"] .fnd-slip[data-slip-kind="teslimat"],
+  html[data-print-slip="teslimat"] .fnd-slip[data-slip-kind="teslimat"] * { visibility: visible !important; }
+  .fnd-slip-brand { font-size: 10pt; letter-spacing: .06em; }
+  .fnd-slip-title { margin-top: 1mm; font-size: 11pt; font-weight: 700; letter-spacing: .08em; }
+  .fnd-slip-code { margin: 2mm 0 1mm; font-size: 26pt; font-weight: 800; letter-spacing: .03em; font-variant-numeric: tabular-nums; }
+  .fnd-slip-when { padding-bottom: 2mm; border-bottom: 1.5pt solid #000; font-weight: 700; }
+  .fnd-slip-items { margin: 3mm 0 0; padding: 0; list-style: none; }
+  .fnd-slip-items li { padding: 2mm 0; border-bottom: .5pt dashed #000; }
+  .fnd-slip-item { font-size: 13pt; }
+  .fnd-slip-sub { font-size: 11pt; padding-left: 4mm; }
+  .fnd-slip-label { margin-top: 3mm; font-size: 9pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .fnd-slip-big { font-size: 15pt; font-weight: 700; }
+  .fnd-slip-note { margin-top: 3mm; padding: 2mm; border: 1pt solid #000; font-weight: 600; }
+  .fnd-slip-foot { margin-top: 6mm; font-size: 10pt; }
+  @page { margin: 8mm; }
+}
+
+/* ── image protection (ImageProtection.tsx) ──
+   Images can't be selected or dragged, and iOS Safari shows no long-press
+   "save / copy" sheet for them (nor for a link wrapping one). Layout, size,
+   quality, loading and alt text are unchanged; taps and clicks still reach
+   links and buttons. Opt out: [data-allow-image-tools] (admin, upload preview). */
+img,
+[data-protect-image] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+a:has(img) {
+  -webkit-touch-callout: none;
+}
+[data-allow-image-tools] img,
+img[data-allow-image-tools],
+[data-allow-image-tools] a:has(img) {
+  -webkit-user-select: auto;
+  user-select: auto;
+  -webkit-user-drag: auto;
+  -webkit-touch-callout: default;
+}

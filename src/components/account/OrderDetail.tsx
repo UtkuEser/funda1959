@@ -3,6 +3,7 @@ import type { AccountOrder } from "@/lib/account-service";
 import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { StatusBadge } from "./StatusBadge";
 import { OrderTimeline } from "./OrderTimeline";
+import { OrderCode } from "@/components/shared/OrderCode";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -44,7 +45,7 @@ export function OrderDetail({ order }: { order: AccountOrder }) {
       </Link>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="font-sans text-[17px] font-semibold text-espresso">{order.orderNumber}</p>
+        <p className="font-sans text-[17px]"><OrderCode code={order.orderNumber} /></p>
         <StatusBadge status={order.status} />
       </div>
       <p className="mt-1 font-sans text-[13px] text-taupe">
@@ -120,6 +121,17 @@ export function OrderDetail({ order }: { order: AccountOrder }) {
             </p>
           </div>
         </Section>
+
+        {order.recipient && (
+          <Section title="Alıcı">
+            <div className="font-sans text-[13.5px] leading-relaxed text-warm-brown">
+              <p className="font-medium text-espresso">{order.recipient.fullName}</p>
+              <p>{order.recipient.phone}</p>
+              {order.recipient.giftNote && <p className="mt-1">Hediye kartı: &ldquo;{order.recipient.giftNote}&rdquo;</p>}
+              {order.recipient.deliveryNote && <p className="text-taupe">Teslimat notu: {order.recipient.deliveryNote}</p>}
+            </div>
+          </Section>
+        )}
 
         {order.orderNote && (
           <Section title="Sipariş Notu">

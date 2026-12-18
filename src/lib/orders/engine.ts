@@ -34,6 +34,7 @@ import {
   type NewOrderInput,
   type StoredOrderItem,
 } from "./repository";
+import { canonicalOrderCode } from "./order-code";
 
 type PayloadItem = {
   product_id?: unknown;
@@ -68,6 +69,8 @@ type OrderPayload = {
   discount?: unknown;
   total?: unknown;
   order_note?: unknown;
+  recipient?: { full_name?: unknown; phone?: unknown; gift_note?: unknown; delivery_note?: unknown } | null;
+  invoice?: Record<string, unknown> | null;
 };
 
 /**
@@ -152,6 +155,8 @@ export async function placeOrder(payload: unknown): Promise<OrderSummary> {
         }
       : null;
 
+  const rec = p.recipient ?? null;
+  const inv = p.invoice ?? null;
   const input: NewOrderInput = {
     clientRequestId: s(p.client_request_id) || null,
     branchId,
@@ -167,6 +172,16 @@ export async function placeOrder(payload: unknown): Promise<OrderSummary> {
       email: s(p.customer?.email),
     },
     address,
+    recipient: rec && s(rec.full_name) && s(rec.phone) ? { fullName: s(rec.full_name), phone: s(rec.phone) } : null,
+    giftNote: rec ? s(rec.gift_note) || null : null,
+    deliveryNote: rec ? s(rec.delivery_note) || null : null,
+    invoice:
+      inv?.type === "corporate"
+        ? { type: "corporate", companyName: s(inv.company_name), taxOffice: s(inv.tax_office), taxNumber: s(inv.tax_number), address: s(inv.address) || undefined }
+        : inv?.type === "individual"
+          ? { type: "individual" }
+          : null,
+    orderNote: s(p.order_note) || null,
     items,
     deliveryDate: s(d.date),
     deliverySlot: s(d.time_slot),
@@ -201,8 +216,14 @@ export async function findOrderByRequestId(clientRequestId: string): Promise<Ord
   return row ? orderToSummary(row) : null;
 }
 
-/** PII-free summary for /siparis-takip and /siparis-basarili. */
-export async function getPublicOrder(orderNumber: string): Promise<OrderSummary | null> {
+/**
+ * PII-free summary for /siparis-takip and /siparis-basarili. The code may be
+ * typed any way ("gop48291", "GOP 48291", "fnd-20261218-e95b"): it is read as
+ * the stored code; something that isn't a whole code finds nothing.
+ */
+export async function getPublicOrder(typed: string): Promise<OrderSummary | null> {
+  const orderNumber = canonicalOrderCode(typed);
+  if (!orderNumber) return null;
   if (isSupabaseConfigured()) {
     const { getOrderSummary } = await import("../supabase-server");
     return getOrderSummary(orderNumber);

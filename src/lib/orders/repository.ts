@@ -11,9 +11,10 @@
  * `lib/customers/repository.ts`, filtered by the member's id.
  */
 
-import type { CheckoutAddress, OrderStatus, OrderSummary, PaymentStatus, SalesChannel } from "../order";
-import { generateOrderReference } from "../order";
+import { randomInt } from "node:crypto";
+import type { CheckoutAddress, OrderInvoice, OrderStatus, OrderSummary, PaymentStatus, SalesChannel } from "../order";
 import { getBranch } from "../branch";
+import { newOrderCode, orderCodeMatches, type OrderCodeState } from "./order-code";
 import { CANCEL_REASON_MIN, canCancelOrder, nextOrderStatus } from "../order-status";
 
 export type StoredOrderItem = {
@@ -58,6 +59,16 @@ export type StoredOrder = {
   customerUserId?: string | null;
   customer: { fullName: string; phone: string; email: string };
   address: CheckoutAddress | null;
+  /** "Başkasına gönderiyorum" (0021): who receives it — null = the customer */
+  recipient?: { fullName: string; phone: string } | null;
+  /** gift card text (0021) */
+  giftNote?: string | null;
+  /** note for the courier / store (0021) */
+  deliveryNote?: string | null;
+  /** invoice details (0021); null = individual, the customer's name */
+  invoice?: OrderInvoice | null;
+  /** the customer's order note */
+  orderNote?: string | null;
   items: StoredOrderItem[];
   deliveryDate: string;
   deliverySlot: string;
@@ -104,6 +115,8 @@ export type OrderListQuery = {
   to?: string | null;
   limit: number;
   offset: number;
+  /** order code search — case, spaces and dashes ignored; part of a code matches */
+  search?: string | null;
 };
 
 export type OrderPage = {
@@ -169,14 +182,18 @@ export function checkStatusChange(order: StoredOrder | null, req: StatusChangeRe
 const globalStore = globalThis as unknown as {
   __fundaOrders?: Map<string, StoredOrder>;
   __fundaOrderRequests?: Map<string, string>;
+  __fundaOrderCodes?: OrderCodeState;
 };
 globalStore.__fundaOrders ??= new Map<string, StoredOrder>();
 globalStore.__fundaOrderRequests ??= new Map<string, string>();
+// every code handed out in this process — like order_code_registry, never emptied
+globalStore.__fundaOrderCodes ??= { digits: new Map(), issued: new Set() };
 
 export class MockOrderRepository implements OrderRepository {
   readonly kind = "memory" as const;
   private readonly rows = globalStore.__fundaOrders!;
   private readonly requests = globalStore.__fundaOrderRequests!;
+  private readonly codes = globalStore.__fundaOrderCodes!;
 
   create(input: NewOrderInput): StoredOrder {
     const { clientRequestId, ...rest } = input;
@@ -188,7 +205,8 @@ export class MockOrderRepository implements OrderRepository {
     const paymentStatus = rest.paymentStatus ?? "pending";
     // same rule as the DB check `orders_demo_never_paid` (0006)
     if (isDemo && paymentStatus === "paid") throw new Error("a demo order can never be paid");
-    const orderNumber = generateOrderReference();
+    // the preparing branch's code (GOP-48291), as generate_order_code() makes it (0021)
+    const orderNumber = newOrderCode(rest.branchId ?? "", this.codes, randomInt);
     const order: StoredOrder = {
       ...rest,
       id: `ord_${orderNumber}`,
@@ -219,6 +237,7 @@ export class MockOrderRepository implements OrderRepository {
     const matching = [...this.rows.values()]
       .filter((o) => !q.branchIds || (o.branchId !== null && q.branchIds.includes(o.branchId)))
       .filter((o) => (!q.from || o.deliveryDate >= q.from) && (!q.to || o.deliveryDate <= q.to))
+      .filter((o) => orderCodeMatches(o.orderNumber, q.search))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const statusCounts: Partial<Record<OrderStatus, number>> = {};
     for (const o of matching) statusCounts[o.orderStatus] = (statusCounts[o.orderStatus] ?? 0) + 1;

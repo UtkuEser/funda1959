@@ -3,9 +3,8 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { addToCart } from "@/lib/cart";
 import { formatTL } from "@/lib/cart-utils";
-import { planCartLine } from "@/lib/cart-fulfillment";
+import { useCartFlow } from "@/components/cart/CartFlowProvider";
 import type { CatalogProduct } from "@/lib/data";
 import { useDelivery } from "@/lib/delivery/context";
 import { pricedSizes } from "@/lib/pricing/prices";
@@ -16,8 +15,9 @@ import { getQuickOrderMode } from "@/lib/quick-order-utils";
 /**
  * The cart mark on a product card (top-left of the photo). Same rules as the
  * quick-order row — nothing is skipped:
- *   single price    -> added straight away (the branch, stock and delivery
- *                      day are checked by `planCartLine`);
+ *   single price    -> added through the cart flow (CartFlowProvider: the
+ *                      cart's / the remembered time, or the customer picks
+ *                      one; the whole order is checked on the server);
  *   sizes / weights -> a small panel to pick one, then the same check;
  *   personalised    -> the product page (its fields are needed);
  *   no address / store yet -> the existing delivery picker opens first.
@@ -27,7 +27,8 @@ export function CardCartButton({ product, onError }: { product: CatalogProduct; 
   const map = usePriceMap();
   const mode = useMemo(() => getQuickOrderMode(product), [product]);
   const sizes = useMemo(() => (mode.kind === "variant" ? pricedSizes(product.id, mode.variants, map) : []), [mode, product.id, map]);
-  const { context, isResolved, openSelector } = useDelivery();
+  const { isResolved, openSelector } = useDelivery();
+  const { requestAdd } = useCartFlow();
   const [open, setOpen] = useState(false);
   const [variantId, setVariantId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,31 +42,28 @@ export function CardCartButton({ product, onError }: { product: CatalogProduct; 
       return false;
     }
     setBusy(true);
-    const plan = await planCartLine({ productId: product.id, productSlug: product.slug, variantId: variant?.id ?? null, quantity: 1, context });
+    // the size panel makes way for the time / conflict dialogs
+    setOpen(false);
+    const result = await requestAdd({
+      line: {
+        productId: product.id,
+        slug: product.slug,
+        productName: product.name,
+        categoryName: product.categoryName,
+        image: product.image ?? PRODUCT_PLACEHOLDER_IMAGE,
+        selectedVariant: variant?.id ?? null,
+        variantLabel: variant?.label ?? null,
+        unitPrice: variant ? variant.price : product.priceValue,
+        quantity: 1,
+        quantityEnabled: true,
+        customization: { extras: [] },
+      },
+    });
     setBusy(false);
-    if (!plan.ok) {
-      if (variant) setPanelError(plan.message);
-      else onError(plan.message);
+    if (!result.ok) {
+      if (result.message) onError(result.message);
       return false;
     }
-    addToCart({
-      productId: product.id,
-      slug: product.slug,
-      productName: product.name,
-      categoryName: product.categoryName,
-      image: product.image ?? PRODUCT_PLACEHOLDER_IMAGE,
-      selectedVariant: variant?.id ?? null,
-      variantLabel: variant?.label ?? null,
-      unitPrice: variant ? variant.price : product.priceValue,
-      quantity: 1,
-      quantityEnabled: true,
-      customization: { extras: [] },
-      deliveryType: plan.deliveryType,
-      deliveryDate: plan.date,
-      deliveryTime: plan.slotLabel,
-      branch: plan.branchId,
-      addedAt: Date.now(),
-    });
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1600);
     return true;

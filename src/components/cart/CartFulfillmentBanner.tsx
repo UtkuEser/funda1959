@@ -57,10 +57,13 @@ function CartShippingTime({
  */
 export function CartFulfillmentBanner() {
   const items = useCart();
-  const { context, isResolved, branchChangeToken } = useDelivery();
+  const { context, isResolved, branchChangeToken, rememberTime } = useDelivery();
   const [result, setResult] = useState<CartRevalidation | null>(null);
   // the date/slot the customer chose that passed revalidation (null -> show the earliest)
   const [kept, setKept] = useState<{ date: string; slotLabel: string } | null>(null);
+  // the chosen time no longer works (or none was chosen): the earliest shared one is
+  // offered — the lines move only when the customer takes it (never by themselves)
+  const [proposal, setProposal] = useState<{ branchId: string; date: string; slotLabel: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +71,7 @@ export function CartFulfillmentBanner() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setResult(null);
       setKept(null);
+      setProposal(null);
       return;
     }
     const chosen = readCartFulfillment();
@@ -75,17 +79,17 @@ export function CartFulfillmentBanner() {
       if (cancelled) return;
       setResult(r);
       setKept(null);
+      setProposal(null);
       if (r.status === "unavailable" || !r.availability.branchId) return;
       // the latest date/slot chosen on the product pages (the order's shipping time) still works ->
       // keep every line's choice (only the branch may change); a past date is not kept (the engine
-      // answers for today then); otherwise move the lines to the earliest slot every item can share
+      // answers for today then); otherwise the earliest slot every item can share is offered
       if (r.availability.available && chosen.date && chosen.slotLabel && r.availability.requestedDate === chosen.date) {
         keepCartFulfillment({ branchId: r.availability.branchId, deliveryType: context.fulfillmentType, date: chosen.date, slotLabel: chosen.slotLabel });
         setKept({ date: chosen.date, slotLabel: chosen.slotLabel });
       } else if (r.availability.earliestAvailableSlot) {
-        stampCartFulfillment({
+        setProposal({
           branchId: r.availability.branchId,
-          deliveryType: context.fulfillmentType,
           date: r.availability.earliestAvailableSlot.date,
           slotLabel: r.availability.earliestAvailableSlot.label,
         });
@@ -101,19 +105,33 @@ export function CartFulfillmentBanner() {
     <div className="mt-6 space-y-3">
       <DeliveryContextControl />
 
-      {result?.status === "updated" && result.message && (
+      {result && result.status !== "unavailable" && proposal && (
+        <div className="rounded-lg border border-burgundy/15 bg-burgundy/[0.03] px-4 py-3 font-sans text-[13px] leading-relaxed text-warm-brown">
+          {result.message ?? "Sepetiniz için henüz bir teslimat zamanı seçilmedi."} En erken ortak teslimat:{" "}
+          <span className="font-semibold text-burgundy">
+            {dayWord(proposal.date)} {compactSlot(proposal.slotLabel)}
+          </span>
+          .
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={() => {
+                stampCartFulfillment({ branchId: proposal.branchId, deliveryType: context.fulfillmentType, date: proposal.date, slotLabel: proposal.slotLabel });
+                rememberTime(proposal.date, proposal.slotLabel);
+                setKept({ date: proposal.date, slotLabel: proposal.slotLabel });
+                setResult({ ...result, status: "valid", message: null });
+                setProposal(null);
+              }}
+              className="inline-flex h-9 items-center rounded-md bg-burgundy px-3.5 font-sans text-[13px] font-semibold text-cream-light transition-colors hover:bg-chocolate-light"
+            >
+              Bu zamanı seç
+            </button>
+          </div>
+        </div>
+      )}
+      {result?.status === "updated" && result.message && !proposal && (
         <div className="rounded-lg border border-burgundy/15 bg-burgundy/[0.03] px-4 py-3 font-sans text-[13px] leading-relaxed text-warm-brown">
           {result.message}
-          {result.availability.earliestAvailableSlot && (
-            <>
-              {" "}
-              En erken ortak teslimat:{" "}
-              <span className="font-semibold text-burgundy">
-                {dayWord(result.availability.earliestAvailableSlot.date)} {compactSlot(result.availability.earliestAvailableSlot.label)}
-              </span>
-              .
-            </>
-          )}
         </div>
       )}
 
@@ -139,7 +157,7 @@ export function CartFulfillmentBanner() {
         <CartShippingTime label="Gönderim zamanı" date={kept.date} slotLabel={kept.slotLabel} branchName={result.availability.branchName} />
       )}
 
-      {result?.status === "valid" && !kept && result.availability.earliestAvailableSlot && (
+      {result?.status === "valid" && !kept && !proposal && result.availability.earliestAvailableSlot && (
         <CartShippingTime
           label="En erken gönderim"
           date={result.availability.earliestAvailableSlot.date}

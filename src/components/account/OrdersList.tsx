@@ -6,6 +6,7 @@ import type { AccountOrder } from "@/lib/account-service";
 import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { ACTIVE_STATUSES } from "@/lib/order-status";
 import { StatusBadge } from "./StatusBadge";
+import { OrderCode } from "@/components/shared/OrderCode";
 
 type FilterKey = "all" | "active" | "done";
 
@@ -69,7 +70,7 @@ export function OrdersList({ orders }: { orders: AccountOrder[] }) {
             <li key={o.orderNumber} className="rounded-lg border border-sand-light p-4">
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                 <div>
-                  <p className="font-sans text-[14px] font-semibold text-espresso">{o.orderNumber}</p>
+                  <p className="font-sans text-[14px]"><OrderCode code={o.orderNumber} /></p>
                   <p className="mt-0.5 font-sans text-[12.5px] text-taupe">
                     {formatCartDate(o.createdAt)} ·{" "}
                     {o.deliveryType === "pickup" ? "Mağazadan Teslim" : "Adrese Teslim"}

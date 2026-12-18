@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { DeliveryProvider } from "@/lib/delivery/context";
 import { AddressSelectorDialog } from "@/components/delivery/AddressSelectorDialog";
 import { CartAddressWatcher } from "@/components/cart/CartAddressWatcher";
+import { CartFlowProvider } from "@/components/cart/CartFlowProvider";
 import { isQrMenuPath } from "@/lib/qr-menu/rules";
 import { SiteChrome } from "./SiteChrome";
 import { VisibleListingsProvider } from "@/lib/catalog/use-visible-listings";
@@ -21,7 +22,9 @@ export function RootChrome({ children, visibleListings = null }: { children: Rea
   return (
     <VisibleListingsProvider value={visibleListings}>
       <DeliveryProvider>
-        <SiteChrome>{children}</SiteChrome>
+        <CartFlowProvider>
+          <SiteChrome>{children}</SiteChrome>
+        </CartFlowProvider>
         <AddressSelectorDialog />
         <CartAddressWatcher />
         <KeyboardFocusHelper />

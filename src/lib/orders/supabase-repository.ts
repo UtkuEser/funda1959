@@ -5,7 +5,7 @@
  * first. Branch scope is passed from the signed admin session and enforced
  * again inside the database functions.
  */
-import type { OrderStatus, PaymentStatus, SalesChannel } from "../order";
+import type { OrderInvoice, OrderStatus, PaymentStatus, SalesChannel } from "../order";
 import { SupabaseRestError, supabaseRest } from "../supabase-server";
 import type {
   OrderListQuery,
@@ -36,6 +36,13 @@ type Row = {
   delivery_fee: number | string;
   discount: number | string;
   total: number | string;
+  order_note?: string | null;
+  /* 0021 — absent until the migration is applied */
+  recipient_name?: string | null;
+  recipient_phone?: string | null;
+  gift_note?: string | null;
+  delivery_note?: string | null;
+  invoice?: Record<string, unknown> | null;
   cancel_reason: string | null;
   cancelled_by: string | null;
   cancelled_at: string | null;
@@ -78,6 +85,17 @@ type ListResult = { total: number; status_counts: Partial<Record<OrderStatus, nu
 
 const opt = (v: string | null) => v ?? undefined;
 
+/** orders.invoice (jsonb, 0021) -> OrderInvoice; anything unexpected reads as "not given" */
+function toInvoice(v: Record<string, unknown> | null | undefined): OrderInvoice | null {
+  if (!v || typeof v !== "object") return null;
+  if (v.type === "individual") return { type: "individual" };
+  if (v.type === "corporate") {
+    const t = (k: string) => (typeof v[k] === "string" ? (v[k] as string) : "");
+    return { type: "corporate", companyName: t("company_name"), taxOffice: t("tax_office"), taxNumber: t("tax_number"), address: t("address") || undefined };
+  }
+  return null;
+}
+
 function toStored(r: Row): StoredOrder {
   return {
     id: `ord_${r.order_number}`,
@@ -102,6 +120,11 @@ function toStored(r: Row): StoredOrder {
           note: opt(r.address.note),
         }
       : null,
+    recipient: r.recipient_name && r.recipient_phone ? { fullName: r.recipient_name, phone: r.recipient_phone } : null,
+    giftNote: r.gift_note ?? null,
+    deliveryNote: r.delivery_note ?? null,
+    invoice: toInvoice(r.invoice),
+    orderNote: r.order_note ?? null,
     items: r.items.map((i) => ({
       productId: i.product_id,
       productSlug: i.product_slug,
@@ -164,6 +187,8 @@ export class SupabaseOrderRepository implements OrderRepository {
         p_limit: q.limit,
         p_offset: q.offset,
         p_order_number: q.orderNumber ?? null,
+        // only with a search: list_orders before 0021 has no p_search (the list keeps working)
+        ...(q.search?.trim() ? { p_search: q.search.trim() } : {}),
       }),
     });
   }

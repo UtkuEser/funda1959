@@ -112,6 +112,10 @@ export function buildOrderPayload(
   if (!isValidPhone(phone)) return fail("Telefon numarası geçersiz.");
   if (!isValidEmail(email)) return fail("E-posta adresi geçersiz.");
 
+  /* ---- "Başkasına gönderiyorum" + invoice (0021) ---- */
+  const extra = readRecipientAndInvoice(b);
+  if (!extra.ok) return fail(extra.error);
+
   /* ---- items (re-priced) ---- */
   const rawItems = Array.isArray(b.items) ? b.items : [];
   if (rawItems.length === 0) return fail("Sepetinizde ürün bulunmuyor.");
@@ -319,6 +323,8 @@ export function buildOrderPayload(
       points_redeemed: pointsRequested,
       total,
       order_note: str(b.orderNote).trim() || null,
+      recipient: extra.recipient,
+      invoice: extra.invoice,
     },
     deliveryFeeState: resolved.deliveryFeeState,
   };
@@ -351,4 +357,58 @@ export function quoteFromPayload(payload: Record<string, unknown>, deliveryFeeSt
     pointsRedeemed: (payload.points_redeemed as number | undefined) ?? 0,
     total: payload.total as number,
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Recipient ("Başkasına gönderiyorum") + invoice — orders columns of 0021     */
+/* -------------------------------------------------------------------------- */
+
+export const NOTE_MAX = 300;
+
+type RecipientPayload = { full_name: string; phone: string; gift_note: string | null; delivery_note: string | null };
+type InvoicePayload =
+  | { type: "individual" }
+  | { type: "corporate"; company_name: string; tax_office: string; tax_number: string; address: string | null };
+
+/**
+ * Both optional. A recipient needs a name and a phone (the database refuses
+ * one without the other); notes are short. A corporate invoice needs the
+ * company's title, tax office and a 10-digit tax number (11 digits: a sole
+ * proprietor's T.C. number).
+ */
+export function readRecipientAndInvoice(
+  b: Record<string, unknown>,
+): { ok: true; recipient: RecipientPayload | null; invoice: InvoicePayload | null } | { ok: false; error: string } {
+  let recipient: RecipientPayload | null = null;
+  if (b.recipient != null) {
+    if (typeof b.recipient !== "object") return { ok: false, error: "Alıcı bilgisi geçersiz." };
+    const r = b.recipient as Record<string, unknown>;
+    const fullName = str(r.fullName).trim();
+    const phone = str(r.phone).trim();
+    const giftNote = str(r.giftNote).trim();
+    const deliveryNote = str(r.deliveryNote).trim();
+    if (!isValidFullName(fullName)) return { ok: false, error: "Alıcının adını ve soyadını girin." };
+    if (!isValidPhone(phone)) return { ok: false, error: "Alıcının telefon numarası geçersiz." };
+    if (giftNote.length > NOTE_MAX) return { ok: false, error: `Hediye kartı notu en fazla ${NOTE_MAX} karakter olabilir.` };
+    if (deliveryNote.length > NOTE_MAX) return { ok: false, error: `Teslimat notu en fazla ${NOTE_MAX} karakter olabilir.` };
+    recipient = { full_name: fullName, phone, gift_note: giftNote || null, delivery_note: deliveryNote || null };
+  }
+
+  let invoice: InvoicePayload | null = null;
+  if (b.invoice != null) {
+    const v = (typeof b.invoice === "object" ? b.invoice : {}) as Record<string, unknown>;
+    if (v.type === "individual") invoice = { type: "individual" };
+    else if (v.type === "corporate") {
+      const companyName = str(v.companyName).trim();
+      const taxOffice = str(v.taxOffice).trim();
+      const taxNumber = str(v.taxNumber).replace(/\s/g, "");
+      const address = str(v.address).trim();
+      if (companyName.length < 2 || companyName.length > 160) return { ok: false, error: "Fatura için firma unvanını girin." };
+      if (taxOffice.length < 2 || taxOffice.length > 80) return { ok: false, error: "Fatura için vergi dairesini girin." };
+      if (!/^\d{10,11}$/.test(taxNumber)) return { ok: false, error: "Vergi numarası 10, T.C. kimlik numarası 11 haneli olmalıdır." };
+      if (address.length > NOTE_MAX) return { ok: false, error: "Fatura adresi çok uzun." };
+      invoice = { type: "corporate", company_name: companyName, tax_office: taxOffice, tax_number: taxNumber, address: address || null };
+    } else return { ok: false, error: "Fatura bilgisi geçersiz." };
+  }
+  return { ok: true, recipient, invoice };
 }

@@ -59,6 +59,8 @@ export type AccountOrder = {
   discount: number;
   total: number;
   orderNote?: string;
+  /** "Başkasına gönderiyorum" (0021) — the member's own order, so shown to them */
+  recipient?: { fullName: string; phone: string; giftNote?: string; deliveryNote?: string } | null;
   /** the member may see why their order was cancelled; not who cancelled it */
   cancelReason: string | null;
   /** every order is a demo until a payment provider exists (D8) */

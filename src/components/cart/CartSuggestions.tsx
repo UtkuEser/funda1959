@@ -79,6 +79,7 @@ function SuggestionCard({
   locked,
   linkToProduct,
   onAdded,
+  onError,
 }: {
   product: CartSuggestion;
   context: DeliveryContext;
@@ -86,126 +87,199 @@ function SuggestionCard({
   locked: boolean;
   linkToProduct: boolean;
   onAdded: (name: string, date: string, slotLabel: string) => void;
+  onError: (message: string | null) => void;
 }) {
-  // never chosen for the customer
-  // sold only by weight: 500 g chosen to start with, as on the product page
-  const [sizeId, setSizeId] = useState<string | null>(isWeightOnly(product.sizes) ? product.sizes[0].id : null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const selected = product.sizes.find((s) => s.id === sizeId) ?? null;
+  const [picking, setPicking] = useState(false);
+  const [added, setAdded] = useState(false);
 
-  const add = async () => {
-    setError(null);
-    if (locked) return;
-    if (product.sizeLabel && !selected) {
-      setError(`Önce ${product.sizeLabel.toLocaleLowerCase("tr")} seçin.`);
-      return;
-    }
+  const add = async (size: Size | null): Promise<boolean> => {
+    onError(null);
+    if (locked) return false;
     setBusy(true);
-    const plan = await addSuggestion(product, selected, context);
+    const plan = await addSuggestion(product, size, context);
     setBusy(false);
     if (!plan.ok) {
-      setError(plan.message);
-      return;
+      onError(plan.message);
+      return false;
     }
+    setAdded(true);
+    window.setTimeout(() => setAdded(false), 1600);
     onAdded(product.name, plan.date, plan.slotLabel);
+    return true;
   };
 
-  const name = (
-    <span className="font-sans text-[13.5px] font-semibold leading-snug text-espresso line-clamp-2">{product.name}</span>
-  );
+  // a product with sizes: never chosen for the customer — a compact picker opens
+  const onPlus = () => {
+    if (busy || locked) return;
+    if (product.sizeLabel) setPicking(true);
+    else void add(null);
+  };
+
+  const name = <span className="line-clamp-2 font-sans text-[12.5px] font-medium leading-snug text-espresso">{product.name}</span>;
 
   return (
-    <li className="flex gap-3 rounded-lg border border-sand-light bg-cream-light p-3">
-      <div className={`relative grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-gradient-to-br ${product.gradient}`}>
+    <li className="w-[38%] shrink-0 snap-start sm:w-[168px]">
+      <div className={`relative aspect-square overflow-hidden rounded-lg bg-gradient-to-br ${product.gradient}`}>
         {product.image ? (
-          <Image src={product.image} alt="" fill sizes="56px" className="object-cover" />
+          <Image src={product.image} alt={product.name} fill sizes="(max-width: 640px) 40vw, 168px" className="object-cover" />
         ) : (
-          <span className="font-serif text-xl leading-none text-espresso/25 select-none">{product.name.charAt(0)}</span>
-        )}
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-start justify-between gap-2">
-          {linkToProduct ? (
-            <Link href={`/urunler/${product.slug}`} className="min-w-0 hover:text-burgundy">
-              {name}
-            </Link>
-          ) : (
-            <div className="min-w-0">{name}</div>
-          )}
-          <span className="shrink-0 font-sans text-[13.5px] font-semibold text-burgundy">
-            {selected ? formatTL(selected.price) : product.displayPrice}
+          <span className="absolute inset-0 grid place-items-center font-serif text-3xl leading-none text-espresso/25 select-none">
+            {product.name.charAt(0)}
           </span>
-        </div>
-        <p className="flex min-w-0 items-center gap-1.5 font-sans text-[11.5px] text-taupe">
-          <span className="shrink-0">{product.categoryName}</span>
+        )}
+        <button
+          type="button"
+          onClick={onPlus}
+          disabled={busy || locked}
+          aria-label={added ? `${product.name} sepete eklendi` : product.sizeLabel ? `${product.name}: seçenek seçip ekle` : `${product.name}: sepete ekle`}
+          aria-haspopup={product.sizeLabel ? "dialog" : undefined}
+          className="absolute bottom-1 right-1 flex h-11 w-11 items-center justify-center disabled:cursor-wait"
+        >
+          <span
+            className={`flex h-8 w-8 items-center justify-center rounded-full shadow-[0_1px_3px_rgba(60,40,30,0.18)] transition-colors ${
+              added ? "bg-burgundy text-cream-light" : "bg-cream-light text-burgundy hover:bg-burgundy hover:text-cream-light"
+            } ${busy || locked ? "opacity-60" : ""}`}
+          >
+            {added ? (
+              <svg aria-hidden className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12.5l4.2 4.2L19 7" />
+              </svg>
+            ) : (
+              <svg aria-hidden className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            )}
+          </span>
+        </button>
+      </div>
+      <div className="mt-1.5">
+        {linkToProduct ? (
+          <Link href={`/urunler/${product.slug}`} className="block hover:text-burgundy">
+            {name}
+          </Link>
+        ) : (
+          name
+        )}
+        <p className="mt-0.5 flex items-center gap-1.5 font-sans text-[12.5px] font-semibold text-burgundy">
+          {product.displayPrice}
           {product.label && <InlineLabel label={product.label} />}
         </p>
-
-        {product.sizeLabel && (
-          <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={product.sizeLabel}>
-            {product.sizes.map((s) => {
-              const on = s.id === sizeId;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => {
-                    setSizeId(s.id);
-                    setError(null);
-                  }}
-                  className={`rounded-md border px-2 py-0.5 font-sans text-[12px] transition-colors ${
-                    on
-                      ? "border-burgundy bg-burgundy/[0.06] font-medium text-burgundy"
-                      : "border-sand bg-white/60 text-warm-brown hover:border-taupe"
-                  }`}
-                >
-                  {s.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="mt-2">
-          <button
-            type="button"
-            onClick={add}
-            disabled={busy || locked}
-            className="inline-flex h-8 items-center rounded-md border border-burgundy px-3 font-sans text-[12.5px] font-semibold text-burgundy transition-colors hover:bg-burgundy hover:text-cream-light disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-burgundy"
-          >
-            {busy || locked ? "Kontrol ediliyor…" : "Sepete Ekle"}
-          </button>
-        </div>
-        {error && (
-          <p role="alert" className="mt-1.5 font-sans text-[12px] leading-snug text-chocolate-light">
-            {error}
-          </p>
-        )}
       </div>
+      {picking && (
+        <SizePicker
+          product={product}
+          busy={busy}
+          onClose={() => setPicking(false)}
+          onAdd={async (size) => {
+            if (await add(size)) setPicking(false);
+          }}
+        />
+      )}
     </li>
   );
 }
 
-/** A card's outline while the server answers — about a card's size, so the section doesn't jump when they arrive. */
+/** The compact option picker for a suggestion with sizes: a sheet on phones, a small dialog on larger screens. */
+function SizePicker({
+  product,
+  busy,
+  onClose,
+  onAdd,
+}: {
+  product: CartSuggestion;
+  busy: boolean;
+  onClose: () => void;
+  onAdd: (size: Size) => void;
+}) {
+  const titleId = useId();
+  // sold only by weight: 500 g to start with, as on the product page; otherwise never chosen for the customer
+  const [sizeId, setSizeId] = useState<string | null>(isWeightOnly(product.sizes) ? product.sizes[0].id : null);
+  const selected = product.sizes.find((s) => s.id === sizeId) ?? null;
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    first.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center" onClick={onClose}>
+      <div aria-hidden className="absolute inset-0 bg-espresso/30 animate-[fade-in_180ms_ease-out]" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-[380px] rounded-t-xl border border-sand-light bg-cream-light p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-[sheet-in_200ms_ease-out] sm:rounded-xl"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p id={titleId} className="font-serif text-[17px] leading-snug text-burgundy">
+              {product.name}
+            </p>
+            <p className="mt-0.5 font-sans text-[12px] text-taupe">{product.sizeLabel}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Kapat" className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center text-taupe hover:text-burgundy">
+            <svg aria-hidden className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <div role="radiogroup" aria-label={product.sizeLabel ?? "Seçenek"} className="mt-3 grid grid-cols-2 gap-2">
+          {product.sizes.map((s, i) => {
+            const on = s.id === sizeId;
+            return (
+              <button
+                key={s.id}
+                ref={i === 0 ? first : undefined}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setSizeId(s.id)}
+                className={`flex min-h-11 flex-col items-start justify-center rounded-md border px-3 py-2 text-left font-sans transition-colors ${
+                  on ? "border-burgundy bg-burgundy/[0.06] text-burgundy" : "border-sand text-espresso hover:border-burgundy/50"
+                }`}
+              >
+                <span className="text-[13px] font-medium leading-tight">{s.label}</span>
+                <span className="mt-0.5 text-[12.5px] font-semibold text-burgundy">{formatTL(s.price)}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => selected && onAdd(selected)}
+          disabled={!selected || busy}
+          className="mt-4 flex h-12 w-full items-center justify-center rounded-md bg-burgundy font-sans text-[14px] font-semibold text-cream-light transition-colors hover:bg-chocolate-light disabled:opacity-60"
+        >
+          {busy ? "Kontrol ediliyor…" : selected ? `Sepete Ekle · ${formatTL(selected.price)}` : "Seçenek seçin"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A card's outline while the server answers — a card's size, so the row doesn't jump when they arrive. */
 function SkeletonCard() {
   return (
-    <li aria-hidden className="flex gap-3 rounded-lg border border-sand-light bg-cream-light p-3">
-      <div className="h-14 w-14 shrink-0 animate-pulse rounded-md bg-sand-light motion-reduce:animate-none" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
-        <div className="h-3.5 w-3/4 animate-pulse rounded bg-sand-light motion-reduce:animate-none" />
-        <div className="h-3 w-1/3 animate-pulse rounded bg-sand-light/70 motion-reduce:animate-none" />
-        <div className="mt-1.5 h-8 w-[104px] animate-pulse rounded-md bg-sand-light/70 motion-reduce:animate-none" />
-      </div>
+    <li aria-hidden className="w-[38%] shrink-0 sm:w-[168px]">
+      <div className="aspect-square animate-pulse rounded-lg bg-sand-light motion-reduce:animate-none" />
+      <div className="mt-2 h-3 w-3/4 animate-pulse rounded bg-sand-light motion-reduce:animate-none" />
+      <div className="mt-1.5 h-3 w-1/3 animate-pulse rounded bg-sand-light/70 motion-reduce:animate-none" />
     </li>
   );
 }
 
 /**
- * "Siparişinize eşlik etsin" (/sepet under the lines, /checkout before the
- * summary): up to four products that go with the cart, picked by the server
+ * "Siparişinizi Tamamlayın" (mini cart, /sepet under the lines, /checkout
+ * before the summary): a horizontal row of products that go with the cart, picked by the server
  * in one request (POST /api/cart-suggestions — published, current prices,
  * the branch's stock and the cart's shipping day). Asked as soon as the cart,
  * the place and the time are known, never holding the page; an answer is
@@ -221,6 +295,7 @@ export function CartSuggestions({
   hydrated,
   linkToProducts = false,
   className = "",
+  compact = false,
 }: {
   /** the context the order is checked with on this page; null = none (yet) */
   context: DeliveryContext | null;
@@ -233,6 +308,8 @@ export function CartSuggestions({
   /** product names link to their page (not on checkout: the form stays) */
   linkToProducts?: boolean;
   className?: string;
+  /** the mini cart: a smaller heading, no sub-line */
+  compact?: boolean;
 }) {
   const items = useCart();
   const now = useNow();
@@ -291,6 +368,7 @@ export function CartSuggestions({
   }, [key]);
 
   const [notice, setNotice] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
@@ -317,27 +395,56 @@ export function CartSuggestions({
   const loading = suggestions === undefined && planKnown && (now === null || timeOk) && cartHasSuggestionRule(items);
 
   const status = (
-    <p aria-live="polite" className={notice ? "mt-2 font-sans text-[12.5px] leading-relaxed text-burgundy" : "sr-only"}>
-      {notice}
-    </p>
+    <>
+      <p aria-live="polite" className={notice ? "mt-2 font-sans text-[12.5px] leading-relaxed text-burgundy" : "sr-only"}>
+        {notice}
+      </p>
+      {addError && (
+        <p role="alert" className="mt-2 font-sans text-[12px] leading-snug text-chocolate-light">
+          {addError}
+        </p>
+      )}
+    </>
   );
 
   if (!place || (shown.length === 0 && !loading)) return notice ? <div className={className}>{status}</div> : null;
 
   return (
     <section aria-labelledby={titleId} aria-busy={loading || locked || undefined} className={className}>
-      <h2 id={titleId} className="font-serif text-[20px] font-semibold leading-tight text-burgundy md:text-[22px]">
-        Siparişinize eşlik etsin
+      <h2
+        id={titleId}
+        className={
+          compact
+            ? "font-serif text-[17px] font-semibold leading-tight text-burgundy"
+            : "font-serif text-[20px] font-semibold leading-tight text-burgundy md:text-[22px]"
+        }
+      >
+        Siparişinizi Tamamlayın
       </h2>
-      <p className="mt-1 font-sans text-[12.5px] leading-relaxed text-warm-brown">
-        Siparişinizle aynı gönderim zamanında hazırlanabilecek lezzetler.
-      </p>
+      {!compact && (
+        <p className="mt-1 font-sans text-[12.5px] leading-relaxed text-warm-brown">
+          Siparişinizle aynı gönderim zamanında hazırlanabilecek lezzetler.
+        </p>
+      )}
       {status}
-      <ul className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      {/* a horizontal row — swiped, never moving by itself; the next card peeks in at the edge */}
+      <ul
+        className={`mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          compact ? "-mx-5 scroll-px-5 px-5" : "-mx-1 px-1"
+        }`}
+      >
         {loading
-          ? Array.from({ length: SUGGESTION_LIMIT }, (_, i) => <SkeletonCard key={i} />)
+          ? Array.from({ length: 3 }, (_, i) => <SkeletonCard key={i} />)
           : shown.map((p) => (
-              <SuggestionCard key={p.id} product={p} context={place} locked={locked} linkToProduct={linkToProducts} onAdded={onAdded} />
+              <SuggestionCard
+                key={p.id}
+                product={p}
+                context={place}
+                locked={locked}
+                linkToProduct={linkToProducts}
+                onAdded={onAdded}
+                onError={setAddError}
+              />
             ))}
       </ul>
     </section>

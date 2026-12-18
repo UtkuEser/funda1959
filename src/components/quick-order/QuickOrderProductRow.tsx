@@ -4,9 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useMemo, useState } from "react";
 import type { CatalogProduct } from "@/lib/data";
-import { addToCart } from "@/lib/cart";
 import { formatTL } from "@/lib/cart-utils";
-import { planCartLine } from "@/lib/cart-fulfillment";
+import { useCartFlow } from "@/components/cart/CartFlowProvider";
 import { getQuickOrderMode, type QuickOrderMode } from "@/lib/quick-order-utils";
 import { useDelivery } from "@/lib/delivery/context";
 import { reasonMessage, type CatalogAvailabilityVerdict } from "@/lib/availability";
@@ -86,7 +85,8 @@ export function QuickOrderProductRow({
   const mode = useMemo(() => givenMode ?? getQuickOrderMode(product), [givenMode, product]);
   // each size at its own current price (D20) — chips, price label and cart line
   const sizes = useMemo(() => (mode.kind === "variant" ? pricedSizes(product.id, mode.variants, map) : []), [mode, product.id, map]);
-  const { context, isResolved, openSelector } = useDelivery();
+  const { isResolved, openSelector } = useDelivery();
+  const { requestAdd } = useCartFlow();
 
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
@@ -112,37 +112,27 @@ export function QuickOrderProductRow({
     }
 
     setBusy(true);
-    const plan = await planCartLine({
-      productId: product.id,
-      productSlug: product.slug,
-      variantId: selectedVariant?.id ?? null,
-      quantity: qty,
-      context,
+    // the time: the cart's, or the one chosen last — or the customer is asked; never picked for them
+    const result = await requestAdd({
+      line: {
+        productId: product.id,
+        slug: product.slug,
+        productName: product.name,
+        categoryName: product.categoryName,
+        image: product.image ?? PRODUCT_PLACEHOLDER_IMAGE,
+        selectedVariant: selectedVariant ? selectedVariant.id : null,
+        variantLabel: selectedVariant ? selectedVariant.label : null,
+        unitPrice,
+        quantity: qty,
+        quantityEnabled: true,
+        customization: { extras: [] },
+      },
     });
     setBusy(false);
-    if (!plan.ok) {
-      setError(plan.message);
+    if (!result.ok) {
+      if (result.message) setError(result.message);
       return;
     }
-
-    addToCart({
-      productId: product.id,
-      slug: product.slug,
-      productName: product.name,
-      categoryName: product.categoryName,
-      image: product.image ?? PRODUCT_PLACEHOLDER_IMAGE,
-      selectedVariant: selectedVariant ? selectedVariant.id : null,
-      variantLabel: selectedVariant ? selectedVariant.label : null,
-      unitPrice,
-      quantity: qty,
-      quantityEnabled: true,
-      customization: { extras: [] },
-      deliveryType: plan.deliveryType,
-      deliveryDate: plan.date,
-      deliveryTime: plan.slotLabel,
-      branch: plan.branchId,
-      addedAt: Date.now(),
-    });
     setAdded(true);
     setQty(1);
     window.setTimeout(() => setAdded(false), 1600);

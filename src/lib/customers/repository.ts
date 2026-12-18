@@ -88,6 +88,10 @@ type OrderRow = {
   discount: number | string;
   total: number | string;
   order_note: string | null;
+  recipient_name?: string | null;
+  recipient_phone?: string | null;
+  gift_note?: string | null;
+  delivery_note?: string | null;
   cancel_reason: string | null;
   created_at: string;
   address: Omit<AddressRow, "id" | "label" | "is_default"> | null;
@@ -153,6 +157,10 @@ function toOrder(r: OrderRow): AccountOrder {
     discount: Number(r.discount),
     total: Number(r.total),
     orderNote: opt(r.order_note),
+    recipient:
+      r.recipient_name && r.recipient_phone
+        ? { fullName: r.recipient_name, phone: r.recipient_phone, giftNote: opt(r.gift_note), deliveryNote: opt(r.delivery_note) }
+        : null,
     cancelReason: r.status === "cancelled" ? r.cancel_reason : null,
     isDemo: r.is_demo !== false,
   };
@@ -343,6 +351,10 @@ function storedToAccountOrder(o: StoredOrder): AccountOrder {
     deliveryFee: o.deliveryFee,
     discount: o.discount,
     total: o.total,
+    orderNote: o.orderNote ?? undefined,
+    recipient: o.recipient
+      ? { ...o.recipient, giftNote: o.giftNote ?? undefined, deliveryNote: o.deliveryNote ?? undefined }
+      : null,
     cancelReason: o.orderStatus === "cancelled" ? o.cancellation?.reason ?? null : null,
     isDemo: o.isDemo,
   };

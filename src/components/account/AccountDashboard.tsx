@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { AccountData } from "@/lib/account-service";
 import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { StatusBadge } from "./StatusBadge";
+import { OrderCode } from "@/components/shared/OrderCode";
 
 function Card({ title, href, linkLabel, children }: {
   title: string;
@@ -46,7 +47,7 @@ export function AccountDashboard({ data }: { data: AccountData }) {
       <Card title="Son Sipariş" href="/hesabim/siparislerim" linkLabel="Tüm siparişler →">
         {lastOrder ? (
           <div>
-            <Row label="Sipariş No" value={<span className="font-medium">{lastOrder.orderNumber}</span>} />
+            <Row label="Sipariş Kodu" value={<OrderCode code={lastOrder.orderNumber} />} />
             <Row label="Durum" value={<StatusBadge status={lastOrder.status} />} />
             <Row label="Tarih" value={formatCartDate(lastOrder.createdAt)} />
             <Row label="Toplam" value={<span className="font-semibold text-burgundy">{formatTL(lastOrder.total)}</span>} />

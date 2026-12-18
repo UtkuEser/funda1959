@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Container } from "@/components/shared/Container";
 import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import type { OrderSummary } from "@/lib/order";
+import { OrderCode } from "@/components/shared/OrderCode";
 
 export function OrderConfirmation({ order }: { order: OrderSummary | null }) {
   if (!order) {
@@ -35,7 +36,7 @@ export function OrderConfirmation({ order }: { order: OrderSummary | null }) {
       </p>
 
       <div className="mt-8 space-y-5 rounded-lg border border-sand-light bg-cream-light p-5 md:p-6">
-        <Row label="Sipariş No" value={<span className="font-semibold text-espresso">{order.orderNumber}</span>} />
+        <Row label="Sipariş Kodu" value={<OrderCode code={order.orderNumber} />} />
         <Row
           label="Teslimat"
           value={

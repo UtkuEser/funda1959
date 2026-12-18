@@ -33,6 +33,9 @@ import { ProductPricesTable, type ProductPriceProduct } from "@/components/admin
 import { getOrderRepository, type OrderPage, type StoredOrder } from "@/lib/orders";
 import { orderStatusLabel } from "@/lib/order-status";
 import { OrderStatusActions } from "@/components/admin/OrderStatusActions";
+import { AdminOrderDetail } from "@/components/admin/AdminOrderDetail";
+import { canonicalOrderCode } from "@/lib/orders/order-code";
+import { orderExtrasSupported } from "@/lib/orders/capabilities";
 import { formatTL } from "@/lib/cart-utils";
 import { getBranchStockView } from "@/lib/inventory/stock-view";
 import { BranchStockManager } from "@/components/admin/BranchStockManager";
@@ -78,7 +81,7 @@ const todayISO = () => istanbulDateISO();
 const isISODate = (v: string | undefined): v is string => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
 
 type Props = {
-  searchParams: Promise<{ branch?: string; section?: string; date?: string; from?: string; to?: string; page?: string; id?: string }>;
+  searchParams: Promise<{ branch?: string; section?: string; date?: string; from?: string; to?: string; page?: string; id?: string; order?: string; q?: string }>;
 };
 
 export default async function AdminPage({ searchParams }: Props) {
@@ -94,6 +97,10 @@ export default async function AdminPage({ searchParams }: Props) {
   }
 
   const date = isISODate(sp.date) ? sp.date : todayISO();
+
+  // a whole order code typed into the search opens that order directly
+  const typedCode = section === "orders" && !sp.order && sp.q ? canonicalOrderCode(sp.q) : null;
+  if (typedCode) redirect(adminOrderHref(typedCode));
 
   // saved branch stock statuses (database in production) — only the stock
   // section reads them, so the other sections don't wait for this read
@@ -119,9 +126,11 @@ export default async function AdminPage({ searchParams }: Props) {
       {section === "overview" && (
         <OverviewSection scope={scope} date={date} />
       )}
-      {section === "orders" && (
+      {section === "orders" && sp.order && <OrderDetailSection scope={scope} code={sp.order} />}
+      {section === "orders" && !sp.order && (
         <OrdersSection
           scope={scope}
+          search={sp.q?.trim().slice(0, 40) || null}
           from={isISODate(sp.from) ? sp.from : null}
           to={isISODate(sp.to) ? sp.to : null}
           page={Math.max(1, Math.floor(Number(sp.page)) || 1)}
@@ -279,7 +288,7 @@ async function OverviewSection({ scope, date }: { scope: AdminScope; date: strin
                 {orders.map((o) => (
                   <Row key={o.orderNumber}>
                     <Td className="font-medium">
-                      <Link href={`/siparis-takip?order=${o.orderNumber}`} className="underline underline-offset-2">
+                      <Link href={adminOrderHref(o.orderNumber)} className="underline underline-offset-2">
                         {o.orderNumber}
                       </Link>
                       {o.isDemo && <span className="ml-1.5"><Badge>Demo</Badge></span>}
@@ -332,25 +341,70 @@ function OrdersReadWarning() {
 
 const ORDERS_PAGE_SIZE = 25;
 
+const adminOrderHref = (code: string) => `/admin?section=orders&order=${encodeURIComponent(code)}`;
+
+/**
+ * One order, opened from the list or by typing its code. The code is
+ * canonicalised (case, spaces and dashes ignored); an account that may not
+ * see the order's branch gets the same "not found" as a missing code, so a
+ * branch login can't learn that another branch's code exists.
+ */
+async function OrderDetailSection({ scope, code }: { scope: AdminScope; code: string }) {
+  const canonical = canonicalOrderCode(code);
+  let order: StoredOrder | null = null;
+  let readFailed = false;
+  if (canonical) {
+    try {
+      order = await getOrderRepository().get(canonical);
+    } catch (err) {
+      readFailed = true;
+      console.error("[orders] admin detail read failed", (err as Error).message);
+    }
+  }
+  if (order && scope.authorizedBranchIds && !scope.authorizedBranchIds.includes(order.branchId ?? "")) order = null;
+  if (!order) {
+    return (
+      <>
+        <Link href="/admin?section=orders" className="text-[12.5px] font-semibold text-neutral-600 hover:text-neutral-900">
+          ← Siparişler
+        </Link>
+        {readFailed ? (
+          <OrdersReadWarning />
+        ) : (
+          <p className="mt-4 rounded-lg border border-neutral-200 bg-white px-4 py-6 text-[13.5px] text-neutral-700">
+            Bu koda ait, görme yetkiniz olan bir sipariş bulunamadı.
+          </p>
+        )}
+      </>
+    );
+  }
+  return <AdminOrderDetail order={order} backHref="/admin?section=orders" />;
+}
+
 async function OrdersSection({
   scope,
+  search,
   from,
   to,
   page,
 }: {
   scope: AdminScope;
+  search: string | null;
   from: string | null;
   to: string | null;
   page: number;
 }) {
   const repo = getOrderRepository();
   let result: OrderPage | null = null;
+  // a part of a code is searched in the database from 0021 on; before it only a whole code works (opened directly)
+  const searchReady = !search || (await orderExtrasSupported());
   try {
     // branch scope from the session — never from the URL
     result = await repo.list({
       branchIds: scope.authorizedBranchIds,
       from,
       to,
+      search: searchReady ? search : null,
       limit: ORDERS_PAGE_SIZE,
       offset: (page - 1) * ORDERS_PAGE_SIZE,
     });
@@ -361,6 +415,7 @@ async function OrdersSection({
   const pages = result ? Math.max(1, Math.ceil(result.total / ORDERS_PAGE_SIZE)) : 1;
   const pageHref = (p: number) => {
     const q = new URLSearchParams({ section: "orders" });
+    if (search) q.set("q", search);
     if (from) q.set("from", from);
     if (to) q.set("to", to);
     if (p > 1) q.set("page", String(p));
@@ -376,9 +431,26 @@ async function OrdersSection({
         Durum bir adım ilerletilir; iptal için gerekçe zorunludur. Teslim edilen sipariş iptal edilmez, iade bu aşamada yok.
       </PageIntro>
       {!result && <OrdersReadWarning />}
+      {!searchReady && (
+        <p className="mb-4 rounded-md border border-neutral-300 bg-neutral-50 px-3 py-2 text-[12.5px] text-neutral-700">
+          Kodun bir kısmıyla arama, veritabanına 0021 güncellemesi uygulandıktan sonra açılır. Şimdilik siparişin tam kodunu yazın (ör. FND-… veya GOP-48291).
+        </p>
+      )}
 
       <form method="get" action="/admin" className="mb-4 flex flex-wrap items-end gap-2.5">
         <input type="hidden" name="section" value="orders" />
+        <label className="flex flex-col gap-1 text-[11.5px] font-medium text-neutral-600">
+          Sipariş kodu
+          <input
+            type="search"
+            name="q"
+            defaultValue={search ?? ""}
+            placeholder="ör. GOP-48291 veya 48291"
+            autoComplete="off"
+            spellCheck={false}
+            className="h-9 w-[200px] rounded-md border border-neutral-300 bg-white px-2 text-[13px] uppercase text-neutral-900 placeholder:normal-case"
+          />
+        </label>
         <label className="flex flex-col gap-1 text-[11.5px] font-medium text-neutral-600">
           Teslimat tarihi (başlangıç)
           <input type="date" name="from" defaultValue={from ?? ""} className="h-9 rounded-md border border-neutral-300 bg-white px-2 text-[13px] text-neutral-900" />
@@ -390,7 +462,7 @@ async function OrdersSection({
         <button type="submit" className="min-h-[36px] rounded-md bg-neutral-900 px-3 text-[12.5px] font-semibold text-white hover:bg-neutral-700">
           Filtrele
         </button>
-        {(from || to) && (
+        {(from || to || search) && (
           <Link href="/admin?section=orders" className="min-h-[36px] content-center rounded-md border border-neutral-300 bg-white px-3 text-[12.5px] font-semibold text-neutral-900 hover:border-neutral-500">
             Temizle
           </Link>
@@ -416,7 +488,7 @@ async function OrdersSection({
             <tbody>
               {orders.length === 0 && (
                 <EmptyRow cols={9}>
-                  {!result ? "Siparişler okunamadı." : from || to ? "Bu tarih aralığında sipariş yok." : "Henüz sipariş yok."}
+                  {!result ? "Siparişler okunamadı." : search ? "Bu koda uyan sipariş yok." : from || to ? "Bu tarih aralığında sipariş yok." : "Henüz sipariş yok."}
                 </EmptyRow>
               )}
               {orders.map((o) => {
@@ -424,7 +496,7 @@ async function OrdersSection({
                 return (
                   <Row key={o.orderNumber}>
                     <Td className="font-medium">
-                      <Link href={`/siparis-takip?order=${o.orderNumber}`} className="underline underline-offset-2">
+                      <Link href={adminOrderHref(o.orderNumber)} className="underline underline-offset-2">
                         {o.orderNumber}
                       </Link>
                       {o.isDemo && <span className="ml-1.5"><Badge>Demo</Badge></span>}

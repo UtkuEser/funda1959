@@ -44,6 +44,25 @@ export type OrderDelivery = {
   deliveryFee: number;
 };
 
+/**
+ * "Başkasına gönderiyorum": the person who receives the order, kept apart
+ * from the customer who places it (orders.recipient_name / recipient_phone,
+ * gift_note, delivery_note — migration 0021).
+ */
+export type OrderRecipient = {
+  fullName: string;
+  phone: string;
+  /** printed on the gift card */
+  giftNote?: string;
+  /** for the courier / the store */
+  deliveryNote?: string;
+};
+
+/** Invoice details (orders.invoice, 0021). Individual = the customer's own name. */
+export type OrderInvoice =
+  | { type: "individual" }
+  | { type: "corporate"; companyName: string; taxOffice: string; taxNumber: string; address?: string };
+
 /** Pre-submit form assembly (client-side only, not persisted). */
 export type OrderDraft = {
   customer: OrderCustomer;
@@ -116,6 +135,10 @@ export type CreateOrderRequest = {
   };
   items: CreateOrderRequestItem[];
   orderNote?: string;
+  /** someone else receives the order (optional) */
+  recipient?: OrderRecipient;
+  /** invoice details (optional; individual when left out) */
+  invoice?: OrderInvoice;
   /**
    * Funda Puan the member wants to use (whole points, 1 = 1 TL, products
    * only). Advisory: the server checks the session, the product amount and
@@ -153,19 +176,3 @@ export type OrderQuoteResult =
   | { ok: true; quote: OrderQuote }
   | { ok: false; error: string; reason?: string | null };
 
-/* -------------------------------------------------------------------------- */
-/* Demo helper — kept for local testing / fallback only. Production checkout   */
-/* uses the server-generated order number, never this.                        */
-/* -------------------------------------------------------------------------- */
-
-export function generateOrderReference(date: Date = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  const stamp = `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}`;
-  let suffix = "";
-  for (let i = 0; i < 4; i += 1) {
-    suffix += Math.floor(Math.random() * 36)
-      .toString(36)
-      .toUpperCase();
-  }
-  return `FND-${stamp}-${suffix}`;
-}

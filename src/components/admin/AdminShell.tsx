@@ -85,7 +85,7 @@ function ChromeInner({ children, user }: { children: React.ReactNode; user: Admi
   const roleLabel = isSuper ? "Merkez Yönetim" : "Şube Yöneticisi";
 
   return (
-    <div className="min-h-screen bg-white text-neutral-900">
+    <div data-allow-image-tools className="min-h-screen bg-white text-neutral-900">
       <div className="mx-auto flex max-w-[1600px]">
         {/* Sidebar */}
         <aside className="hidden w-[232px] shrink-0 border-r border-neutral-200 md:block">

@@ -153,47 +153,53 @@ function DropdownItem({ item, active }: { item: NavItem & { groups: NonNullable<
         >
           <div
             ref={panelRef}
-            className="w-[min(940px,calc(100vw-3rem))] rounded-2xl border border-sand-light bg-cream-light px-9 pb-6 pt-8 shadow-[0_22px_44px_-30px_rgba(42,35,32,0.45),0_2px_8px_-4px_rgba(42,35,32,0.08)]"
+            className="w-max max-w-[calc(100vw-3rem)] rounded-xl border border-sand-light bg-cream-light px-7 pb-4 pt-5 shadow-[0_14px_30px_-24px_rgba(42,35,32,0.4)] 2xl:px-8 2xl:pt-6"
           >
-            <div className="grid grid-cols-3 gap-x-10 gap-y-7">
-              {groups.map((group) => (
-                <div key={group.label}>
-                  <Link
-                    href={group.href}
-                    onClick={close}
-                    className="block font-serif text-[19px] font-semibold leading-tight text-burgundy transition-colors hover:text-chocolate-light focus-visible:outline-none focus-visible:underline"
-                  >
-                    {group.label}
-                  </Link>
-                  <ul className="mt-2.5 space-y-0.5">
-                    {group.links.map((link) => (
-                      <li key={link.href}>
+            {/* three columns, each a stack of its groups (1st, 4th, 7th … in the first column): same columns and order
+                as a row grid, without the empty space a tall group leaves under its row neighbours */}
+            <div className="grid grid-cols-[repeat(3,minmax(9.5rem,max-content))] gap-x-11 2xl:gap-x-14">
+              {[0, 1, 2].map((col) => (
+                <div key={col} className="flex flex-col gap-y-4 2xl:gap-y-5">
+                  {groups
+                    .filter((_, i) => i % 3 === col)
+                    .map((group) => (
+                      <div key={group.label}>
                         <Link
-                          href={link.href}
+                          href={group.href}
                           onClick={close}
-                          className={`-mx-2 block whitespace-nowrap rounded-md px-2 py-1.5 font-sans text-[15.5px] leading-snug transition-colors duration-150 hover:bg-burgundy/[0.05] hover:text-burgundy focus-visible:bg-burgundy/[0.05] focus-visible:text-burgundy focus-visible:outline-none ${
-                            link.label.startsWith("Tüm ") ? "font-medium text-burgundy/85" : "text-warm-brown"
-                          }`}
+                          className="block whitespace-nowrap font-serif text-[16px] font-semibold leading-snug text-burgundy transition-colors hover:text-chocolate-light focus-visible:outline-none focus-visible:underline 2xl:text-[17px]"
                         >
-                          {link.label}
+                          {group.label}
                         </Link>
-                      </li>
+                        <ul className="mt-1">
+                          {group.links.map((link) => (
+                            <li key={link.href}>
+                              <Link
+                                href={link.href}
+                                onClick={close}
+                                className={`block whitespace-nowrap py-[3px] font-sans text-[13.5px] leading-[1.35] transition-colors duration-150 hover:text-burgundy focus-visible:text-burgundy focus-visible:underline focus-visible:outline-none 2xl:text-[14px] ${
+                                  link.label.startsWith("Tüm ") ? "font-medium text-burgundy/85" : "text-warm-brown"
+                                }`}
+                              >
+                                {link.label}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     ))}
-                  </ul>
                 </div>
               ))}
             </div>
             {item.allLink && (
-              <div className="mt-6 border-t border-sand-light pt-4">
+              <div className="mt-4 border-t border-sand-light pt-3">
                 <Link
                   href={item.allLink.href}
                   onClick={close}
-                  className="group inline-flex items-center gap-2 rounded-md py-1 font-sans text-[15px] font-semibold text-burgundy transition-colors hover:text-chocolate-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40"
+                  className="inline-flex items-center gap-1.5 rounded-md py-0.5 font-sans text-[13.5px] font-semibold text-burgundy transition-colors hover:text-chocolate-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 2xl:text-[14px]"
                 >
                   {item.allLink.label}
-                  <span aria-hidden className="transition-transform duration-200 group-hover:translate-x-0.5">
-                    →
-                  </span>
+                  <span aria-hidden>→</span>
                 </Link>
               </div>
             )}
@@ -205,9 +211,37 @@ function DropdownItem({ item, active }: { item: NavItem & { groups: NonNullable<
 }
 
 /**
- * "Hızlı Sipariş" (first in the menu) with a golden-yellow arrow that moves
- * forward on hover / keyboard focus.
+ * The quick-order mark: speed lines, a cake box with its handle and a slice
+ * with a cherry — a thin outline drawn in the text colour (burgundy).
  */
+function QuickOrderIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 40 28"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      {/* speed lines */}
+      <path d="M2.5 13.5H7M1 18H7.5M3.5 22.5H7.5" />
+      {/* box: strap handle, body, ribbon band */}
+      <path d="M13.5 11.5V9.8a3.5 3.5 0 0 1 7 0v1.7" />
+      <rect x="8.8" y="11.5" width="16.4" height="13.5" rx="1.6" />
+      <path d="M8.8 15.6h16.4" />
+      {/* slice with a cream layer and a cherry */}
+      <path d="M27 25h11.5v-9L27 20.8Z" />
+      <path d="M27.3 23l11.2-1.7" />
+      <circle cx="34.4" cy="15.9" r="1.5" />
+      <path d="M35.2 14.6c.4-1.5 1.3-2.3 2.6-2.6" />
+    </svg>
+  );
+}
+
+/** "Hızlı Sipariş" (first in the menu): the quick-order mark, then the label in bold burgundy. */
 function QuickOrderNav() {
   const pathname = usePathname();
   return (
@@ -221,20 +255,10 @@ function QuickOrderNav() {
               key={item.label}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className="group inline-flex items-center gap-2 rounded py-3 font-sans text-[15px] font-semibold whitespace-nowrap text-burgundy transition-colors duration-200 hover:text-chocolate-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 2xl:text-[16px]"
+              className="group inline-flex items-center gap-1.5 rounded py-3 font-sans text-[15px] font-bold whitespace-nowrap text-burgundy transition-colors duration-200 hover:text-chocolate-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 2xl:text-[16px]"
             >
+              <QuickOrderIcon className="h-[22px] w-[31px] shrink-0 2xl:h-6 2xl:w-[34px]" />
               {item.label}
-              {/* golden yellow (not a brand token): #E0A21C, deeper on hover */}
-              <svg
-                aria-hidden
-                viewBox="0 0 30 12"
-                fill="none"
-                stroke="currentColor"
-                className="h-3 w-[30px] text-[#E0A21C] transition-[transform,color] duration-200 ease-out group-hover:translate-x-1 group-hover:text-[#C78A0B] group-focus-visible:translate-x-1 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
-              >
-                <path d="M1.5 6h25" strokeWidth={1.8} strokeLinecap="round" />
-                <path d="M21.5 1.5L27 6l-5.5 4.5" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
             </Link>
           );
         })}

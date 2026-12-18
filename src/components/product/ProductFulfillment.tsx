@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useDelivery } from "@/lib/delivery/context";
 import { isDeliveryFeeReason, reasonMessage, type AvailabilityResult, type SlotAvailability } from "@/lib/availability";
@@ -10,7 +10,7 @@ import { SampleDataNote } from "@/components/delivery/SampleDataNote";
 import { AreasUnavailableNotice, NotServedNotice } from "@/components/delivery/AddressPicker";
 import { PickupStorePicker } from "@/components/delivery/PickupStorePicker";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
-import { compactSlot, deliverySummary, earliestLabel } from "@/lib/delivery/labels";
+import { compactSlot, dateSlotText, deliverySummary, earliestLabel } from "@/lib/delivery/labels";
 import { istanbulDateISO, addDaysISO, longDateTR, MONTHS_TR_SHORT, WEEKDAYS_TR_SHORT, weekdayOfISO } from "@/lib/time/istanbul";
 import { DeliveryCalendar } from "./DeliveryCalendar";
 import { formatTL } from "@/lib/cart-utils";
@@ -56,10 +56,15 @@ export function ProductFulfillment({
   quantity: number;
   onChange: (sel: FulfillmentSelection) => void;
 }) {
-  const { context, isResolved, addressStatus, branch, setFulfillmentType, openSelector } = useDelivery();
+  const { context, isResolved, addressStatus, branch, setFulfillmentType, openSelector, chosenTime, chosenTimeExpired, rememberTime } =
+    useDelivery();
 
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
+  // the remembered day + window (another product page, quick order): its
+  // window is selected once that day's slots are in — only if it is still open
+  const [pendingSlot, setPendingSlot] = useState<string | null>(null);
+  const appliedTime = useRef<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const closeCalendar = useCallback(() => setCalendarOpen(false), []);
 
@@ -98,6 +103,25 @@ export function ProductFulfillment({
     };
   }, [isResolved, productId, productSlug, variantId, quantity, context, selectedDate]);
 
+  const [slotNotice, setSlotNotice] = useState<string | null>(null);
+
+  // start from the remembered day + window (same method and branch, not started yet)
+  const timeKey = chosenTime ? `${chosenTime.fulfillmentType}|${chosenTime.branchId}|${chosenTime.date}|${chosenTime.slotLabel}` : null;
+  useEffect(() => {
+    if (!isResolved || !chosenTime || !timeKey || appliedTime.current === timeKey) return;
+    appliedTime.current = timeKey;
+    setSelectedDate(chosenTime.date);
+    setSelectedSlotId(null);
+    setPendingSlot(chosenTime.slotLabel);
+  }, [isResolved, chosenTime, timeKey]);
+
+  // a remembered window that has passed is not used — the customer is asked again
+  useEffect(() => {
+    if (!chosenTimeExpired || appliedTime.current === "expired") return;
+    appliedTime.current = "expired";
+    setSlotNotice("Daha önce seçtiğiniz teslimat zamanı geçti; lütfen yeni bir gün ve saat seçin.");
+  }, [chosenTimeExpired]);
+
   // keep the choice valid: a date that is no longer bookable falls back to the
   // earliest one; a slot that is no longer open is cleared
   useEffect(() => {
@@ -106,17 +130,32 @@ export function ProductFulfillment({
     if (!selectedDate || !day?.available) {
       const next = availability.earliestAvailableDate;
       if (next !== selectedDate) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (pendingSlot && selectedDate) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setSlotNotice(`Daha önce seçtiğiniz ${dateSlotText(selectedDate, pendingSlot)} bu ürün için uygun değil; lütfen yeni bir gün ve saat seçin.`);
+          setPendingSlot(null);
+        }
         setSelectedDate(next);
         setSelectedSlotId(null);
       }
       return;
     }
     if (availability.requestedDate !== selectedDate) return; // slots for the new date still loading
+    if (pendingSlot) {
+      const match = availability.slots.find((s) => s.label === pendingSlot);
+      if (match?.available) {
+        setSelectedSlotId(match.slotId);
+        setSlotNotice(null);
+      } else {
+        setSlotNotice(`Daha önce seçtiğiniz ${dateSlotText(selectedDate, pendingSlot)} bu ürün için uygun değil; lütfen yeni bir saat seçin.`);
+      }
+      setPendingSlot(null);
+      return;
+    }
     if (selectedSlotId && !availability.slots.some((s) => s.slotId === selectedSlotId && s.available)) {
       setSelectedSlotId(null);
     }
-  }, [availability, selectedDate, selectedSlotId]);
+  }, [availability, selectedDate, selectedSlotId, pendingSlot]);
 
   const current = availability && availability.requestedDate === selectedDate ? availability : null;
   // the server's windows, with any that started since it answered closed too (D44, Europe/Istanbul)
@@ -129,7 +168,6 @@ export function ProductFulfillment({
   const chosenSlot = liveSlots.find((s) => s.slotId === selectedSlotId && s.available) ?? null;
 
   // a chosen window that starts while the page is open is dropped and a new one asked for
-  const [slotNotice, setSlotNotice] = useState<string | null>(null);
   const chosenStarted = liveSlots.some((s) => s.slotId === selectedSlotId && s.reason === "SLOT_STARTED");
   useEffect(() => {
     if (!chosenStarted) return;
@@ -167,6 +205,7 @@ export function ProductFulfillment({
     if (iso === selectedDate) return;
     setSelectedDate(iso);
     setSelectedSlotId(null);
+    setPendingSlot(null);
   };
 
   const cardDays = availability?.dates.slice(0, CARD_DAYS) ?? [];
@@ -188,6 +227,7 @@ export function ProductFulfillment({
               if (t === context.fulfillmentType) return;
               setFulfillmentType(t);
               setSelectedSlotId(null);
+              setPendingSlot(null);
             }}
             className={`rounded-md border px-3 py-2 font-sans text-[13px] font-medium transition-colors ${
               context.fulfillmentType === t
@@ -375,6 +415,11 @@ export function ProductFulfillment({
                       onClick={() => {
                         setSelectedSlotId(s.slotId);
                         setSlotNotice(null);
+                        // remembered for the next product, quick order and the cards
+                        if (current) {
+                          rememberTime(current.requestedDate, s.label);
+                          appliedTime.current = `${context.fulfillmentType}|${current.branchId}|${current.requestedDate}|${s.label}`;
+                        }
                       }}
                       className={`h-10 rounded-md border px-1 font-sans text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 ${
                         on

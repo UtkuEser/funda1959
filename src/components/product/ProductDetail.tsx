@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Container } from "@/components/shared/Container";
 import { ProductCardGrid } from "@/components/catalog/ProductCardGrid";
-import { addToCart } from "@/lib/cart";
+import { useCartFlow } from "@/components/cart/CartFlowProvider";
 import { formatTL } from "@/lib/cart-utils";
 import { oldPriceShown, productMainCategory, type ProductDetail as ProductDetailType } from "@/lib/data";
 import { useDelivery } from "@/lib/delivery/context";
@@ -42,6 +42,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const showCakeFields = product.variantKind === "serving" || product.customizable;
 
   const { context: deliveryContext, isResolved, openSelector } = useDelivery();
+  const { requestAdd } = useCartFlow();
 
   const [activeImage, setActiveImage] = useState(0);
   // a product sold only by weight opens with 500 g chosen (its first option); any other waits for a choice.
@@ -142,28 +143,30 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
       setChecking(false);
     }
 
-    addToCart({
-      productId: product.id,
-      slug: product.slug,
-      productName: product.name,
-      categoryName: product.categoryName,
-      image: product.images[0],
-      selectedVariant: variantId,
-      variantLabel: selectedVariant?.label ?? null,
-      unitPrice,
-      quantity: qty,
-      quantityEnabled: product.quantityEnabled,
-      customization: {
-        message: message.trim() || undefined,
-        note: note.trim() || undefined,
-        extras,
+    const result = await requestAdd({
+      line: {
+        productId: product.id,
+        slug: product.slug,
+        productName: product.name,
+        categoryName: product.categoryName,
+        image: product.images[0],
+        selectedVariant: variantId,
+        variantLabel: selectedVariant?.label ?? null,
+        unitPrice,
+        quantity: qty,
+        quantityEnabled: product.quantityEnabled,
+        customization: {
+          message: message.trim() || undefined,
+          note: note.trim() || undefined,
+          extras,
+        },
       },
-      deliveryType: fulfillment.deliveryType === "delivery" ? "address" : "pickup",
-      deliveryDate: fulfillment.date,
-      deliveryTime: fulfillment.slotLabel,
-      branch: fulfillment.branchId,
-      addedAt: Date.now(),
+      time: fulfillment.date && fulfillment.slotLabel ? { date: fulfillment.date, slotLabel: fulfillment.slotLabel } : null,
     });
+    if (!result.ok) {
+      if (result.message) setAddError(result.message);
+      return;
+    }
     setAdded(true);
     window.setTimeout(() => setAdded(false), 2500);
   };

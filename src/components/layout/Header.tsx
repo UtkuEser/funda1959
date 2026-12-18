@@ -7,6 +7,7 @@ import { AddressNavButton, DesktopNav } from "./DesktopNav";
 import { SearchOverlay } from "@/components/search/SearchOverlay";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { useCartCount } from "@/lib/use-cart";
+import { useCartFlow } from "@/components/cart/CartFlowProvider";
 
 /** one size, one stroke, one hit area for every header icon */
 const ICON_BUTTON =
@@ -27,6 +28,7 @@ export function Header() {
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   const cartCount = useCartCount();
+  const { openMiniCart } = useCartFlow();
 
   return (
     <>
@@ -62,6 +64,13 @@ export function Header() {
               </Link>
               <Link
                 href="/sepet"
+                onClick={(e) => {
+                  // a plain click opens the mini cart; a new tab / window still goes to /sepet
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  openMiniCart();
+                }}
+                aria-haspopup="dialog"
                 aria-label={cartCount > 0 ? `Sepetim, ${cartCount} ürün` : "Sepetim"}
                 className={`relative ${ICON_BUTTON}`}
               >

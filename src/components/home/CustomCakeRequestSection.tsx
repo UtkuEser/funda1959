@@ -385,7 +385,7 @@ export function CustomCakeRequestSection({ open }: { open: boolean }) {
                 <div className="flex min-w-0 max-w-full items-center gap-3 rounded-lg border border-sand bg-white p-2 pr-3">
                   {/* the chosen file (blob URL), shown as is */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photo.previewUrl} alt="Eklenen görsel" className="h-12 w-12 shrink-0 rounded-md object-cover" />
+                  <img data-allow-image-tools src={photo.previewUrl} alt="Eklenen görsel" className="h-12 w-12 shrink-0 rounded-md object-cover" />
                   <div className="min-w-0">
                     <p className="max-w-[14rem] truncate font-sans text-[13px] text-espresso">{photo.name}</p>
                     <p className="font-sans text-[12px] text-taupe">{kb(photo.bytes)}</p>

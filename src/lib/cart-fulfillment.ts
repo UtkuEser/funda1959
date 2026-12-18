@@ -14,7 +14,7 @@
 
 import { getCart, patchAllItems, patchEachItem, removeItems, type CartItem, type CartDeliveryType } from "./cart";
 import type { DeliveryContext } from "./availability/types";
-import { isDeliveryFeeReason, reasonMessage, type AvailabilityResult, type CartAvailabilityResult } from "./availability";
+import { isDeliveryFeeReason, reasonMessage, type CartAvailabilityResult } from "./availability";
 import { istanbulInstant } from "./time/istanbul";
 
 export type CartFulfillment = {
@@ -132,56 +132,12 @@ export function clearCartFulfillment(): void {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Quick add                                                                   */
+/* Suggestions (one-tap adds go through CartFlowProvider + lib/cart-time)      */
 /* -------------------------------------------------------------------------- */
 
 export type CartLinePlan =
   | { ok: true; branchId: string; deliveryType: CartDeliveryType; date: string; slotLabel: string }
   | { ok: false; message: string };
-
-/**
- * Authoritative check before a one-tap add (quick order rows, catalog cards):
- * asks the server for the chosen branch and stamps the line with the earliest
- * slot. Callers must only call this once a branch is chosen.
- */
-export async function planCartLine(input: {
-  productId: string;
-  productSlug: string;
-  variantId: string | null;
-  quantity: number;
-  context: DeliveryContext;
-}): Promise<CartLinePlan> {
-  const check = await fetch("/api/availability", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind: "product", ...input }),
-  })
-    .then((r) => r.json() as Promise<AvailabilityResult>)
-    .catch(() => null);
-
-  if (!check) return { ok: false, message: "Uygunluk kontrol edilemedi. Lütfen tekrar deneyin." };
-  // not deliverable today is not a dead end: the line is stamped with the earliest date (e.g. tomorrow)
-  if (check.reason === "PRODUCT_DISABLED_AT_BRANCH") {
-    return { ok: false, message: reasonMessage(check.reason) };
-  }
-  if (cartHasBranchConflict(check.branchId)) {
-    return { ok: false, message: "Sepetinizde başka bir şubeden ürün var. Önce mevcut siparişi tamamlayın." };
-  }
-  const target = check.available
-    ? { date: check.requestedDate, slot: check.slots.find((s) => s.available) ?? null }
-    : check.earliestAvailableSlot
-      ? { date: check.earliestAvailableSlot.date, slot: check.earliestAvailableSlot }
-      : null;
-  if (!target?.slot || !check.branchId) return { ok: false, message: reasonMessage(check.reason) };
-
-  return {
-    ok: true,
-    branchId: check.branchId,
-    deliveryType: toCartDeliveryType(input.context.fulfillmentType),
-    date: target.date,
-    slotLabel: target.slot.label,
-  };
-}
 
 /**
  * Before adding a suggested product (/sepet, /checkout): the whole cart plus
@@ -314,7 +270,7 @@ export async function revalidateCart(
     message = `Teslimat bölgeniz değişti${availability.branchName ? `; siparişiniz ${availability.branchName} şubesinden hazırlanacak` : ""}. Sepetiniz yeni bölgenin teslimat tarihlerine göre yeniden kontrol edildi.`;
   } else if (fulfillment.slotLabel && !availability.available) {
     status = "updated";
-    message = "Seçtiğiniz teslimat günü veya saati artık uygun değil; sepetiniz en erken uygun teslimata taşındı.";
+    message = "Seçtiğiniz teslimat günü veya saati artık uygun değil; lütfen yeni bir zaman seçin.";
   }
 
   return { status, availability, unavailableItemIds, message };

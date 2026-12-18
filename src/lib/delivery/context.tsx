@@ -19,6 +19,12 @@
  * data. (Earlier builds kept it in sessionStorage — migrated once.)
  * Also owns the open/closed state of the shared address picker dialog.
  *
+ * The delivery day + window the customer chose is remembered too (its own
+ * key, `funda-delivery-time`), so the next product page, quick order and the
+ * catalog cards start from it. It is only offered back while it still fits:
+ * same method, same branch, and the window has not started yet — an expired
+ * choice is never treated as valid, and nothing here picks a time by itself.
+ *
  * TODO: hydrate from the customer's default address once Supabase Auth lands.
  */
 
@@ -40,8 +46,47 @@ import {
 import type { AreaAssignment } from "./areas";
 import { addressDistricts, addressNeighborhoods, markAreasUnavailable, resolveZone, setAreaAssignments } from "./zones";
 import { getBranch, type Branch } from "@/lib/branch";
+import { istanbulInstant } from "@/lib/time/istanbul";
 
 const STORAGE_KEY = "funda-delivery-context";
+const TIME_KEY = "funda-delivery-time";
+
+/** a delivery day + window the customer chose, and for which method / branch */
+export type ChosenDeliveryTime = {
+  date: string;
+  /** "14:00 – 15:00" — the cart line's deliveryTime */
+  slotLabel: string;
+  fulfillmentType: FulfillmentType;
+  branchId: string;
+};
+
+const slotStartOf = (label: string): string | null => label.match(/\d{2}:\d{2}/)?.[0] ?? null;
+
+/** the window has not started yet (Europe/Istanbul) */
+export function timeStillOpen(t: { date: string; slotLabel: string }, now: Date = new Date()): boolean {
+  const start = slotStartOf(t.slotLabel);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date) || !start) return false;
+  return istanbulInstant(t.date, start).getTime() > now.getTime();
+}
+
+function readStoredTime(): ChosenDeliveryTime | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(TIME_KEY);
+    if (!raw) return null;
+    const t = JSON.parse(raw) as Partial<ChosenDeliveryTime>;
+    if (
+      typeof t.date !== "string" ||
+      typeof t.slotLabel !== "string" ||
+      (t.fulfillmentType !== "delivery" && t.fulfillmentType !== "pickup") ||
+      typeof t.branchId !== "string"
+    )
+      return null;
+    return { date: t.date, slotLabel: t.slotLabel, fulfillmentType: t.fulfillmentType, branchId: t.branchId };
+  } catch {
+    return null;
+  }
+}
 
 /** why the picker was opened — lets it explain the interruption */
 export type SelectorReason = "cart" | "stock";
@@ -62,6 +107,16 @@ type DeliveryContextApi = {
   branchName: string | null;
   /** increments whenever the resolved branch changes — cue for cart re-check */
   branchChangeToken: number;
+  /**
+   * The remembered delivery day + window, only while it still fits the
+   * current method and branch and has not started; null otherwise.
+   */
+  chosenTime: ChosenDeliveryTime | null;
+  /** a remembered choice exists for this method / branch but its window has passed */
+  chosenTimeExpired: boolean;
+  /** remember the day + window the customer just chose (for the current method / branch) */
+  rememberTime: (date: string, slotLabel: string) => void;
+  forgetTime: () => void;
   /** delivery: set the address; the branch follows from the zone map */
   setDeliveryAddress: (district: string, neighborhood: string) => void;
   /** delivery: a new district clears the neighbourhood (null clears both) */
@@ -211,6 +266,8 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     reason: null,
   });
   const [areasReady, setAreasReady] = useState(false);
+  const [storedTime, setStoredTime] = useState<ChosenDeliveryTime | null>(null);
+  const [clock, setClock] = useState(0);
   const lastBranch = useRef<string | null>(null);
   const hydrated = useRef(false);
   const areasLoadedAt = useRef(0);
@@ -232,6 +289,8 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
       lastBranch.current = stored.branchId;
       setAreasReady(ok);
       setContext(stored);
+      setStoredTime(readStoredTime());
+      setClock(Date.now());
       setIsHydrated(true);
     });
     return () => {
@@ -292,6 +351,39 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback(() => commit(EMPTY_DELIVERY_CONTEXT), [commit]);
 
+  const writeTime = useCallback((t: ChosenDeliveryTime | null) => {
+    setStoredTime(t);
+    setClock(Date.now());
+    try {
+      if (t) window.localStorage.setItem(TIME_KEY, JSON.stringify(t));
+      else window.localStorage.removeItem(TIME_KEY);
+    } catch {
+      /* storage unavailable — kept for this page only */
+    }
+  }, []);
+
+  const rememberTime = useCallback(
+    (date: string, slotLabel: string) => {
+      const cur = current.current;
+      if (!cur.branchId) return;
+      writeTime({ date, slotLabel, fulfillmentType: cur.fulfillmentType, branchId: cur.branchId });
+    },
+    [writeTime],
+  );
+  const forgetTime = useCallback(() => writeTime(null), [writeTime]);
+
+  // the "still open" check is re-run every minute and when the tab comes back
+  useEffect(() => {
+    const tick = () => setClock(Date.now());
+    const id = window.setInterval(tick, 60_000);
+    const onVisible = () => document.visibilityState === "visible" && tick();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
   const openSelector = useCallback(
     (reason?: SelectorReason) => setSelector({ open: true, reason: reason ?? null }),
     [],
@@ -300,6 +392,10 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<DeliveryContextApi>(() => {
     const branch = getBranch(context.branchId);
+    const sameChoice = Boolean(
+      storedTime && context.branchId && storedTime.branchId === context.branchId && storedTime.fulfillmentType === context.fulfillmentType,
+    );
+    const open = sameChoice && clock > 0 && timeStillOpen(storedTime!, new Date(clock));
     const hasAddress = Boolean(context.district && context.neighborhood);
     const addressStatus: AddressStatus = !hasAddress
       ? "none"
@@ -317,6 +413,10 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
       branch,
       branchName: branch?.name ?? null,
       branchChangeToken,
+      chosenTime: open ? storedTime : null,
+      chosenTimeExpired: sameChoice && clock > 0 && !open,
+      rememberTime,
+      forgetTime,
       setDeliveryAddress,
       setDeliveryDistrict,
       selectPickupBranch,
@@ -331,6 +431,10 @@ export function DeliveryProvider({ children }: { children: ReactNode }) {
     isHydrated,
     areasReady,
     branchChangeToken,
+    storedTime,
+    clock,
+    rememberTime,
+    forgetTime,
     setDeliveryAddress,
     setDeliveryDistrict,
     selectPickupBranch,
