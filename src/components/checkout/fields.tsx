@@ -43,7 +43,7 @@ type TextFieldProps = {
   error?: string;
   placeholder?: string;
   type?: string;
-  inputMode?: "text" | "tel" | "email";
+  inputMode?: "text" | "tel" | "email" | "numeric" | "decimal";
   autoComplete?: string;
 };
 
@@ -68,6 +68,7 @@ export function TextAreaField({
   error,
   placeholder,
   rows = 3,
+  autoComplete,
 }: {
   id: string;
   value: string;
@@ -75,10 +76,12 @@ export function TextAreaField({
   error?: string;
   placeholder?: string;
   rows?: number;
+  autoComplete?: string;
 }) {
   return (
     <textarea
       id={id}
+      autoComplete={autoComplete}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       rows={rows}

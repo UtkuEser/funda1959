@@ -11,6 +11,8 @@ import { deliveryLabel } from "@/lib/delivery/labels";
 import type { CatalogAvailabilityVerdict } from "@/lib/availability";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { usePricedProduct } from "@/lib/pricing/prices-context";
+import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
+import { CardCartButton } from "./CardCartButton";
 
 /** Merchandising label (one at most). Delivery timing lives in the delivery pill. */
 function badgesFor(p: CatalogProduct): string[] {
@@ -34,7 +36,6 @@ export function ProductGridCard({
 }) {
   // the page's current price (D5) — the card shows and adds that price
   const product = usePricedProduct(catalogProduct);
-  const [fav, setFav] = useState(false);
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +71,7 @@ export function ProductGridCard({
       slug: product.slug,
       productName: product.name,
       categoryName: product.categoryName,
-      image: product.image ?? product.gradient,
+      image: product.image ?? PRODUCT_PLACEHOLDER_IMAGE,
       selectedVariant: null,
       variantLabel: null,
       unitPrice: product.priceValue,
@@ -109,17 +110,23 @@ export function ProductGridCard({
             </div>
           )}
 
-          {badges.length > 0 && (
-            <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1">
-              {badges.map((b) => (
-                <span
-                  key={b}
-                  className="rounded-sm bg-cream-light/95 px-2 py-0.5 font-sans text-[11px] font-semibold tracking-wide text-burgundy"
-                >
-                  {b}
-                </span>
-              ))}
-            </div>
+          {/* top-right: the premium label (0018) if the product has one, else the
+              older merchandising label — one mark at most; the cart mark is top-left */}
+          {product.label ? (
+            <ProductLabel label={product.label} />
+          ) : (
+            badges.length > 0 && (
+              <div className="absolute right-2.5 top-2.5 flex max-w-[calc(100%-3.5rem)] flex-col items-end gap-1">
+                {badges.map((b) => (
+                  <span
+                    key={b}
+                    className="truncate rounded-sm bg-cream-light/95 px-2 py-0.5 font-sans text-[11px] font-semibold tracking-wide text-burgundy"
+                  >
+                    {b}
+                  </span>
+                ))}
+              </div>
+            )
           )}
         </div>
 
@@ -133,6 +140,8 @@ export function ProductGridCard({
             <span className="font-sans text-[15px] font-semibold text-burgundy">
               {product.displayPrice}
             </span>
+            {/* sold by weight: the option the price is for ("500 g") */}
+            {product.cardUnit && <span className="font-sans text-[12.5px] text-warm-brown">{product.cardUnit}</span>}
             {showsOldPrice(product) && (
               <span className="font-sans text-[12px] text-taupe line-through">
                 {product.oldPrice}
@@ -143,24 +152,8 @@ export function ProductGridCard({
         </div>
       </Link>
 
-      {/* Favorite — visually quiet */}
-      <button
-        type="button"
-        onClick={() => setFav((v) => !v)}
-        aria-pressed={fav}
-        aria-label={fav ? "Favorilerden çıkar" : "Favorilere ekle"}
-        className="absolute right-2 top-2 p-1.5 text-espresso/45 transition-colors hover:text-burgundy"
-      >
-        <svg
-          className="h-[18px] w-[18px]"
-          viewBox="0 0 24 24"
-          fill={fav ? "currentColor" : "none"}
-          stroke="currentColor"
-          strokeWidth={1.6}
-        >
-          <path d="M12 21s-6.7-4.35-9.33-8.02C.7 10.3 1.6 6.5 4.9 5.4c2.2-.73 4.3.25 5.6 2.02C11.8 5.65 13.9 4.67 16.1 5.4c3.3 1.1 4.2 4.9 2.23 7.58C18.7 16.65 12 21 12 21z" />
-        </svg>
-      </button>
+      {/* top-left of the photo: add to cart (sizes: a quick picker) — the label is top-right */}
+      <CardCartButton product={product} onError={setError} />
 
       {/* Single action */}
       {!quickAdd ? (
@@ -181,13 +174,28 @@ export function ProductGridCard({
           >
             {added ? "Sepete Eklendi ✓" : busy ? "Kontrol ediliyor…" : "Sepete Ekle"}
           </button>
-          {error && (
-            <p role="alert" className="mt-1.5 font-sans text-[12px] text-chocolate-light">
-              {error}
-            </p>
-          )}
         </>
       )}
+      {error && (
+        <p role="alert" className="mt-1.5 font-sans text-[12px] text-chocolate-light">
+          {error}
+        </p>
+      )}
     </article>
+  );
+}
+
+/**
+ * The premium label on a card image: small, editorial — cream, a hairline
+ * border, burgundy letters. Kept inside the image (never over the cart mark,
+ * which is top-left) and cut with an ellipsis rather than overflowing.
+ */
+export function ProductLabel({ label, className = "" }: { label: string; className?: string }) {
+  return (
+    <span
+      className={`absolute right-2.5 top-2.5 max-w-[calc(100%-3.5rem)] truncate rounded-[3px] border border-burgundy/20 bg-cream-light/90 px-[7px] py-[3px] font-sans text-[10.5px] font-medium leading-[1.25] tracking-[0.02em] text-burgundy backdrop-blur-[2px] sm:text-[11px] ${className}`}
+    >
+      {label}
+    </span>
   );
 }

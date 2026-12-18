@@ -37,3 +37,42 @@ export function useCatalogVerdicts(productIds: string[]): Verdicts {
   // never show verdicts computed for a previous address
   return state.for === requestKey ? state.verdicts : {};
 }
+
+const NO_VERDICTS: Verdicts = {};
+
+/**
+ * Like `useCatalogVerdicts`, for a long listing whose shown products grow
+ * ("Daha Fazla Göster", "Bugün Teslim"): verdicts gathered for the current
+ * location are kept and only products without one are asked for, so the
+ * listing never sends its whole catalog for a screenful of cards. A new
+ * location starts over (never a verdict computed for a previous address).
+ */
+export function useIncrementalCatalogVerdicts(productIds: string[]): Verdicts {
+  const { context, isResolved } = useDelivery();
+  const where = isResolved ? JSON.stringify(context) : "";
+  const [state, setState] = useState<{ for: string; verdicts: Verdicts }>({ for: "", verdicts: NO_VERDICTS });
+  const known = where && state.for === where ? state.verdicts : NO_VERDICTS;
+  const missing = useMemo(
+    () => (where ? [...new Set(productIds)].filter((id) => !(id in known)).sort().join(",") : ""),
+    [productIds, known, where],
+  );
+
+  useEffect(() => {
+    if (!where || !missing) return;
+    const ctrl = new AbortController();
+    fetch("/api/availability", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "catalog", context: JSON.parse(where), items: missing.split(",").map((productId) => ({ productId, quantity: 1 })) }),
+      signal: ctrl.signal,
+    })
+      .then((r) => r.json() as Promise<{ products?: Verdicts }>)
+      .then((data) =>
+        setState((cur) => ({ for: where, verdicts: { ...(cur.for === where ? cur.verdicts : {}), ...(data.products ?? {}) } })),
+      )
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [where, missing]);
+
+  return known;
+}

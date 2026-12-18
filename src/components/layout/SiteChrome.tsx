@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
+import { LegalProvider } from "@/components/legal/LegalProvider";
 
 /**
  * Renders the public site chrome (header + footer) everywhere except the admin
@@ -15,13 +16,14 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
   if (pathname?.startsWith("/admin") || pathname?.startsWith("/merkez-giris")) {
     return <>{children}</>;
   }
+  // the legal windows (texts, cookie panel) belong to the public site only
   return (
-    <>
+    <LegalProvider>
       <Header />
-      {/* pages offset themselves for the header's top row; on desktop the
-          fixed header also has a 48px menu row (+1px hairline), reserved here once */}
-      <main className="lg:pt-[49px]">{children}</main>
+      {/* pages offset themselves for the header's 76px row; on wide desktop the
+          single-row header (logo, menu, icons) is 84px — the 8px more reserved here once */}
+      <main className="xl:pt-2">{children}</main>
       <Footer />
-    </>
+    </LegalProvider>
   );
 }

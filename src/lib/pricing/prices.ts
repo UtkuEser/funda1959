@@ -5,7 +5,9 @@
  * holds only the prices Merkez set (`product_prices`, migration 0009): one row
  * per price — `variant_key` is the size id ("1kg", "12", "4-6", …) for a
  * product with sizes, `''` for a single-price product (D20). Every size is
- * priced on its own, no multiplier; a price without a row is the catalog's
+ * priced on its own, no multiplier — except a product sold by weight: its
+ * 500 g and 750 g prices are always worked out from its 1 kg price
+ * (lib/catalog/weight.ts), never stored; a price without a row is the catalog's
  * starting value (`lib/data.ts`). Rows for sizes a product doesn't have are
  * ignored. A struck-through old price is catalog content (D18, D21).
  *
@@ -19,6 +21,7 @@
  */
 import { productSizes, type CatalogProduct, type ProductDetail, type ProductVariant } from "../data";
 import { formatTL } from "../cart-utils";
+import { currentSizeKey, isStoredPriceKey, rederiveWeights } from "../catalog/weight";
 
 export type ProductPriceRecord = {
   productId: string;
@@ -65,6 +68,8 @@ const shared = globalThis as unknown as {
   __fundaPriceCache?: PriceCache;
   /** rows of the last successful read — display only */
   __fundaPriceLastOk?: Map<string, ProductPriceRecord>;
+  /** the read in progress — display reads arriving meanwhile wait for it instead of sending their own */
+  __fundaPriceInflight?: Promise<void>;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -85,25 +90,35 @@ export function productPriceStoreKind(): ProductPriceStore["kind"] | null {
 
 /**
  * Loads every stored price. `maxAgeMs` lets display paths reuse a read that
- * is a few seconds old; quotes, orders and the admin screen pass 0. On
+ * is a few seconds old — and share a read already in progress; quotes,
+ * orders and the admin screen pass 0 (always their own fresh read). On
  * failure the cache is marked unavailable and the error rethrown.
  */
 export async function syncProductPrices({ maxAgeMs = 0 }: { maxAgeMs?: number } = {}): Promise<void> {
   const store = shared.__fundaPriceStore;
   const cached = shared.__fundaPriceCache;
   if (maxAgeMs > 0 && cached?.status === "ok" && Date.now() - cached.at < maxAgeMs) return;
+  if (maxAgeMs > 0 && shared.__fundaPriceInflight) return shared.__fundaPriceInflight;
   if (!store) {
     shared.__fundaPriceCache = { status: "unavailable", at: Date.now() };
     throw new ProductPriceStoreError("NOT_CONFIGURED", "no product price store registered");
   }
+  const run = (async () => {
+    try {
+      const { rows, tableMissing = false } = await store.loadAll();
+      const map = new Map(rows.map((r) => [priceKey(r.productId, r.variantKey), r]));
+      shared.__fundaPriceCache = { status: "ok", at: Date.now(), rows: map, tableMissing };
+      shared.__fundaPriceLastOk = map;
+    } catch (err) {
+      shared.__fundaPriceCache = { status: "unavailable", at: Date.now() };
+      throw err;
+    }
+  })();
+  shared.__fundaPriceInflight = run;
   try {
-    const { rows, tableMissing = false } = await store.loadAll();
-    const map = new Map(rows.map((r) => [priceKey(r.productId, r.variantKey), r]));
-    shared.__fundaPriceCache = { status: "ok", at: Date.now(), rows: map, tableMissing };
-    shared.__fundaPriceLastOk = map;
-  } catch (err) {
-    shared.__fundaPriceCache = { status: "unavailable", at: Date.now() };
-    throw err;
+    await run;
+  } finally {
+    if (shared.__fundaPriceInflight === run) delete shared.__fundaPriceInflight;
   }
 }
 
@@ -150,7 +165,8 @@ export async function saveProductPrice(productId: string, variantKey: string, pr
 /** Whether `variantKey` names one of the product's prices: a size it has, or '' for a single-price product. */
 export function isPriceKeyOf(product: Pick<CatalogProduct, "id">, variantKey: string): boolean {
   const sizes = productSizes(product);
-  return sizes.length > 0 ? sizes.some((s) => s.id === variantKey) : variantKey === "";
+  // 500 g / 750 g of a product sold by weight: worked out from its 1 kg price, never priced on their own
+  return sizes.length > 0 ? sizes.some((s) => s.id === variantKey) && isStoredPriceKey(sizes, variantKey) : variantKey === "";
 }
 
 /** The stored row in effect for one of the product's prices, or null (catalog price). */
@@ -164,10 +180,13 @@ export function storedPriceFor(
 
 /** A product's sizes with their current prices (stored, else catalog), smallest first. */
 export function currentSizes(product: Pick<CatalogProduct, "id">, rows: Map<string, ProductPriceRecord>): ProductVariant[] {
-  return productSizes(product).map((s) => {
-    const stored = rows.get(priceKey(product.id, s.id));
-    return stored ? { ...s, price: stored.price } : s;
-  });
+  const sizes = productSizes(product);
+  return rederiveWeights(
+    sizes.map((s) => {
+      const stored = isStoredPriceKey(sizes, s.id) ? rows.get(priceKey(product.id, s.id)) : undefined;
+      return stored ? { ...s, price: stored.price } : s;
+    }),
+  );
 }
 
 /** The price a card shows: the single price, or the smallest size's (D16). */
@@ -188,7 +207,9 @@ export function effectiveUnitPrice(
 ): number | null {
   const sizes = currentSizes(product, rows);
   if (sizes.length === 0) return variantId ? null : rows.get(priceKey(product.id, ""))?.price ?? product.priceValue;
-  return sizes.find((s) => s.id === variantId)?.price ?? null;
+  // a cart line from before 2026-12-18 may carry a former key of the 1 kg price ("kg")
+  const key = variantId ? currentSizeKey(variantId) : variantId;
+  return sizes.find((s) => s.id === key)?.price ?? null;
 }
 
 /** " / adet", " / kg" — the unit written after the amount in the catalog label, if any */
@@ -206,7 +227,7 @@ export function displayPriceMap(products: CatalogProduct[], rows: Map<string, Pr
   const map: PriceMap = {};
   for (const p of products) {
     const sizes = productSizes(p);
-    for (const variantKey of sizes.length > 0 ? sizes.map((s) => s.id) : [""]) {
+    for (const variantKey of sizes.length > 0 ? sizes.map((s) => s.id).filter((k) => isStoredPriceKey(sizes, k)) : [""]) {
       const stored = rows.get(priceKey(p.id, variantKey));
       if (stored) map[priceKey(p.id, variantKey)] = stored.price;
     }
@@ -217,19 +238,22 @@ export function displayPriceMap(products: CatalogProduct[], rows: Map<string, Pr
 /** Sizes with the map's prices (detail page, quick order). */
 export function pricedSizes(productId: string, sizes: ProductVariant[], map: PriceMap | null | undefined): ProductVariant[] {
   if (!map) return sizes;
-  return sizes.map((s) => {
-    const price = map[priceKey(productId, s.id)];
-    return price === undefined || price === s.price ? s : { ...s, price };
-  });
+  return rederiveWeights(
+    sizes.map((s) => {
+      const price = isStoredPriceKey(sizes, s.id) ? map[priceKey(productId, s.id)] : undefined;
+      return price === undefined || price === s.price ? s : { ...s, price };
+    }),
+  );
 }
 
 /** The product with its current card price (idempotent; unchanged when the map has no entry). */
 export function applyPrice<T extends CatalogProduct>(product: T, map: PriceMap | null | undefined): T {
   if (!map) return product;
-  const smallest = productSizes(product)[0];
-  if (smallest) {
-    const price = map[priceKey(product.id, smallest.id)];
-    if (price === undefined || price === product.cardPrice) return product;
+  const sizes = productSizes(product);
+  if (sizes.length > 0) {
+    // the first option at its current price (500 g: from the stored 1 kg price)
+    const price = pricedSizes(product.id, sizes, map)[0].price;
+    if (price === product.cardPrice) return product;
     return { ...product, cardPrice: price, displayPrice: formatTL(price) };
   }
   const price = map[priceKey(product.id, "")];

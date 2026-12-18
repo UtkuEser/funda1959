@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Container } from "@/components/shared/Container";
 import { useCart } from "@/lib/use-cart";
 import { formatTL, quantityTotal, subtotal } from "@/lib/cart-utils";
-import { catalogCategories, catalogProductsForCategory, catalogVersion } from "@/lib/data";
-import { rankProducts } from "@/lib/search";
+import { categoryTree, LEGACY_LISTING_REDIRECTS, listingRef } from "@/lib/catalog/taxonomy";
 import { useDelivery } from "@/lib/delivery/context";
-import type { CatalogAvailabilityVerdict } from "@/lib/availability";
+import type { QuickOrderPageResult } from "@/lib/quick-order-server";
 import { DeliveryContextControl } from "@/components/delivery/DeliveryContextControl";
-import { QuickOrderCategories } from "./QuickOrderCategories";
+import { CategoryNav } from "@/components/catalog/CategoryNav";
 import { QuickOrderProductRow } from "./QuickOrderProductRow";
 import { QuickOrderCartSummary } from "./QuickOrderCartSummary";
 
@@ -22,8 +21,56 @@ const QUICK_FILTERS: { value: QuickFilter; label: string }[] = [
   { value: "bestseller", label: "Çok Satanlar" },
 ];
 
-export function QuickOrderPage() {
-  const [category, setCategory] = useState("tumu");
+/** rows asked for per further page (the server's own page size bounds it) */
+const PAGE_SIZE = 24;
+/** typing pause before the search goes to the server */
+const SEARCH_DEBOUNCE_MS = 220;
+/** start loading the next page this far before the end of the list comes into view */
+const PREFETCH_MARGIN_PX = 900;
+/** a first page seen in the last seconds is shown again at once (category back and forth) */
+const FIRST_PAGE_REUSE_MS = 15_000;
+
+/** what the server filters by — one list per key */
+type ListKey = [category: string, quick: QuickFilter, query: string, availableToday: boolean, context: unknown];
+const keyOf = (k: ListKey) => JSON.stringify(k);
+const INITIAL_KEY = keyOf(["tumu", "all", "", false, null]);
+
+type ListState = Omit<QuickOrderPageResult, "offset"> & { key: string };
+
+async function fetchQuickOrderPage(key: string, offset: number, signal?: AbortSignal): Promise<QuickOrderPageResult> {
+  const [category, quick, query, availableToday, context] = JSON.parse(key) as ListKey;
+  const res = await fetch("/api/quick-order", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ category, quick, query, availableToday, context, offset, limit: PAGE_SIZE }),
+    signal,
+  });
+  if (!res.ok) throw new Error(`quick-order ${res.status}`);
+  return (await res.json()) as QuickOrderPageResult;
+}
+
+/**
+ * Hızlı Sipariş. The list lives on the server (`/api/quick-order`): the page
+ * arrives with the first rows of "Tümü"; a category, filter or search asks for
+ * its first page, and further rows load as the end of the list nears. Search
+ * and filters still cover the whole catalog — only the rows on screen are
+ * ever in the browser.
+ */
+export function QuickOrderPage({ initial, visible = null }: { initial: QuickOrderPageResult; visible?: string[] | null }) {
+  const [category, setCategoryState] = useState("tumu");
+  // the category menu: the shared taxonomy, categories without products left out
+  const tree = useMemo(() => categoryTree(visible ? new Set(visible) : null), [visible]);
+  const ref = category === "tumu" ? null : listingRef(category);
+  const activeMain = ref ? ref.main.slug : "tumu";
+  const activeSub = ref?.sub?.slug ?? null;
+  // the chosen category is kept in the address (?kategori=): a reload keeps it
+  const setCategory = useCallback((slug: string) => {
+    setCategoryState(slug);
+    const url = new URL(window.location.href);
+    if (slug === "tumu") url.searchParams.delete("kategori");
+    else url.searchParams.set("kategori", slug);
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
   const [quick, setQuick] = useState<QuickFilter>("all");
   const [query, setQuery] = useState("");
   const [availableTodayOnly, setAvailableTodayOnly] = useState(false);
@@ -32,10 +79,15 @@ export function QuickOrderPage() {
 
   useEffect(() => {
     // read once on the client to avoid an SSR hydration mismatch
-    if (new URLSearchParams(window.location.search).get("availableToday") === "1") {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("availableToday") === "1") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setAvailableTodayOnly(true);
     }
+    // a former category address (before 2026-12-18) opens the category its products are now in
+    const asked = params.get("kategori");
+    const kategori = asked ? (LEGACY_LISTING_REDIRECTS[asked] ?? asked) : null;
+    if (kategori && listingRef(kategori)) setCategoryState(kategori);
   }, []);
 
   const items = useCart();
@@ -44,44 +96,100 @@ export function QuickOrderPage() {
 
   const activeQuick = quick;
 
-  const version = catalogVersion();
-  const baseList = useMemo(() => {
-    let list = catalogProductsForCategory(category);
-    if (activeQuick === "bestseller") list = list.filter((p) => p.isBestSeller);
-    // the site search's matching and order (header, /arama)
-    return rankProducts(list, query);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the catalog changes with `version`
-  }, [category, activeQuick, query, version]);
-
-  // server availability verdict per visible product (ops-panel stock statuses included)
-  const [verdicts, setVerdicts] = useState<Record<string, CatalogAvailabilityVerdict>>({});
+  // the search goes out once typing pauses (clearing it applies at once)
+  const [searchQuery, setSearchQuery] = useState("");
   useEffect(() => {
-    if (!isResolved) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setVerdicts({});
+    const t = window.setTimeout(() => setSearchQuery(query.trim()), query.trim() ? SEARCH_DEBOUNCE_MS : 0);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
+  // "Bugün Teslim" only filters once the location is known (as before)
+  const listKey = keyOf([category, activeQuick, searchQuery, availableTodayOnly && isResolved, isResolved ? context : null]);
+
+  const [list, setList] = useState<ListState>(() => ({ ...initial, key: INITIAL_KEY }));
+  const firstPages = useRef(new Map<string, { at: number; page: QuickOrderPageResult }>());
+  const [reload, setReload] = useState(0);
+
+  // the list as last rendered, for the answers that arrive later
+  const shown = useRef(list);
+  useEffect(() => {
+    shown.current = list;
+  }, [list]);
+
+  // a new key (or a catalog change noticed while paging) -> its first page
+  const handledReload = useRef(0);
+  useEffect(() => {
+    const restart = reload !== handledReload.current;
+    handledReload.current = reload;
+    if (!restart && shown.current.key === listKey) return;
+    const cached = restart ? undefined : firstPages.current.get(listKey);
+    if (cached && Date.now() - cached.at < FIRST_PAGE_REUSE_MS) {
+      // a first page this list already received
+      setList({ ...cached.page, key: listKey });
       return;
     }
     const ctrl = new AbortController();
-    fetch("/api/availability", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: "catalog",
-        context,
-        items: baseList.map((p) => ({ productId: p.id, quantity: 1 })),
-      }),
-      signal: ctrl.signal,
-    })
-      .then((r) => r.json() as Promise<{ products: Record<string, CatalogAvailabilityVerdict> }>)
-      .then((data) => setVerdicts(data.products ?? {}))
+    fetchQuickOrderPage(listKey, 0, ctrl.signal)
+      .then((page) => {
+        firstPages.current.set(listKey, { at: Date.now(), page });
+        setList({ ...page, key: listKey });
+      })
       .catch(() => {});
     return () => ctrl.abort();
-  }, [baseList, context, isResolved]);
+  }, [listKey, reload]);
 
-  const products = useMemo(() => {
-    if (!availableTodayOnly || !isResolved) return baseList;
-    return baseList.filter((p) => verdicts[p.id]?.available);
-  }, [baseList, availableTodayOnly, isResolved, verdicts]);
+  // further rows: appended in order, never twice; a page cut from another
+  // catalog version starts the list over (nothing skipped, nothing doubled)
+  const loading = useRef(false);
+  const loadMore = useCallback(() => {
+    const cur = shown.current;
+    if (loading.current || cur.nextOffset === null || cur.key !== listKey) return;
+    loading.current = true;
+    const { key, version } = cur;
+    fetchQuickOrderPage(key, cur.nextOffset)
+      .then((page) => {
+        if (shown.current.key !== key) return; // the filters changed meanwhile
+        if (page.version !== version) {
+          firstPages.current.delete(key);
+          setReload((n) => n + 1);
+          return;
+        }
+        setList((c) => {
+          if (c.key !== key || c.version !== version) return c;
+          const seen = new Set(c.items.map((i) => i.product.id));
+          return {
+            ...c,
+            total: page.total,
+            nextOffset: page.nextOffset,
+            items: [...c.items, ...page.items.filter((i) => !seen.has(i.product.id))],
+          };
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        loading.current = false;
+      });
+  }, [listKey]);
+
+  const sentinel = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef(loadMore);
+  useEffect(() => {
+    loadMoreRef.current = loadMore;
+    // the end of the list is already in reach (short page, tall screen): keep going
+    const el = sentinel.current;
+    if (el && list.nextOffset !== null && el.getBoundingClientRect().top < window.innerHeight + PREFETCH_MARGIN_PX) loadMore();
+  }, [loadMore, list]);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadMoreRef.current();
+    }, { rootMargin: `0px 0px ${PREFETCH_MARGIN_PX}px 0px` });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const products = list.items;
 
   return (
     <>
@@ -98,9 +206,9 @@ export function QuickOrderPage() {
 
         <DeliveryContextControl className="mt-5" />
 
-        <div className="mt-6 grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-10">
+        <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-10">
           <aside className="lg:sticky lg:top-24 lg:self-start">
-            <QuickOrderCategories categories={catalogCategories} active={category} onSelect={setCategory} />
+            <CategoryNav tree={tree} activeMain={activeMain} activeSub={activeSub} onSelect={setCategory} />
           </aside>
 
           <div className="min-w-0">
@@ -109,6 +217,7 @@ export function QuickOrderPage() {
             </label>
             <input
               id="qo-search"
+            enterKeyHint="search"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -152,14 +261,14 @@ export function QuickOrderPage() {
             </div>
 
             <p className="mt-4 font-sans text-[12px] text-taupe">
-              {products.length} ürün
+              {list.total} ürün
               {isResolved && branchName ? ` · ${branchName} şubesinden` : ""}
             </p>
 
             {products.length > 0 ? (
               <div className="mt-1">
-                {products.map((p) => (
-                  <QuickOrderProductRow key={p.id} product={p} verdict={verdicts[p.id] ?? null} />
+                {products.map((i) => (
+                  <QuickOrderProductRow key={i.product.id} product={i.product} mode={i.mode} verdict={i.verdict} />
                 ))}
               </div>
             ) : (
@@ -183,6 +292,8 @@ export function QuickOrderPage() {
                 </button>
               </div>
             )}
+            {/* end of the loaded rows: the next page loads before it comes into view */}
+            <div ref={sentinel} aria-hidden className="h-px" />
           </div>
 
           <aside className="hidden lg:block">
@@ -194,7 +305,7 @@ export function QuickOrderPage() {
       </Container>
 
       {count > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-sand-light bg-cream-light/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div data-sticky-cta className="fixed inset-x-0 bottom-0 z-20 border-t border-sand-light bg-cream-light/95 px-4 py-3 backdrop-blur lg:hidden">
           <Link href="/sepet" className="flex items-center justify-between gap-3">
             <span className="font-sans text-[13px] font-medium text-espresso">
               {count} ürün · {formatTL(sub)}

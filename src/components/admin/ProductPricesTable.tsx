@@ -10,6 +10,7 @@ import type { ProductStatus } from "@/lib/catalog/types";
 import { ProductPriceEditor, type EditorStatus } from "./ProductPriceEditor";
 import { ProductPublishToggle } from "./ProductPublishToggle";
 import { Badge, Panel, Th } from "./ui";
+import { KG_KEY, weightPrice } from "@/lib/catalog/weight";
 
 /** One price of a product: its single price, or one of its sizes. */
 export type ProductPriceEntry = {
@@ -23,6 +24,8 @@ export type ProductPriceEntry = {
   oldPrice: string | null;
   /** Merkez's stored price in effect */
   stored: ProductPriceRecord | null;
+  /** a gram option of a product sold by weight (500 g, 750 g): worked out from the 1 kg price, never edited */
+  derivedGrams?: number;
 };
 
 export type ProductPriceProduct = {
@@ -35,8 +38,10 @@ export type ProductPriceProduct = {
   prices: ProductPriceEntry[];
   /** "Yayında" (D48): shown on the site */
   published: boolean;
-  /** a product added in the panel (D45): its status and its form */
-  panel: { status: ProductStatus; editHref: string } | null;
+  /** a product added in the panel (D45): its status, its form, and whether it has no photo yet (the site shows the Funda logo) */
+  panel: { status: ProductStatus; editHref: string; noImage: boolean } | null;
+  /** a product in the code: where its ingredients, allergens and label are edited (null: not editable here) */
+  extrasHref: string | null;
   /** why this product's prices are not edited in this list (else null) */
   priceLock: string | null;
 };
@@ -268,13 +273,19 @@ export function ProductPricesTable({
   /** under the name: a panel product's status and form, off the site, the last tick refusal */
   const nameNotes = (p: ProductPriceProduct) => (
     <>
-      {(p.panel || !savedPublished(p)) && (
+      {(p.panel || p.extrasHref || !savedPublished(p)) && (
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-neutral-500">
           {p.panel && <Badge strong={p.panel.status === "draft"}>{PANEL_STATUS[p.panel.status]}</Badge>}
+          {p.panel?.noImage && <Badge strong>Görsel eksik</Badge>}
           {!savedPublished(p) && <span>Sitede görünmüyor</span>}
           {p.panel && (
             <Link href={p.panel.editHref} className="font-semibold text-neutral-700 underline underline-offset-2 hover:text-neutral-900">
               Düzenle
+            </Link>
+          )}
+          {p.extrasHref && (
+            <Link href={p.extrasHref} className="font-semibold text-neutral-700 underline underline-offset-2 hover:text-neutral-900">
+              Alerjen ve etiket
             </Link>
           )}
         </span>
@@ -306,6 +317,7 @@ export function ProductPricesTable({
 
   /** catalog, current, last change, status and editor of one price (a size row of a locked product: no lock note again) */
   const priceCells = (p: ProductPriceProduct, e: ProductPriceEntry, sizeRow = false) => {
+    if (e.derivedGrams !== undefined) return derivedCells(p, e, e.derivedGrams);
     const stored = storedOf(p.productId, e);
     const current = stored?.price ?? e.catalogPrice;
     return (
@@ -341,6 +353,41 @@ export function ProductPricesTable({
                 )}
               </td>
             )}
+      </>
+    );
+  };
+
+  /** the current price of a gram option: from the product's current 1 kg price */
+  const derivedCurrent = (p: ProductPriceProduct, grams: number): number | null => {
+    const kg = p.prices.find((x) => x.variantKey === KG_KEY);
+    const kgCurrent = kg ? (storedOf(p.productId, kg)?.price ?? kg.catalogPrice) : null;
+    return kgCurrent === null ? null : weightPrice(kgCurrent, grams);
+  };
+
+  /** 500 g / 750 g: the 1 kg price (stored, else catalog) × grams — follows a 1 kg change at once */
+  const derivedCells = (p: ProductPriceProduct, e: ProductPriceEntry, grams: number) => {
+    const kg = p.prices.find((x) => x.variantKey === KG_KEY);
+    const kgCatalog = kg?.catalogPrice ?? null;
+    const current = derivedCurrent(p, grams);
+    const factor = (grams / 1000).toLocaleString("tr-TR", { minimumFractionDigits: 2 });
+    return (
+      <>
+        <td className={`${CELL} ${INFO} whitespace-nowrap text-right tabular-nums`}>
+          <span className="text-neutral-500 xl:hidden">Katalog: </span>
+          {amount(kgCatalog === null ? null : weightPrice(kgCatalog, grams))}
+        </td>
+        <td className={`${CELL} ${INFO} whitespace-nowrap text-right tabular-nums xl:font-medium`}>
+          <span className="font-normal text-neutral-500 xl:hidden">Güncel: </span>
+          {readable ? amount(current) : "—"}
+        </td>
+        <td className={`${CELL} ${INFO}`}>
+          <StatusCell strong={false} label="1 kg fiyatından" changed={null} />
+        </td>
+        {canEdit && (
+          <td className={`${CELL} max-xl:mt-2 max-xl:block`}>
+            <span className="text-[12px] text-neutral-500">Otomatik · 1 kg × {factor}</span>
+          </td>
+        )}
       </>
     );
   };
@@ -423,7 +470,7 @@ export function ProductPricesTable({
                     </td>
                     <td className={`${CELL} ${INFO} whitespace-nowrap text-right tabular-nums xl:font-medium`}>
                       <span className="font-normal text-neutral-500 xl:hidden">Güncel: </span>
-                      {readable ? priceRange(p.prices.map((e, i) => rows[i]?.price ?? e.catalogPrice)) : "—"}
+                      {readable ? priceRange(p.prices.map((e, i) => (e.derivedGrams !== undefined ? derivedCurrent(p, e.derivedGrams) : (rows[i]?.price ?? e.catalogPrice)))) : "—"}
                     </td>
                     <td className={`${CELL} ${INFO}`}>
                       <StatusCell

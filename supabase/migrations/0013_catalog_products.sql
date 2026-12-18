@@ -570,3 +570,6 @@ grant execute on function public.catalog_claim_orphan_images(text, integer) to s
 revoke all on function public.catalog_registered_image_paths(text[]) from public, anon, authenticated;
 grant execute on function public.catalog_registered_image_paths(text[]) to service_role;
 revoke all on function public.catalog_order_item_guard() from public, anon, authenticated;
+
+-- the API sees the new tables and functions right away
+notify pgrst, 'reload schema';

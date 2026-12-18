@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local server data (inventory overrides)
 /.data/
+
+# local product preview pictures (scripts/local-product-preview.ts)
+/public/products/local-preview/

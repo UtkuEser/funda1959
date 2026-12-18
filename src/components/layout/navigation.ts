@@ -1,10 +1,11 @@
-import { productGroup, type NavIconName } from "@/lib/product-taxonomy";
+import type { NavIconName } from "@/lib/product-taxonomy";
+import { categoryTree } from "@/lib/catalog/taxonomy";
 
 export type NavChild = { label: string; href: string };
 export type { NavIconName };
 
-/** A labelled column inside a dropdown (e.g. "Pastalar" under Ürünler). */
-export type NavGroup = { label: string; icon: NavIconName; links: NavChild[] };
+/** A labelled column inside a dropdown: a main category (its title links to it) and its sub-categories. */
+export type NavGroup = { label: string; href: string; links: NavChild[] };
 export type NavItem = {
   label: string;
   href: string;
@@ -34,11 +35,19 @@ export type NavItem = {
  * desktop it sits under the logo; the cake finder is reached from /ozel-gun
  * (footer "Kutlamalar"), not from the header.
  */
-/** group title + icon come from the shared product taxonomy (also used by the admin stock screen) */
-const groupHead = (id: Parameters<typeof productGroup>[0]) => {
-  const g = productGroup(id);
-  return { label: g.label, icon: g.icon };
-};
+/**
+ * The Ürünler menu's columns: the shared category taxonomy
+ * (lib/catalog/taxonomy.ts) — main categories with their sub-categories.
+ * `visible`: listing slugs that have products; empty categories are left out
+ * (null = not known yet / could not be read: everything is shown).
+ */
+export function productNavGroups(visible: ReadonlySet<string> | null): NavGroup[] {
+  return categoryTree(visible).map((m) => ({
+    label: m.label,
+    href: m.href,
+    links: m.subs.map((s) => ({ label: s.label, href: s.href })),
+  }));
+}
 
 export const navItems: NavItem[] = [
   { label: "Ana Sayfa", href: "/", activeFor: [] },
@@ -46,51 +55,8 @@ export const navItems: NavItem[] = [
     label: "Ürünler",
     href: "/lezzetlerimiz",
     activeFor: ["/lezzetlerimiz", "/urunler", "/hediyelikler"],
-    // Only listings that have products: Adet Pastalar and Atıştırmalıklar are
-    // real categories but currently empty, so they are not linked. No link
-    // appears in two groups.
-    groups: [
-      {
-        ...groupHead("pastalar"),
-        links: [
-          { label: "Yaş Pastalar", href: "/lezzetlerimiz/yas-pastalar" },
-          { label: "Özel Gün Pastaları", href: "/lezzetlerimiz/ozel-gun" },
-        ],
-      },
-      {
-        ...groupHead("cikolatalar"),
-        links: [
-          { label: "El Yapımı Trüf Çikolata", href: "/urunler/el-yapimi-truf-cikolata" },
-          { label: "Pralinli Çikolata Kutusu", href: "/urunler/pralinli-cikolata-kutusu" },
-          { label: "Tüm Çikolatalar", href: "/lezzetlerimiz/cikolatalar" },
-        ],
-      },
-      {
-        ...groupHead("tatlilar"),
-        links: [
-          { label: "Sütlü Tatlılar", href: "/lezzetlerimiz/sutlu-tatlilar" },
-          { label: "Şerbetli Tatlılar", href: "/lezzetlerimiz/serbetli-tatlilar" },
-          { label: "Mini Lezzetler", href: "/lezzetlerimiz/mini-lezzetler" },
-          { label: "Kekler", href: "/lezzetlerimiz/kekler" },
-          { label: "Tüm Tatlılar", href: "/lezzetlerimiz/tatlilar" },
-        ],
-      },
-      {
-        ...groupHead("unlu-mamuller"),
-        links: [
-          { label: "Börekler & Mayalılar", href: "/lezzetlerimiz/borekler" },
-          { label: "Kuru Pastalar", href: "/lezzetlerimiz/kuru-pastalar" },
-        ],
-      },
-      {
-        ...groupHead("hediyelikler"),
-        links: [
-          { label: "Hediye Seçkileri", href: "/hediyelikler#hediye-secimi" },
-          { label: "Kurumsal Hediyeler", href: "/hediyelikler#kurumsal" },
-          { label: "Tüm Hediyelikler", href: "/hediyelikler" },
-        ],
-      },
-    ],
+    // the columns come from the category taxonomy (productNavGroups), filtered by what has products
+    groups: productNavGroups(null),
     allLink: { label: "Tüm Ürünler", href: "/lezzetlerimiz" },
   },
   // not "/hizli-siparis-odeme" (the payment step): prefixes match whole path segments

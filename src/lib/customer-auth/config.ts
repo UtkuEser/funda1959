@@ -18,24 +18,22 @@ export const SOCIAL_PROVIDERS: SocialAuthProvider[] = ["google", "apple", "faceb
 
 /**
  * Social providers the code allows (D22). A button shows only when the
- * provider is allowed here AND enabled in the connected Supabase project.
+ * provider is allowed here AND enabled in the connected Supabase project
+ * (Authentication › Providers), so nothing is offered before it is set up.
  *
- * google — BLOCKED. Supabase links an OAuth sign-in to an existing account
- * with the same e-mail automatically, and with "Confirm email" off (D23) a
- * password account's e-mail counts as confirmed — so a password account
- * opened with someone else's address would keep working after the real
- * owner signs in with Google (Supabase docs, "Identity Linking"; no setting
- * turns automatic linking off). Not opened until that is solved without
- * invalidating passwords or signing sessions out (§8.2 "Google engeli").
- * The Google provider must also stay off in the Supabase dashboard: this
- * switch only covers our own buttons and callback.
+ * google, facebook — allowed. The automatic linking risk (A25: Supabase
+ * links an OAuth sign-in to an existing account with the same e-mail, and
+ * with "Confirm email" off a password account's address isn't proven) is
+ * handled in finishSocialSignIn: a social identity attached to an account
+ * that was first opened with a password is refused and its session dropped;
+ * that account signs in with its password (or resets it by e-mail).
  *
- * apple, facebook — later (D22).
+ * apple — later (D22).
  */
 export const SOCIAL_PROVIDERS_ALLOWED: Record<SocialAuthProvider, boolean> = {
-  google: false,
+  google: true,
   apple: false,
-  facebook: false,
+  facebook: true,
 };
 
 /** `version` is stored with each consent (customer_profiles.terms_version). */

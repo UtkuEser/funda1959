@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { LogoutButton } from "./LogoutButton";
 
-export type AccountNavKey = "dashboard" | "orders" | "points" | "addresses" | "profile";
+export type AccountNavKey = "dashboard" | "orders" | "points" | "addresses" | "profile" | "contact-preferences";
 
 const ITEMS: { key: AccountNavKey; label: string; href: string }[] = [
   { key: "dashboard", label: "Hesabım", href: "/hesabim" },
@@ -9,6 +9,7 @@ const ITEMS: { key: AccountNavKey; label: string; href: string }[] = [
   { key: "points", label: "Funda Puan", href: "/hesabim/puanlarim" },
   { key: "addresses", label: "Adreslerim", href: "/hesabim/adreslerim" },
   { key: "profile", label: "Profil Bilgilerim", href: "/hesabim/profil" },
+  { key: "contact-preferences", label: "İletişim Tercihlerim", href: "/hesabim/iletisim-tercihleri" },
 ];
 
 export function AccountNav({ current }: { current: AccountNavKey }) {

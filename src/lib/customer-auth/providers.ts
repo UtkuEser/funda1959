@@ -74,3 +74,14 @@ export async function availableSocialProviders(): Promise<SocialAuthProvider[]> 
 export async function isSocialProviderAvailable(provider: string): Promise<boolean> {
   return (await availableSocialProviders()).includes(provider as SocialAuthProvider);
 }
+
+/**
+ * Design preview of the social buttons (`?sosyal-onizleme=1`), on a local
+ * machine only — never on Vercel (Preview or Production). The buttons are
+ * drawn inactive: nothing starts a sign-in, so a provider that isn't set up
+ * is never offered to a customer as if it worked.
+ */
+export function socialPreviewRequested(param: string | string[] | undefined): boolean {
+  return !process.env.VERCEL && process.env.NODE_ENV !== "test" && param === "1";
+}
+export const SOCIAL_PREVIEW_PROVIDERS: SocialAuthProvider[] = ["google", "facebook"];

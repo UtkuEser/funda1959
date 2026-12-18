@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { MobileMenu } from "./MobileMenu";
-import { DesktopNav, UnderLogoNav } from "./DesktopNav";
+import { AddressNavButton, DesktopNav } from "./DesktopNav";
 import { SearchOverlay } from "@/components/search/SearchOverlay";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { useCartCount } from "@/lib/use-cart";
@@ -22,35 +22,27 @@ function Logo() {
 }
 
 export function Header() {
-  const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   const cartCount = useCartCount();
 
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 12);
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
   return (
     <>
-      <header
-        className={`fixed top-0 left-0 right-0 z-30 bg-cream-light transition-shadow duration-300 ${
-          scrolled
-            ? "shadow-[0_1px_0_rgba(110,34,48,0.07),0_8px_28px_-16px_rgba(42,35,32,0.22)]"
-            : "border-b border-sand-light"
-        }`}
-      >
-        {/* top row: logo left, icons right — same height as before, so page offsets hold */}
+      {/* fixed (sticky) on scroll; one hairline below, no shadow */}
+      <header className="fixed top-0 left-0 right-0 z-30 border-b border-sand-light bg-cream-light">
+        {/* one row: logo left, the menu in the middle (wide desktop), address + icons right */}
         <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-10">
-          <div className="flex h-[68px] items-center justify-between gap-4 md:h-[76px]">
-            <Logo />
+          <div className="flex h-[68px] items-center justify-between gap-4 md:h-[76px] xl:h-[84px] xl:gap-6">
+            <div className="shrink-0">
+              <Logo />
+            </div>
 
-            <div className="flex items-center gap-0.5 sm:gap-1.5">
+            <DesktopNav />
+
+            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5 xl:gap-0.5">
+              <AddressNavButton />
               <button
                 type="button"
                 onClick={() => setSearchOpen((v) => !v)}
@@ -85,7 +77,7 @@ export function Header() {
 
               <button
                 onClick={() => setMenuOpen(true)}
-                className={`ml-1 text-burgundy lg:hidden ${ICON_BUTTON}`}
+                className={`ml-1 text-burgundy xl:hidden ${ICON_BUTTON}`}
                 aria-label="Menüyü aç"
                 aria-expanded={menuOpen}
               >
@@ -97,14 +89,6 @@ export function Header() {
           </div>
         </div>
 
-        {/* menu row (desktop): separated by a hairline; "Hızlı Sipariş" under the logo, the menu centred */}
-        <div className="hidden border-t border-sand-light lg:block">
-          <div className="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto_1fr] items-center px-10">
-            <UnderLogoNav />
-            <DesktopNav />
-            <span aria-hidden />
-          </div>
-        </div>
       </header>
 
       <MobileMenu isOpen={menuOpen} onClose={closeMenu} />

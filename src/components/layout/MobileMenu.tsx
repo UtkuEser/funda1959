@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { isNavItemActive, navItems } from "./navigation";
-import { NavIcon } from "./NavIcons";
+import { isNavItemActive, navItems, productNavGroups } from "./navigation";
+import { useVisibleListings } from "@/lib/catalog/use-visible-listings";
 import { useDelivery } from "@/lib/delivery/context";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 
@@ -18,6 +18,9 @@ export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
   const { openSelector, context, addressStatus } = useDelivery();
   const neighborhood = addressStatus !== "none" ? context.neighborhood : null;
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Ürünler: one main category open at a time — its sub-categories only, never all at once
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const visible = useVisibleListings();
 
   // Close on route change
   useEffect(() => {
@@ -45,8 +48,8 @@ export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
 
       {/* Drawer */}
       <div
-        className={`fixed top-0 right-0 z-50 flex h-full w-[320px] max-w-[86vw] flex-col bg-cream-light shadow-2xl transition-transform duration-300 ease-in-out ${
-          isOpen ? "translate-x-0" : "translate-x-full"
+        className={`fixed top-0 right-0 z-50 flex h-full w-[320px] max-w-[86vw] flex-col bg-cream-light transition-[transform,box-shadow] duration-300 ease-in-out ${
+          isOpen ? "translate-x-0 shadow-2xl" : "translate-x-full shadow-none"
         }`}
         aria-modal="true"
         role="dialog"
@@ -152,26 +155,61 @@ export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
 
                 {open && (
                   <div className="pb-3">
-                    {item.groups.map((group) => (
-                      <div key={group.label} className="mt-2 first:mt-1">
-                        <p className="flex items-center gap-2.5 px-4 pb-1 pt-2 font-serif text-[17px] font-semibold text-burgundy">
-                          <NavIcon name={group.icon} className="h-[22px] w-[22px] shrink-0 text-burgundy/80" />
-                          {group.label}
-                        </p>
-                        {group.links.map((link) => (
-                          <Link
-                            key={link.href}
-                            href={link.href}
-                            onClick={onClose}
-                            className={`flex min-h-[44px] items-center rounded-md pl-[46px] pr-4 font-sans text-[15px] transition-colors hover:bg-cream hover:text-burgundy ${
-                              link.label.startsWith("Tüm ") ? "font-medium text-burgundy/85" : "text-warm-brown"
+                    {(item.label === "Ürünler" ? productNavGroups(visible) : item.groups).map((group) => {
+                      const groupOpen = openGroup === group.label;
+                      return (
+                        <div key={group.label}>
+                          <button
+                            type="button"
+                            onClick={() => setOpenGroup(groupOpen ? null : group.label)}
+                            aria-expanded={groupOpen}
+                            className={`flex min-h-[46px] w-full items-center justify-between rounded-md pl-6 pr-4 text-left font-sans text-[15px] transition-colors hover:bg-cream ${
+                              groupOpen ? "font-semibold text-burgundy" : "font-medium text-espresso"
                             }`}
                           >
-                            {link.label}
-                          </Link>
-                        ))}
-                      </div>
-                    ))}
+                            {group.label}
+                            <svg
+                              aria-hidden
+                              viewBox="0 0 16 16"
+                              className={`h-3.5 w-3.5 shrink-0 text-burgundy/60 transition-transform duration-200 ease-out motion-reduce:transition-none ${groupOpen ? "rotate-90" : ""}`}
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M6 3.5 10.5 8 6 12.5" />
+                            </svg>
+                          </button>
+                          <div
+                            className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${groupOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                            inert={!groupOpen}
+                          >
+                            <div className="min-h-0 overflow-hidden">
+                              <div className="mb-1 ml-6 border-l border-sand-light">
+                                <Link
+                                  href={group.href}
+                                  onClick={onClose}
+                                  className="flex min-h-[42px] items-center rounded-md pl-4 pr-4 font-sans text-[14.5px] font-medium text-burgundy/85 transition-colors hover:bg-cream hover:text-burgundy"
+                                >
+                                  Tüm {group.label}
+                                </Link>
+                                {group.links.map((link) => (
+                                  <Link
+                                    key={link.href}
+                                    href={link.href}
+                                    onClick={onClose}
+                                    className="flex min-h-[42px] items-center rounded-md pl-4 pr-4 font-sans text-[14.5px] text-warm-brown transition-colors hover:bg-cream hover:text-burgundy"
+                                  >
+                                    {link.label}
+                                  </Link>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                     {item.allLink && (
                       <Link
                         href={item.allLink.href}

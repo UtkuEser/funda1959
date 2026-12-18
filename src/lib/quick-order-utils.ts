@@ -14,11 +14,13 @@
 
 import {
   canQuickAddToCart,
-  getProductDetail,
+  productSizes,
+  productVariantKind,
   type CatalogProduct,
   type ProductVariant,
   type VariantKind,
 } from "./data";
+import { hasMixedOptions } from "./catalog/weight";
 
 export type QuickOrderMode =
   | { kind: "simple" }
@@ -45,14 +47,19 @@ export function getQuickOrderMode(product: CatalogProduct): QuickOrderMode {
   //    detailed order rather than faking an inline flow.
   if (product.customizable) return { kind: "detailed" };
 
-  // 3. Priced variant model (serving / weight / pack) → inline chips.
-  const detail = getProductDetail(product.slug);
-  if (detail && detail.variantKind !== "none" && detail.variants.length > 0) {
+  // 3. Priced variant model (serving / weight / pack) → inline chips — the
+  //    same sizes and kind the detail page derives (`getProductDetail`), read
+  //    directly: building the whole detail (related products included) per
+  //    row made a long list quadratic.
+  const variants = productSizes(product);
+  const variantKind = productVariantKind(product);
+  if (variantKind !== "none") {
     return {
       kind: "variant",
-      variantKind: detail.variantKind,
-      variants: detail.variants,
-      label: VARIANT_LABEL[detail.variantKind],
+      variantKind,
+      variants,
+      // weights and other options together (Porsiyon + 500 g …): "Seçenekler"
+      label: hasMixedOptions(variants) ? "Seçenekler" : VARIANT_LABEL[variantKind],
     };
   }
 

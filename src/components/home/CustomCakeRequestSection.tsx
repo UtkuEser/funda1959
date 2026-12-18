@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ExplicitConsent, KvkkNotice } from "@/components/legal/ConsentGroups";
 import Image from "next/image";
 import Link from "next/link";
 import { Container } from "@/components/shared/Container";
@@ -90,6 +91,8 @@ const errorClass = "mt-1.5 font-sans text-[12.5px] text-burgundy";
 export function CustomCakeRequestSection({ open }: { open: boolean }) {
   const [values, setValues] = useState<CustomCakeInput>(EMPTY);
   const [trap, setTrap] = useState("");
+  // explicit consent: hidden until its text and purpose are set (lib/legal/consent.ts)
+  const [explicitConsent, setExplicitConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [requestId, setRequestId] = useState(newRequestId);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
@@ -436,7 +439,12 @@ export function CustomCakeRequestSection({ open }: { open: boolean }) {
           <input id="cake-website" type="text" tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} />
         </div>
 
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
+        <div className="mt-6 space-y-3">
+          <ExplicitConsent purpose="customCake" checked={explicitConsent} onChange={setExplicitConsent} />
+          <KvkkNotice />
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
           <button
             type="submit"
             disabled={sending || photoBusy}

@@ -30,12 +30,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductDetailPage({ params }: Props) {
   const { slug } = await params;
   // prices and the published panel products (D45) first: a draft or unpublished product is not found
-  const { prices, products, hidden } = await getStorefrontData();
+  const { prices, products, hidden, extras } = await getStorefrontData();
   const product = getProductDetail(slug);
   if (!product) notFound();
 
   return (
-    <CatalogProvider products={products} hidden={hidden}>
+    <CatalogProvider products={products} hidden={hidden} extras={extras}>
       <PricesProvider prices={prices}>
         <ProductDetail product={applyPriceToDetail(product, prices)} />
       </PricesProvider>

@@ -5,7 +5,7 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { safeNextPath } from "@/lib/auth";
 import { getMemberState, membershipAvailable, signInNotice } from "@/lib/customer-auth/next";
-import { availableSocialProviders } from "@/lib/customer-auth/providers";
+import { availableSocialProviders, SOCIAL_PREVIEW_PROVIDERS, socialPreviewRequested } from "@/lib/customer-auth/providers";
 
 export const metadata: Metadata = {
   title: "Giriş Yap",
@@ -24,7 +24,10 @@ export default async function GirisPage({
   if (state.kind === "member") redirect(next);
   if (state.kind === "needs_profile") redirect(`/uyelik-tamamla?next=${encodeURIComponent(next)}`);
 
-  const [available, providers] = await Promise.all([membershipAvailable(), availableSocialProviders()]);
+  const [available, live] = await Promise.all([membershipAvailable(), availableSocialProviders()]);
+  // local design check only: inactive buttons when no provider is set up yet
+  const socialPreview = live.length === 0 && socialPreviewRequested(params["sosyal-onizleme"]);
+  const providers = socialPreview ? SOCIAL_PREVIEW_PROVIDERS : live;
 
   return (
     <AuthShell
@@ -42,7 +45,7 @@ export default async function GirisPage({
         </>
       }
     >
-      <LoginForm available={available} providers={providers} next={next} notice={signInNotice(params.hata)} />
+      <LoginForm available={available} providers={providers} socialPreview={socialPreview} next={next} notice={signInNotice(params.hata)} />
     </AuthShell>
   );
 }

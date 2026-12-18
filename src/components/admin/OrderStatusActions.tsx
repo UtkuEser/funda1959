@@ -51,6 +51,8 @@ export function OrderStatusActions({
       setCancelling(false);
       setReason("");
       router.refresh();
+      // the new-order chime stops at once for a confirmed / cancelled order
+      window.dispatchEvent(new Event("funda:orders-changed"));
     } catch {
       setError("İşlem yapılamadı. Lütfen tekrar deneyin.");
     } finally {

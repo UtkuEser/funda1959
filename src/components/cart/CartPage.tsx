@@ -28,7 +28,7 @@ function Breadcrumb() {
 export function CartPage() {
   const items = useCart();
   const verdicts = useCatalogVerdicts(items.map((i) => i.productId));
-  const { context, isResolved } = useDelivery();
+  const { context, isResolved, isHydrated } = useDelivery();
 
   if (items.length === 0) {
     return (
@@ -76,8 +76,8 @@ export function CartPage() {
             ))}
           </div>
 
-          {/* the same address / store the banner checks the cart with */}
-          <CartSuggestions context={isResolved ? context : null} linkToProducts className="mt-8" />
+          {/* the same address / store the banner checks the cart with — asked with the stored one before the zone map is in */}
+          <CartSuggestions context={isResolved ? context : null} hydrated={isHydrated} linkToProducts className="mt-8" />
 
           <div className="mt-8">
             <Link

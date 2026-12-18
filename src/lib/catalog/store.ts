@@ -7,7 +7,9 @@
  * Supabase there is no stand-in: nothing is listed, nothing is saved.
  */
 
-import { isSupabaseConfigured, SupabaseRestError, supabaseRest } from "../supabase-server";
+import { isLocalProductPreview } from "../local-preview-mode";
+import { isSupabaseConfigured, SupabaseRestError, supabaseRest, supabaseRestAll } from "../supabase-server";
+import { localPreviewAdminRows, localPreviewStorefrontRows } from "./local-preview";
 
 if (typeof window !== "undefined") {
   throw new Error("catalog/store.ts must never be imported on the client");
@@ -101,8 +103,10 @@ export type StorefrontRow = {
   name: string;
   category_slug: string;
   short_description: string;
-  image_path: string;
-  sizes: { key: string; price: number }[];
+  /** null: no photo yet (0019) — the site shows the Funda logo */
+  image_path: string | null;
+  /** label: the product's own option name (product Excel; stored since 0020) */
+  sizes: { key: string; price: number; label?: string }[];
   allergens: string | null;
   cake_message: boolean;
   is_new: boolean;
@@ -122,7 +126,7 @@ export type AdminRow = {
   short_description: string;
   image_id: string | null;
   image_path: string | null;
-  sizes: { key: string; price: number | null }[];
+  sizes: { key: string; price: number | null; label?: string }[];
   branch_stock: Record<string, boolean>;
   branch_status: Record<string, boolean> | null;
   allergens: string | null;
@@ -161,7 +165,7 @@ export type SaveFields = {
   category_slug: string | null;
   short_description: string;
   image_id: string | null;
-  sizes: { key: string; price: number | null }[];
+  sizes: { key: string; price: number | null; label?: string }[];
   branch_stock: Record<string, boolean>;
   allergens: string | null;
   cake_message: boolean;
@@ -173,14 +177,21 @@ export type SaveFields = {
 const STOREFRONT_COLUMNS =
   "id,slug,name,category_slug,short_description,image_path,sizes,allergens,cake_message,is_new,is_best_seller,is_gift,branch_stock,updated_at";
 
+/** ids per photo lookup request (`imageShas`) */
+const IMAGE_SHA_BATCH = 200;
+
 export const productStore = {
   /** Published products only. Before 0013 there are none (not an error: the code catalog is the catalog). */
   async listPublished(): Promise<{ rows: StorefrontRow[]; tableMissing: boolean }> {
+    // local preview (dev only): the Excel's products instead of the database's
+    if (isLocalProductPreview()) return { rows: localPreviewStorefrontRows(), tableMissing: false };
     if (!isSupabaseConfigured()) return { rows: [], tableMissing: false };
     try {
-      const rows = await supabaseRest<StorefrontRow[]>(
-        `/catalog_storefront_products?select=${STOREFRONT_COLUMNS}&order=published_at.asc,id.asc`,
-      );
+      // every published row, page by page past the row limit (an incomplete read throws)
+      const rows = await supabaseRestAll<StorefrontRow>(`/catalog_storefront_products?select=${STOREFRONT_COLUMNS}`, {
+        order: "published_at.asc,id.asc",
+        key: (r) => r.id,
+      });
       return { rows: rows ?? [], tableMissing: false };
     } catch (err) {
       if (isMissing(err)) return { rows: [], tableMissing: true };
@@ -190,6 +201,7 @@ export const productStore = {
 
   /** Every product (drafts included), or one. Merkez only — the caller checks the session. */
   async listAll(id: string | null = null): Promise<AdminRow[]> {
+    if (isLocalProductPreview()) return localPreviewAdminRows(id);
     return (await rpc<AdminRow[] | null>("catalog_list_products", { p_id: id })) ?? [];
   },
 
@@ -238,6 +250,23 @@ export const productStore = {
       ),
     );
     return rows?.[0] ?? null;
+  },
+
+  /** sha256 of registered photos by id (the Excel import tells "same picture" from "new picture"). */
+  async imageShas(ids: string[]): Promise<Map<string, string>> {
+    if (isLocalProductPreview()) return new Map();
+    const valid = ids.filter((id) => /^[0-9a-f-]{36}$/.test(id));
+    if (valid.length === 0) return new Map();
+    // in batches: each answer stays far below the row limit and the address stays short
+    const out = new Map<string, string>();
+    for (let i = 0; i < valid.length; i += IMAGE_SHA_BATCH) {
+      const batch = valid.slice(i, i + IMAGE_SHA_BATCH);
+      const rows = await call("catalog_product_images", () =>
+        supabaseRest<{ id: string; sha256: string }[]>(`/catalog_product_images?select=id,sha256&id=in.(${batch.join(",")})`),
+      );
+      for (const r of rows ?? []) out.set(r.id, r.sha256);
+    }
+    return out;
   },
 
   async registerImage(input: {

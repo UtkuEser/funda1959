@@ -4,7 +4,11 @@ import { resolveCatalogListing } from "@/lib/data";
 import { CatalogView } from "@/components/catalog/CatalogView";
 import { PricesProvider } from "@/lib/pricing/prices-context";
 import { CatalogProvider } from "@/lib/catalog/catalog-context";
-import { getStorefrontData } from "@/lib/catalog/server";
+import { getListingData, visibleListings } from "@/lib/catalog/server";
+import { pageMetadata } from "@/lib/seo/metadata";
+import { isKnownEmpty, listingContent } from "@/lib/seo/catalog";
+import { generateBreadcrumbSchema } from "@/lib/schema";
+import { JsonLd } from "@/components/seo/JsonLd";
 
 type Props = {
   params: Promise<{ kategori: string }>;
@@ -18,26 +22,45 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const listing = resolveCatalogListing(kategori);
   if (!listing || kategori === "tumu") return { title: "Kategori Bulunamadı" };
 
-  return {
+  // a category with no products is kept out of the index (links still followed) until
+  // products arrive; a database fault never counts as empty (lib/seo/catalog.ts)
+  const content = await listingContent(kategori);
+  return pageMetadata({
     title: listing.title,
     description: listing.description,
+    path: `/lezzetlerimiz/${kategori}`,
     keywords: [`Ankara ${listing.title}`, `Ankara pastane ${listing.title}`, `${listing.title} siparişi`],
-    openGraph: {
-      title: `${listing.title} | Funda 1959`,
-      description: listing.description,
-    },
-  };
+    noindex: isKnownEmpty(content),
+  });
 }
 
 export default async function KategoriPage({ params }: Props) {
   const { kategori } = await params;
   if (kategori === "tumu" || !resolveCatalogListing(kategori)) notFound();
-  const { prices, products, hidden } = await getStorefrontData();
+  // only this listing's products, with the fields its cards read (getListingData)
+  const { prices, products, hidden, extras } = await getListingData(kategori);
+  const listing = resolveCatalogListing(kategori);
+  // which categories have products: the side menu leaves out empty ones (null = not known: all shown)
+  const visible = visibleListings();
+  const parent = listing?.subSlug ? resolveCatalogListing(listing.mainSlug) : null;
   return (
-    <CatalogProvider products={products} hidden={hidden}>
-      <PricesProvider prices={prices}>
-        <CatalogView slug={kategori} />
-      </PricesProvider>
-    </CatalogProvider>
+    <>
+      {/* the same steps as the breadcrumb CatalogView shows */}
+      {listing && (
+        <JsonLd
+          data={generateBreadcrumbSchema([
+            { name: "Anasayfa", path: "/" },
+            { name: "Lezzetlerimiz", path: "/lezzetlerimiz" },
+            ...(parent ? [{ name: parent.title, path: `/lezzetlerimiz/${parent.slug}` }] : []),
+            { name: listing.title, path: `/lezzetlerimiz/${kategori}` },
+          ])}
+        />
+      )}
+      <CatalogProvider products={products} hidden={hidden} extras={extras}>
+        <PricesProvider prices={prices}>
+          <CatalogView slug={kategori} visible={visible} />
+        </PricesProvider>
+      </CatalogProvider>
+    </>
   );
 }

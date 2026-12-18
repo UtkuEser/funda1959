@@ -6,10 +6,11 @@ import { Container } from "@/components/shared/Container";
 import { SampleDataNote } from "@/components/delivery/SampleDataNote";
 import { ProductGridCard } from "./ProductGridCard";
 import { useDelivery } from "@/lib/delivery/context";
-import { useCatalogVerdicts } from "@/lib/delivery/use-catalog-verdicts";
+import { useIncrementalCatalogVerdicts } from "@/lib/delivery/use-catalog-verdicts";
 import { usePricedProducts } from "@/lib/pricing/prices-context";
+import { CategoryNav } from "./CategoryNav";
+import { categoryTree } from "@/lib/catalog/taxonomy";
 import {
-  catalogCategories,
   catalogPastaOccasions,
   catalogServingOptions,
   cakeCatalogSlugs,
@@ -36,21 +37,15 @@ const QUICK: { value: QuickKey; label: string }[] = [
 
 const PAGE_SIZE = 12;
 
-/** category nav — real routes only; Hediyelikler has its own page */
-const CATEGORY_NAV = [
-  { label: "Tümü", slug: "tumu", href: "/lezzetlerimiz" },
-  ...catalogCategories
-    .filter((c) => c.sources.length > 0)
-    .map((c) => ({ label: c.label, slug: c.slug, href: `/lezzetlerimiz/${c.slug}` })),
-  { label: "Hediyelikler", slug: "hediyelikler", href: "/hediyelikler" },
-];
-
 /**
  * The one product listing: /lezzetlerimiz ("tumu") and every
  * /lezzetlerimiz/[kategori] render this with their slug.
  */
-export function CatalogView({ slug = "tumu" }: { slug?: string }) {
+export function CatalogView({ slug = "tumu", visible: visibleListings = null }: { slug?: string; visible?: string[] | null }) {
   const version = catalogVersion();
+  // the category menu: the taxonomy's categories that have products (the
+  // server knows the whole catalog; this page holds only its listing's products)
+  const tree = useMemo(() => categoryTree(visibleListings ? new Set(visibleListings) : null), [visibleListings]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the catalog changes with `version`
   const listing = useMemo(() => resolveCatalogListing(slug) ?? resolveCatalogListing("tumu")!, [slug, version]);
   const [occasion, setOccasion] = useState("all");
@@ -60,26 +55,21 @@ export function CatalogView({ slug = "tumu" }: { slug?: string }) {
   // "Bugün Teslim" uses the engine's verdict for the saved address — the same
   // source as each card's delivery label — so filter and label always agree
   const { isResolved } = useDelivery();
-  const listingIds = useMemo(() => listing.products.map((p) => p.id), [listing]);
-  const verdicts = useCatalogVerdicts(listingIds);
-  const canFilterToday = isResolved && Object.keys(verdicts).length > 0;
-  const quick = useMemo(
-    () => (canFilterToday ? quickState : quickState.filter((k) => k !== "today")),
-    [quickState, canFilterToday],
-  );
   const [sort, setSort] = useState<SortKey>("recommended");
   const [visible, setVisible] = useState(PAGE_SIZE);
 
-  const showPastaFilters = cakeCatalogSlugs.includes(listing.navSlug);
+  const showPastaFilters = cakeCatalogSlugs.includes(listing.slug);
+  const mainLabel = tree.find((m) => m.slug === listing.mainSlug)?.label ?? listing.mainSlug;
 
   // current prices (D5), so "price" sorting follows what the cards show
   const listingProducts = usePricedProducts(listing.products);
 
-  const results = useMemo(() => {
+  // every filter but "Bugün Teslim", sorted — it needs no verdict
+  const customizableOnly = quickState.includes("customizable");
+  const filtered = useMemo(() => {
     let list: CatalogProduct[] = listingProducts;
 
-    if (quick.includes("today")) list = list.filter((p) => verdicts[p.id]?.available);
-    if (quick.includes("customizable")) list = list.filter((p) => p.customizable);
+    if (customizableOnly) list = list.filter((p) => p.customizable);
 
     if (showPastaFilters && occasion !== "all") {
       list = list.filter((p) => p.occasions?.includes(occasion));
@@ -96,7 +86,26 @@ export function CatalogView({ slug = "tumu" }: { slug?: string }) {
     else sorted.sort((a, b) => Number(!!b.isFeatured) - Number(!!a.isFeatured));
 
     return sorted;
-  }, [listingProducts, occasion, serving, quick, verdicts, sort, showPastaFilters]);
+  }, [listingProducts, occasion, serving, customizableOnly, sort, showPastaFilters]);
+
+  // verdicts for the cards on screen; for the whole listing only while
+  // "Bugün Teslim" filters by them (gathered once per location, then kept)
+  const todayWanted = quickState.includes("today");
+  const verdictIds = useMemo(
+    () => (todayWanted ? listing.products.map((p) => p.id) : filtered.slice(0, visible).map((p) => p.id)),
+    [todayWanted, listing, filtered, visible],
+  );
+  const verdicts = useIncrementalCatalogVerdicts(verdictIds);
+  const canFilterToday = isResolved && Object.keys(verdicts).length > 0;
+  const quick = useMemo(
+    () => (canFilterToday ? quickState : quickState.filter((k) => k !== "today")),
+    [quickState, canFilterToday],
+  );
+
+  const results = useMemo(
+    () => (quick.includes("today") ? filtered.filter((p) => verdicts[p.id]?.available) : filtered),
+    [filtered, quick, verdicts],
+  );
 
   // Reset pagination when the result set changes (render-phase state adjust).
   const signature = `${listing.slug}|${occasion}|${serving}|${quick.join(",")}|${sort}`;
@@ -127,6 +136,12 @@ export function CatalogView({ slug = "tumu" }: { slug?: string }) {
               <Link href="/" className="hover:text-burgundy">Anasayfa</Link>
               <span aria-hidden>/</span>
               <Link href="/lezzetlerimiz" className="hover:text-burgundy">Lezzetlerimiz</Link>
+              {listing.subSlug && (
+                <>
+                  <span aria-hidden>/</span>
+                  <Link href={`/lezzetlerimiz/${listing.mainSlug}`} className="hover:text-burgundy">{mainLabel}</Link>
+                </>
+              )}
               <span aria-hidden>/</span>
               <span className="text-warm-brown">{listing.title}</span>
             </nav>
@@ -142,32 +157,22 @@ export function CatalogView({ slug = "tumu" }: { slug?: string }) {
         </Container>
       </section>
 
-      {/* Category nav — links between listings */}
-      <div className="border-b border-sand-light bg-cream-light">
-        <Container>
-          <nav aria-label="Kategoriler" className="-mx-1 flex gap-1 overflow-x-auto py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {CATEGORY_NAV.map((c) => {
-              const active = listing.navSlug === c.slug;
-              return (
-                <Link
-                  key={c.slug}
-                  href={c.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`shrink-0 whitespace-nowrap rounded-md px-3.5 py-2 font-sans text-[14px] transition-colors ${
-                    active
-                      ? "bg-burgundy/[0.07] font-semibold text-burgundy"
-                      : "font-medium text-warm-brown hover:text-burgundy"
-                  }`}
-                >
-                  {c.label}
-                </Link>
-              );
-            })}
-          </nav>
+      {/* Category nav (phones, tablets): main categories, then the selected one's sub-categories */}
+      <div className="border-b border-sand-light bg-cream-light lg:hidden">
+        <Container className="py-3">
+          <CategoryNav variant="bar" tree={tree} activeMain={listing.mainSlug} activeSub={listing.subSlug} />
         </Container>
       </div>
 
       <Container className="py-8 md:py-12">
+        <div className="lg:grid lg:grid-cols-[228px_minmax(0,1fr)] lg:gap-10 xl:gap-12">
+          {/* Category nav (desktop): the two-level side list */}
+          <aside className="hidden lg:block">
+            <div className="sticky top-28">
+              <CategoryNav variant="side" tree={tree} activeMain={listing.mainSlug} activeSub={listing.subSlug} />
+            </div>
+          </aside>
+          <div className="min-w-0">
         {/* Contextual filters — pasta only */}
         {showPastaFilters && (
           <div className="mb-6 space-y-2">
@@ -247,7 +252,7 @@ export function CatalogView({ slug = "tumu" }: { slug?: string }) {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-5 md:grid-cols-3 md:gap-x-6 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-5 md:grid-cols-3 md:gap-x-6">
               {results.slice(0, visible).map((p) => (
                 <ProductGridCard key={p.id} product={p} verdict={verdicts[p.id]} />
               ))}
@@ -281,6 +286,8 @@ export function CatalogView({ slug = "tumu" }: { slug?: string }) {
             )}
           </>
         )}
+          </div>
+        </div>
       </Container>
     </>
   );

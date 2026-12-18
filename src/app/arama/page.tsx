@@ -18,10 +18,10 @@ export default async function SearchPage({ searchParams }: Props) {
   const { q = "" } = await searchParams;
   // `search()` is pure + deterministic, so running it on the server avoids
   // any hydration mismatch. The client view only filters/sorts the result.
-  const { prices, products, hidden } = await getStorefrontData();
+  const { prices, products, hidden, extras } = await getStorefrontData();
   const results = search(q);
   return (
-    <CatalogProvider products={products} hidden={hidden}>
+    <CatalogProvider products={products} hidden={hidden} extras={extras}>
       <PricesProvider prices={prices}>
         <SearchResultsView results={results} query={q} />
       </PricesProvider>

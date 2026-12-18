@@ -1,17 +1,22 @@
+"use client";
+
 import Link from "next/link";
 import { branches } from "@/lib/data";
+import { categoryTree } from "@/lib/catalog/taxonomy";
+import { useVisibleListings } from "@/lib/catalog/use-visible-listings";
 import { Container } from "@/components/shared/Container";
 import { BrandLogo } from "@/components/shared/BrandLogo";
+import { LEGAL_DOCS, legalDocHref } from "@/lib/legal/documents";
+import { useLegal } from "@/components/legal/legal-context";
 
-const productLinks = [
-  { href: "/lezzetlerimiz/yas-pastalar", label: "Pastalar" },
-  { href: "/lezzetlerimiz/tatlilar", label: "Tatlılar" },
-  { href: "/lezzetlerimiz/borekler", label: "Börekler & Mayalılar" },
-  { href: "/lezzetlerimiz/cikolatalar", label: "Çikolatalar" },
-  { href: "/hediyelikler", label: "Hediyelikler" },
-  { href: "/ozel-gun", label: "Kutlamalar" },
-  { href: "/lezzetlerimiz", label: "Tüm Ürünler" },
-];
+/** the main categories of the shared taxonomy (empty ones left out), then the celebration page and all products */
+function productLinks(visible: ReadonlySet<string> | null) {
+  return [
+    { href: "/lezzetlerimiz", label: "Tüm Ürünler" },
+    ...categoryTree(visible).map((m) => ({ href: m.href, label: m.label })),
+    { href: "/ozel-gun", label: "Kutlamalar" },
+  ];
+}
 
 const cornerLinks = [
   { href: "/hikayemiz", label: "1959'dan Bugüne" },
@@ -19,7 +24,46 @@ const cornerLinks = [
   { href: "/iletisim", label: "İletişim" },
 ];
 
+/** "Yasal Bilgilendirmeler": every legal text (own pages), with "Çerez Tercihleri" after the cookie policy */
+function LegalLinks() {
+  const legal = useLegal();
+  const link = "font-sans text-[13px] text-cream/60 transition-colors hover:text-cream-light";
+  return (
+    <nav aria-labelledby="footer-legal" className="mt-10 border-t border-cream/15 pt-7">
+      <h3 id="footer-legal" className="mb-4 font-sans text-[13px] font-semibold uppercase tracking-[0.12em] text-cream-light">
+        Yasal Bilgilendirmeler
+      </h3>
+      <ul className="grid grid-cols-2 gap-x-5 gap-y-2.5 sm:gap-x-8 lg:grid-cols-4">
+        {LEGAL_DOCS.filter((d) => d.footer).flatMap((d) => {
+          const item = (
+            <li key={d.slug}>
+              <Link href={legalDocHref(d.slug)} className={link}>
+                {d.title}
+              </Link>
+            </li>
+          );
+          if (d.slug !== "cerez-politikasi") return [item];
+          return [
+            item,
+            <li key="cookie-preferences">
+              <button
+                type="button"
+                onClick={() => legal?.openCookiePreferences()}
+                aria-haspopup="dialog"
+                className={`${link} text-left`}
+              >
+                Çerez Tercihleri
+              </button>
+            </li>,
+          ];
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 export function Footer() {
+  const visible = useVisibleListings();
   return (
     <footer className="bg-burgundy text-cream/75">
       <Container className="py-14 md:py-16">
@@ -51,7 +95,7 @@ export function Footer() {
               Ürünler
             </h3>
             <ul className="space-y-3">
-              {productLinks.map((link) => (
+              {productLinks(visible).map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
@@ -106,7 +150,9 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-cream/15 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <LegalLinks />
+
+        <div className="mt-8 pt-6 border-t border-cream/15 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <p className="font-sans text-[13px] text-cream/45">
             © {new Date().getFullYear()} Funda 1959. Tüm hakları saklıdır.
           </p>

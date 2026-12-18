@@ -8,12 +8,16 @@ import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
 import { DeliveryMinimumNotice, useDeliveryMinimum } from "@/components/cart/DeliveryMinimumNotice";
 import { OrderTotals } from "@/components/cart/OrderTotals";
+import { isRetiredSize } from "@/lib/catalog/weight";
+import { RetiredSizeNotice } from "@/components/cart/RetiredSizeNotice";
 
 export function QuickOrderCartSummary() {
   const items = useCart();
   const sub = subtotal(items);
   const count = quantityTotal(items);
   const empty = items.length === 0;
+  // a size no longer sold (1.5 kg): chosen again before ordering
+  const retired = items.some((i) => isRetiredSize(i.selectedVariant));
   const minimum = useDeliveryMinimum(sub);
   const { context, isHydrated } = useDelivery();
   const fee = useDeliveryFee(context.fulfillmentType, context.district, context.neighborhood, isHydrated && !empty);
@@ -38,6 +42,7 @@ export function QuickOrderCartSummary() {
               <li key={item.id} className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 truncate font-sans text-[13px] text-espresso">
                   {item.productName}
+                  {item.variantLabel && <span className="text-warm-brown"> · {item.variantLabel}</span>}
                   <span className="text-taupe"> × {item.quantity}</span>
                 </span>
                 <span className="shrink-0 font-sans text-[13px] text-espresso">
@@ -50,12 +55,13 @@ export function QuickOrderCartSummary() {
           <div className="my-4 border-t border-sand-light" />
 
           <OrderTotals subtotal={sub} fee={fee} compact pricesUnverified={prices === "failed"} />
+          {retired && <RetiredSizeNotice className="mt-3" />}
           <DeliveryMinimumNotice shortfall={minimum.shortfall} onPickup={minimum.switchToPickup} />
         </>
       )}
 
       <div className="mt-5 space-y-2.5">
-        {empty || minimum.blocked ? (
+        {empty || minimum.blocked || retired ? (
           <span
             aria-disabled
             className="flex h-11 w-full items-center justify-center rounded-md bg-burgundy/40 font-sans text-[14px] font-semibold text-cream-light"

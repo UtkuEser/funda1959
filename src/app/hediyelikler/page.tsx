@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { allCatalogProducts } from "@/lib/data";
 import { LandingHero } from "@/components/landing/LandingHero";
 import { CategoryShowcase } from "@/components/landing/CategoryShowcase";
@@ -10,8 +11,8 @@ import { EditorialSteps } from "@/components/landing/EditorialSteps";
 import { EditorialSplit } from "@/components/landing/EditorialSplit";
 import { BurgundyCTA } from "@/components/landing/BurgundyCTA";
 
-export const metadata: Metadata = {
-  title: "Hediyelikler | Funda 1959",
+export const metadata: Metadata = pageMetadata({
+  title: "Hediyelikler",
   description:
     "Özel günlerden küçük teşekkürlere, Funda 1959'un seçilmiş çikolata ve lezzet seçkilerini sevdiklerinizle paylaşın. Kişisel ve kurumsal hediyeler.",
   keywords: [
@@ -20,14 +21,15 @@ export const metadata: Metadata = {
     "kurumsal hediye Ankara",
     "hediye kutusu Ankara",
   ],
-};
+  path: "/hediyelikler",
+});
 
 const GIFT_CATEGORIES = [
   {
     index: "01",
     title: "Çikolata Kutuları",
     description: "Özenle seçilmiş pralin ve çikolatalardan hazırlanan Funda kutuları.",
-    href: "/lezzetlerimiz/cikolatalar",
+    href: "/lezzetlerimiz/cikolata-kutulari",
     gradient: "from-[#D8C1A8] to-[#B4906F]",
   },
   {
@@ -78,10 +80,10 @@ export const dynamic = "force-dynamic";
 
 export default async function HediyeliklerPage() {
   // prices and the published panel products (D45), read together
-  const { prices, products, hidden } = await getStorefrontData();
+  const { prices, products, hidden, extras } = await getStorefrontData();
   const giftProducts = allCatalogProducts().filter((p) => p.isGift).slice(0, 4);
   return (
-    <CatalogProvider products={products} hidden={hidden}>
+    <CatalogProvider products={products} hidden={hidden} extras={extras}>
     <PricesProvider prices={prices}>
       <LandingHero
         eyebrow="Hediyelikler"
@@ -118,7 +120,7 @@ export default async function HediyeliklerPage() {
         title="Hediye vermeye hazır seçkiler"
         subtitle="Kutulu çikolatalar ve paylaşımlık lezzetlerden bir seçki."
         products={giftProducts}
-        action={{ label: "Tüm Hediyelikleri Gör", href: "/lezzetlerimiz/cikolatalar" }}
+        action={{ label: "Tüm Hediyelikleri Gör", href: "/lezzetlerimiz/hediyelikler" }}
         background="cream-light"
       />
 

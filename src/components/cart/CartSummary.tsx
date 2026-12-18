@@ -8,6 +8,8 @@ import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
 import { DeliveryMinimumNotice, useDeliveryMinimum } from "./DeliveryMinimumNotice";
 import { OrderTotals } from "./OrderTotals";
+import { RetiredSizeNotice } from "./RetiredSizeNotice";
+import { isRetiredSize } from "@/lib/catalog/weight";
 
 export function CartSummary({ items }: { items: CartItem[] }) {
   const sub = subtotal(items);
@@ -15,6 +17,8 @@ export function CartSummary({ items }: { items: CartItem[] }) {
   const { context, isHydrated } = useDelivery();
   const fee = useDeliveryFee(context.fulfillmentType, context.district, context.neighborhood, isHydrated);
   const prices = useCartPriceSync(items);
+  // a size no longer sold (1.5 kg): chosen again before ordering
+  const retired = items.some((i) => isRetiredSize(i.selectedVariant));
 
   return (
     <div className="rounded-lg border border-sand-light bg-cream-light p-5 md:p-6">
@@ -25,8 +29,9 @@ export function CartSummary({ items }: { items: CartItem[] }) {
       </div>
 
       <DeliveryMinimumNotice shortfall={minimum.shortfall} onPickup={minimum.switchToPickup} />
+      {retired && <RetiredSizeNotice className="mt-4" />}
 
-      {minimum.blocked ? (
+      {minimum.blocked || retired ? (
         <span
           aria-disabled
           className="mt-5 flex h-12 w-full cursor-not-allowed items-center justify-center rounded-md bg-burgundy/40 font-sans text-[15px] font-semibold text-cream-light"

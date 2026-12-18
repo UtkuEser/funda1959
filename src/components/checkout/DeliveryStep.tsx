@@ -134,6 +134,7 @@ export function DeliveryStep({
                 value={value.address.addressLine}
                 onChange={(v) => onAddressChange({ addressLine: v })}
                 placeholder="Sokak, cadde, bina adı ve numarası"
+                autoComplete="street-address"
               />
             </Field>
 
@@ -143,6 +144,7 @@ export function DeliveryStep({
                   id="building"
                   value={value.address.building}
                   onChange={(v) => onAddressChange({ building: v })}
+                  autoComplete="address-line2"
                 />
               </Field>
               <Field label="Kat" htmlFor="floor" optional>
@@ -150,6 +152,7 @@ export function DeliveryStep({
                   id="floor"
                   value={value.address.floor}
                   onChange={(v) => onAddressChange({ floor: v })}
+                  autoComplete="off"
                 />
               </Field>
               <Field label="Daire" htmlFor="apartment" optional>
@@ -157,6 +160,7 @@ export function DeliveryStep({
                   id="apartment"
                   value={value.address.apartment}
                   onChange={(v) => onAddressChange({ apartment: v })}
+                  autoComplete="off"
                 />
               </Field>
             </div>

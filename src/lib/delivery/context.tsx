@@ -123,6 +123,31 @@ function validAddress(stored: Partial<DeliveryContextValue>): Partial<DeliveryCo
   return { ...stored, district, neighborhood };
 }
 
+/**
+ * The place last chosen, straight from storage — for a request that needn't
+ * wait until the provider has loaded the zone map (it hands the stored
+ * address out only after that). Not checked against the map: it is only sent
+ * to the server, which resolves the branch itself. Delivery: district +
+ * neighbourhood; pickup: the store. null when nothing usable is stored.
+ */
+export function readStoredPlace(): DeliveryContextValue | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as Partial<DeliveryContextValue>;
+    if (s.fulfillmentType === "pickup") {
+      const store = getBranch(s.branchId ?? null);
+      return store?.active && store.pickupEnabled ? { ...EMPTY_DELIVERY_CONTEXT, fulfillmentType: "pickup", branchId: store.id } : null;
+    }
+    return typeof s.district === "string" && s.district && typeof s.neighborhood === "string" && s.neighborhood
+      ? { ...EMPTY_DELIVERY_CONTEXT, district: s.district, neighborhood: s.neighborhood }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function readStored(): DeliveryContextValue {
   if (typeof window === "undefined") return EMPTY_DELIVERY_CONTEXT;
   try {

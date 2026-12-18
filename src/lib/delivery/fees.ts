@@ -68,6 +68,8 @@ type FeeCache =
 const shared = globalThis as unknown as {
   __fundaFeeStore?: DeliveryFeeStore;
   __fundaFeeCache?: FeeCache;
+  /** the read in progress — display reads arriving meanwhile wait for it instead of sending their own */
+  __fundaFeeInflight?: Promise<void>;
 };
 
 /** Registers the durable store (once per process). */
@@ -83,23 +85,33 @@ export function deliveryFeeStoreKind(): DeliveryFeeStore["kind"] | null {
 
 /**
  * Loads every zone's fee. `maxAgeMs` lets the availability endpoint reuse a
- * read that is a couple of seconds old; quotes and orders pass 0 (always
- * fresh). On failure the cache is marked unavailable and the error rethrown.
+ * read that is a couple of seconds old — and share a read already in
+ * progress; quotes and orders pass 0 (always their own fresh read). On
+ * failure the cache is marked unavailable and the error rethrown.
  */
 export async function syncDeliveryFees({ maxAgeMs = 0 }: { maxAgeMs?: number } = {}): Promise<void> {
   const store = shared.__fundaFeeStore;
   const cached = shared.__fundaFeeCache;
   if (maxAgeMs > 0 && cached?.status === "ok" && Date.now() - cached.at < maxAgeMs) return;
+  if (maxAgeMs > 0 && shared.__fundaFeeInflight) return shared.__fundaFeeInflight;
   if (!store) {
     shared.__fundaFeeCache = { status: "unavailable", at: Date.now() };
     throw new DeliveryFeeStoreError("NOT_CONFIGURED", "no delivery fee store registered");
   }
+  const run = (async () => {
+    try {
+      const rows = await store.loadAll();
+      shared.__fundaFeeCache = { status: "ok", at: Date.now(), fees: new Map(rows.map((r) => [r.zoneId, r])) };
+    } catch (err) {
+      shared.__fundaFeeCache = { status: "unavailable", at: Date.now() };
+      throw err;
+    }
+  })();
+  shared.__fundaFeeInflight = run;
   try {
-    const rows = await store.loadAll();
-    shared.__fundaFeeCache = { status: "ok", at: Date.now(), fees: new Map(rows.map((r) => [r.zoneId, r])) };
-  } catch (err) {
-    shared.__fundaFeeCache = { status: "unavailable", at: Date.now() };
-    throw err;
+    await run;
+  } finally {
+    if (shared.__fundaFeeInflight === run) delete shared.__fundaFeeInflight;
   }
 }
 

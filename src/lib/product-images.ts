@@ -64,6 +64,13 @@ const FOLDER_IMAGES: Record<string, string[]> = {
   "ozel-gun-pastalari": ["yilbasi-pastasi-4-6-kisilik.jpg", "yilbasi-pastasi-8-10-kisilik.jpg"],
 };
 
+/**
+ * A product without a photo of its own: the Funda logo, centred on the cream
+ * of the site, square like the product photos. Never another product's photo.
+ * Shown until Merkez adds the real photo (the panel says the photo is missing).
+ */
+export const PRODUCT_PLACEHOLDER_IMAGE = "/products/urun-gorseli-yok.png";
+
 /** product `categorySlug` -> /public/products folder (identical unless listed) */
 const CATEGORY_TO_FOLDER: Record<string, string> = {
   "ozel-gun": "ozel-gun-pastalari",

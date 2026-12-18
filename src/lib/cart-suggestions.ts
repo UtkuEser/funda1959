@@ -20,6 +20,8 @@ export type CartSuggestion = {
   slug: string;
   name: string;
   categoryName: string;
+  /** premium label (0018), if the product has an active one */
+  label?: string;
   image: string | null;
   gradient: string;
   /** the single price (a product without sizes) */
@@ -31,7 +33,8 @@ export type CartSuggestion = {
   sizes: { id: string; label: string; price: number }[];
 };
 
-export type SuggestionPick = { category: string } | { nameWords: string[] };
+/** `category`: sub-category ids of the shared taxonomy (lib/catalog/taxonomy.ts) */
+export type SuggestionPick = { category: string[] } | { nameWords: string[] };
 
 export type SuggestionRule = {
   /** cart lines in these categories ... */
@@ -40,21 +43,33 @@ export type SuggestionRule = {
   offer: SuggestionPick[];
 };
 
+/** kinds of products, as sub-categories of the shared taxonomy */
+const K = {
+  cakes: ["yas-pastalar", "baton-pastalar", "cheesecake"],
+  slices: ["adet-pastalar"],
+  small: ["ekler-ve-petifur"],
+  chocolate: ["madlen", "spesiyal-cikolatalar", "draje", "lokum-ve-sekerlemeler"],
+  syrup: ["baklavalar", "kadayiflar", "diger-serbetli-tatlilar"],
+  milk: ["sutlu-tatlilar", "kase-tatlilari"],
+  dry: ["tatli-kuru-pastalar", "tuzlu-kuru-pastalar", "dunya-lezzetleri"],
+  loaf: ["dilim-kekler", "butun-kekler"],
+  dough: ["su-borekleri", "ev-borekleri", "diger-borekler", "pogacalar", "acmalar", "simitler", "corekler", "mini-pizzalar", "kruvasanlar", "ekmekler"],
+};
+
 export const CART_SUGGESTION_RULES: SuggestionRule[] = [
   // pasta -> celebration items such as candles (by name: the catalog has none yet, so skipped), small sweets, chocolate
   {
-    when: ["yas-pastalar", "ozel-gun"],
-    offer: [{ nameWords: ["mum", "maytap", "balon", "parti"] }, { category: "mini-lezzetler" }, { category: "cikolatalar" }],
+    when: K.cakes,
+    offer: [{ nameWords: ["mum", "maytap", "balon", "parti"] }, { category: K.small }, { category: K.chocolate }],
   },
   // baklava, kadayıf -> kuru pasta, chocolate
-  { when: ["serbetli-tatlilar"], offer: [{ category: "kuru-pastalar" }, { category: "cikolatalar" }] },
-  { when: ["sutlu-tatlilar"], offer: [{ category: "kuru-pastalar" }, { category: "serbetli-tatlilar" }] },
-  { when: ["kuru-pastalar"], offer: [{ category: "serbetli-tatlilar" }, { category: "cikolatalar" }] },
-  { when: ["kekler"], offer: [{ category: "kuru-pastalar" }, { category: "borekler-ve-mayalilar" }] },
-  { when: ["borekler-ve-mayalilar"], offer: [{ category: "kekler" }, { category: "kuru-pastalar" }] },
-  { when: ["atistirmaliklar"], offer: [{ category: "kekler" }, { category: "kuru-pastalar" }] },
-  { when: ["cikolatalar"], offer: [{ category: "mini-lezzetler" }, { category: "kuru-pastalar" }] },
-  { when: ["mini-lezzetler", "adet-pastalar"], offer: [{ category: "cikolatalar" }, { category: "kuru-pastalar" }] },
+  { when: K.syrup, offer: [{ category: K.dry }, { category: K.chocolate }] },
+  { when: K.milk, offer: [{ category: K.dry }, { category: K.syrup }] },
+  { when: K.dry, offer: [{ category: K.syrup }, { category: K.chocolate }] },
+  { when: K.loaf, offer: [{ category: K.dry }, { category: K.dough }] },
+  { when: K.dough, offer: [{ category: K.loaf }, { category: K.dry }] },
+  { when: K.chocolate, offer: [{ category: K.small }, { category: K.dry }] },
+  { when: [...K.small, ...K.slices], offer: [{ category: K.chocolate }, { category: K.dry }] },
 ];
 
 /** shown at most */
@@ -87,7 +102,7 @@ function hash(s: string): number {
 }
 
 function matchesPick(p: CatalogProduct, pick: SuggestionPick): boolean {
-  if ("category" in pick) return p.categorySlug === pick.category;
+  if ("category" in pick) return pick.category.includes(p.categorySlug);
   const name = normalize(p.name).split(" ");
   return pick.nameWords.some((w) => {
     const t = normalize(w);

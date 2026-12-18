@@ -6,6 +6,8 @@ import { AddressSelectorDialog } from "@/components/delivery/AddressSelectorDial
 import { CartAddressWatcher } from "@/components/cart/CartAddressWatcher";
 import { isQrMenuPath } from "@/lib/qr-menu/rules";
 import { SiteChrome } from "./SiteChrome";
+import { VisibleListingsProvider } from "@/lib/catalog/use-visible-listings";
+import { KeyboardFocusHelper } from "./KeyboardFocusHelper";
 
 /**
  * The shop's providers and chrome around every page — except the in-store QR
@@ -13,14 +15,17 @@ import { SiteChrome } from "./SiteChrome";
  * cart, no address picker, and none of their requests (the delivery-area
  * map the address provider loads on start).
  */
-export function RootChrome({ children }: { children: React.ReactNode }) {
+export function RootChrome({ children, visibleListings = null }: { children: React.ReactNode; visibleListings?: string[] | null }) {
   const pathname = usePathname() ?? "";
   if (isQrMenuPath(pathname)) return <>{children}</>;
   return (
-    <DeliveryProvider>
-      <SiteChrome>{children}</SiteChrome>
-      <AddressSelectorDialog />
-      <CartAddressWatcher />
-    </DeliveryProvider>
+    <VisibleListingsProvider value={visibleListings}>
+      <DeliveryProvider>
+        <SiteChrome>{children}</SiteChrome>
+        <AddressSelectorDialog />
+        <CartAddressWatcher />
+        <KeyboardFocusHelper />
+      </DeliveryProvider>
+    </VisibleListingsProvider>
   );
 }

@@ -99,7 +99,7 @@ function AddressForm({
       <p className="font-sans text-[15px] font-semibold text-espresso">{initial ? "Adresi Düzenle" : "Yeni Adres"}</p>
 
       <AuthField label="Adres Başlığı" htmlFor="label" error={errors.label}>
-        <AuthInput id="label" value={form.label} onChange={(v) => set({ label: v })} error={errors.label} placeholder="Ev, İş, Diğer…" />
+        <AuthInput id="label" value={form.label} onChange={(v) => set({ label: v })} error={errors.label} placeholder="Ev, İş, Diğer…" autoComplete="off" />
       </AuthField>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -144,6 +144,7 @@ function AddressForm({
       <AuthField label="Açık Adres" htmlFor="addressLine" error={errors.addressLine}>
         <textarea
           id="addressLine"
+          autoComplete="street-address"
           value={form.addressLine}
           onChange={(e) => set({ addressLine: e.target.value })}
           rows={3}
@@ -156,13 +157,13 @@ function AddressForm({
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
         <AuthField label="Bina / Apartman" htmlFor="building" error={errors.building}>
-          <AuthInput id="building" value={form.building ?? ""} onChange={(v) => set({ building: v })} error={errors.building} />
+          <AuthInput id="building" value={form.building ?? ""} onChange={(v) => set({ building: v })} error={errors.building} autoComplete="address-line2" />
         </AuthField>
         <AuthField label="Kat" htmlFor="floor" error={errors.floor}>
-          <AuthInput id="floor" value={form.floor ?? ""} onChange={(v) => set({ floor: v })} error={errors.floor} />
+          <AuthInput id="floor" value={form.floor ?? ""} onChange={(v) => set({ floor: v })} error={errors.floor} autoComplete="off" />
         </AuthField>
         <AuthField label="Daire" htmlFor="apartment" error={errors.apartment}>
-          <AuthInput id="apartment" value={form.apartment ?? ""} onChange={(v) => set({ apartment: v })} error={errors.apartment} />
+          <AuthInput id="apartment" value={form.apartment ?? ""} onChange={(v) => set({ apartment: v })} error={errors.apartment} autoComplete="off" />
         </AuthField>
       </div>
 

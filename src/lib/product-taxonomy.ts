@@ -1,33 +1,36 @@
 /**
- * The product category structure shared by the header's Ürünler menu and the
- * admin panel's Şube Stokları screen: five groups, each with an icon and the
- * data categories (sub-categories) it covers. Hediyelikler is cross-cutting:
- * it holds every product flagged as a gift, whatever its category.
+ * The product groups of the admin panel's Şube Stokları screen: the main
+ * categories of the shared taxonomy (lib/catalog/taxonomy.ts), each with its
+ * icon and the sub-categories it covers. Hediyelikler is a collection: it
+ * holds every product flagged as a gift, whatever its category.
  */
 
-export type NavIconName = "cake" | "chocolate" | "dessert" | "bread" | "gift";
+import { MAIN_CATEGORIES, subCategoriesOf, type CategoryIcon } from "./catalog/taxonomy";
+
+export type NavIconName = CategoryIcon;
 
 export type ProductGroup = {
-  id: "pastalar" | "cikolatalar" | "tatlilar" | "unlu-mamuller" | "hediyelikler";
+  id: string;
   label: string;
   icon: NavIconName;
-  /** data category slugs (lib/data `categories`) in display order; empty for Hediyelikler */
+  collection: boolean;
+  /** sub-category ids in display order; empty for a collection */
   categories: string[];
 };
 
-export const PRODUCT_GROUPS: ProductGroup[] = [
-  { id: "pastalar", label: "Pastalar", icon: "cake", categories: ["yas-pastalar", "adet-pastalar", "ozel-gun"] },
-  { id: "cikolatalar", label: "Çikolatalar", icon: "chocolate", categories: ["cikolatalar"] },
-  { id: "tatlilar", label: "Tatlılar", icon: "dessert", categories: ["sutlu-tatlilar", "serbetli-tatlilar", "mini-lezzetler", "kekler"] },
-  { id: "unlu-mamuller", label: "Unlu Mamuller", icon: "bread", categories: ["borekler-ve-mayalilar", "atistirmaliklar", "kuru-pastalar"] },
-  { id: "hediyelikler", label: "Hediyelikler", icon: "gift", categories: [] },
-];
+export const PRODUCT_GROUPS: ProductGroup[] = MAIN_CATEGORIES.map((m) => ({
+  id: m.id,
+  label: m.label,
+  icon: m.icon,
+  collection: Boolean(m.collection),
+  categories: m.collection ? [] : subCategoriesOf(m.id).map((s) => s.id),
+}));
 
-export function productGroup(id: ProductGroup["id"]): ProductGroup {
-  return PRODUCT_GROUPS.find((g) => g.id === id)!;
+export function productGroup(id: string): ProductGroup | undefined {
+  return PRODUCT_GROUPS.find((g) => g.id === id);
 }
 
 /** Does a product (by category slug + gift flag) belong in a group? */
 export function inProductGroup(group: ProductGroup, categorySlug: string, isGift: boolean): boolean {
-  return group.id === "hediyelikler" ? isGift : group.categories.includes(categorySlug);
+  return group.collection ? isGift : group.categories.includes(categorySlug);
 }

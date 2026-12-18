@@ -5,7 +5,7 @@
  * through the service-role REST client, the table itself has RLS on and no
  * policies.
  */
-import { supabaseRest } from "../supabase-server";
+import { supabaseRest, supabaseRestAll } from "../supabase-server";
 import { InventoryStoreError, type InventoryOverride, type InventoryStore, type StockStatusWrite } from "./overrides";
 
 if (typeof window !== "undefined") {
@@ -28,7 +28,12 @@ export class SupabaseInventoryStore implements InventoryStore {
   async loadAll(): Promise<Record<string, InventoryOverride>> {
     let rows: Row[];
     try {
-      rows = await supabaseRest<Row[]>(`/${TABLE}?select=branch_slug,product_id,is_active,updated_by,updated_at`);
+      // every branch row, page by page past the row limit: a row cut off would read as
+      // "active" (no override) — an incomplete read throws instead
+      rows = await supabaseRestAll<Row>(`/${TABLE}?select=branch_slug,product_id,is_active,updated_by,updated_at`, {
+        order: "branch_slug.asc,product_id.asc",
+        key: (r) => `${r.branch_slug}:${r.product_id}`,
+      });
     } catch (err) {
       throw new InventoryStoreError("READ_FAILED", `${TABLE} read: ${(err as Error).message}`);
     }

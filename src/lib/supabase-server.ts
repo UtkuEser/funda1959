@@ -83,6 +83,11 @@ const isTimeout = (err: unknown) => err instanceof Error && (err.name === "Timeo
  * row-free schema probe use it; everything else goes through `supabaseRest`.
  */
 async function rawRest<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await rawRestWithHeaders<T>(path, init)).data;
+}
+
+/** `rawRest`, with the response headers (the paged reader needs Content-Range). */
+async function rawRestWithHeaders<T>(path: string, init?: RequestInit): Promise<{ data: T; headers: Headers }> {
   const key = serviceKey();
   const send = (signal?: AbortSignal) =>
     fetch(`${baseUrl()}/rest/v1${path}`, {
@@ -123,7 +128,7 @@ async function rawRest<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new SupabaseRestError(res.status, code, text);
   }
-  return (text ? JSON.parse(text) : null) as T;
+  return { data: (text ? JSON.parse(text) : null) as T, headers: res.headers };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -222,6 +227,87 @@ export async function supabaseRest<T>(path: string, init?: RequestInit): Promise
   const marker = await readDataEnvironmentMarker();
   if (marker.status !== "ok") throw dataEnvironmentError(marker);
   return rawRest<T>(path, init);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Complete reads past the row limit                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Rows PostgREST returns per request at most. Supabase's `db-max-rows`
+ * (default 1000) cuts a longer answer short WITHOUT an error, so a list that
+ * may grow past it is read in pages of this size, never in one request.
+ */
+export const REST_PAGE_SIZE = 1000;
+
+/** A paged read did not add up (count changed, a page came back short, a row twice) — no partial list is used. */
+export class IncompleteReadError extends Error {
+  constructor(detail: string) {
+    super(`incomplete read — ${detail}`);
+    this.name = "IncompleteReadError";
+  }
+}
+
+/** "0-999/2345" | "*\/0" -> total; null when the header carries no exact count */
+function totalOf(contentRange: string | null): number | null {
+  const m = contentRange?.match(/\/(\d+)\s*$/);
+  return m ? Number(m[1]) : null;
+}
+
+async function readPagesOnce<T>(path: string, order: string, keyOf: (row: T) => string, pageSize: number): Promise<T[] | string> {
+  const sep = path.includes("?") ? "&" : "?";
+  const rows: T[] = [];
+  let total: number | null = null;
+  let offset = 0;
+  for (;;) {
+    const { data, headers } = await rawRestWithHeaders<T[]>(`${path}${sep}order=${order}&limit=${pageSize}&offset=${offset}`, {
+      headers: { Prefer: "count=exact" },
+    });
+    const pageTotal = totalOf(headers.get("content-range"));
+    if (!Array.isArray(data)) return "answer is not a list";
+    if (pageTotal === null) return "no exact row count in the answer";
+    if (total === null) total = pageTotal;
+    else if (pageTotal !== total) return `row count changed during the read (${total} -> ${pageTotal})`;
+    rows.push(...data);
+    offset += data.length;
+    if (offset >= total) break;
+    // a page shorter than asked is fine (a lower max-rows); an empty one before the end is not
+    if (data.length === 0) return `page at offset ${offset} came back empty, ${total} rows expected`;
+  }
+  if (rows.length !== total) return `${rows.length} rows read, ${total} expected`;
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const k = keyOf(r);
+    if (seen.has(k)) return `row ${k} read twice`;
+    seen.add(k);
+  }
+  return rows;
+}
+
+/**
+ * Reads EVERY row of `path` (a GET with its select and filters, without
+ * order/limit/offset), page by page in a stable order over a unique key
+ * (`order`, e.g. "product_id.asc,variant_key.asc"), and checks the result
+ * against the exact row count the database reports: the count must stay the
+ * same on every page, the rows must add up to it and no key may appear twice.
+ * A read that does not add up (rows changed while paging) is repeated once
+ * from the start; still not -> `IncompleteReadError`. Never returns a partial
+ * list. Same environment check, timeout and retry as `supabaseRest`.
+ */
+export async function supabaseRestAll<T>(
+  path: string,
+  { order, key, pageSize = REST_PAGE_SIZE }: { order: string; key: (row: T) => string; pageSize?: number },
+): Promise<T[]> {
+  const marker = await readDataEnvironmentMarker();
+  if (marker.status !== "ok") throw dataEnvironmentError(marker);
+  let problem = "";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const result = await readPagesOnce<T>(path, order, key, pageSize);
+    if (typeof result !== "string") return result;
+    problem = result;
+    console.warn("[supabase] paged read did not add up", { table: path.split("?")[0], attempt, problem });
+  }
+  throw new IncompleteReadError(`${path.split("?")[0]}: ${problem}`);
 }
 
 /**

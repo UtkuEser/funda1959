@@ -3,8 +3,12 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { Badge, Panel } from "./ui";
+import { ProductExtrasEditor } from "./ProductExtrasEditor";
 import { IMAGE_RULES, PRODUCT_LIMITS, imageProblem, type FieldErrors } from "@/lib/catalog/rules";
 import type { AdminProduct, BranchId, ProductStatus } from "@/lib/catalog/types";
+import { productCategoryId } from "@/lib/catalog/taxonomy";
+import { KG_KEY, WEIGHT_STEPS, weightPrice } from "@/lib/catalog/weight";
+import { formatTL } from "@/lib/cart-utils";
 
 /**
  * "Ürün Ekle" / "Ürün Düzenle" (D45, D46, D48) — Merkez only, test data only.
@@ -15,7 +19,8 @@ import type { AdminProduct, BranchId, ProductStatus } from "@/lib/catalog/types"
  * the Excel import) and keeps its photo until another one is chosen.
  */
 
-export type ProductFormCategory = { slug: string; name: string; sizes: { id: string; label: string }[] };
+/** `group`: its main category (lib/catalog/taxonomy), shown as the option group */
+export type ProductFormCategory = { slug: string; name: string; group: string; sizes: { id: string; label: string }[] };
 
 type SizeState = Record<string, { on: boolean; price: string }>;
 type Photo = {
@@ -50,6 +55,28 @@ function parsePrice(text: string): number | null | "invalid" {
 }
 
 const priceText = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
+
+/**
+ * The product's options that the chosen category's size list doesn't cover:
+ * its own named options from the product Excel ("Porsiyon", "250 g", a box),
+ * a 1 kg price in a category of another kind, a single price in a sized
+ * category (0020). Shown on their own so a save keeps them.
+ */
+type ExtraOption = { key: string; label: string | null; on: boolean; price: string };
+
+const optionName = (o: { key: string; label?: string | null }) => o.label || (o.key === KG_KEY ? "1 kg" : o.key === "" ? "Tek fiyat" : o.key);
+
+function standardKeys(category: ProductFormCategory | null): string[] {
+  if (!category) return [];
+  return category.sizes.length > 0 ? category.sizes.map((s) => s.id) : [""];
+}
+
+function initialExtras(p: AdminProduct | undefined, category: ProductFormCategory | null): ExtraOption[] {
+  const standard = standardKeys(category);
+  return (p?.sizes ?? [])
+    .filter((s) => !standard.includes(s.key))
+    .map((s) => ({ key: s.key, label: s.label ?? null, on: true, price: priceText(s.price) }));
+}
 
 function initialSizes(p: AdminProduct | undefined): SizeState {
   const out: SizeState = {};
@@ -87,9 +114,12 @@ export function ProductForm({
   );
 
   const [name, setName] = useState(initial?.name ?? "");
-  const [categorySlug, setCategorySlug] = useState(initial?.categorySlug ?? "");
+  const [categorySlug, setCategorySlug] = useState((initial?.categorySlug && productCategoryId(initial.categorySlug)) || initial?.categorySlug || "");
   const [shortDescription, setShortDescription] = useState(initial?.shortDescription ?? "");
   const [sizes, setSizes] = useState<SizeState>(() => initialSizes(initial));
+  const [extras, setExtras] = useState<ExtraOption[]>(() =>
+    initialExtras(initial, categories.find((c) => c.slug === ((initial?.categorySlug && productCategoryId(initial.categorySlug)) || initial?.categorySlug)) ?? null),
+  );
   const [singlePrice, setSinglePrice] = useState(() => priceText(initial?.sizes.find((s) => s.key === "")?.price ?? null));
   const [branchStock, setBranchStock] = useState<Partial<Record<BranchId, boolean>>>(initial?.branchStock ?? {});
   const [allergens, setAllergens] = useState(initial?.allergens ?? "");
@@ -107,6 +137,8 @@ export function ProductForm({
 
   const category = categories.find((c) => c.slug === categorySlug) ?? null;
   const sized = Boolean(category && category.sizes.length > 0);
+  // own options the current category's list doesn't show already
+  const shownExtras = extras.filter((o) => !standardKeys(category).includes(o.key));
 
   const touch = () => {
     setDone(null);
@@ -179,7 +211,7 @@ export function ProductForm({
   /* ---------------------------------------------------------------- save */
 
   const buildFields = (): { fields: Record<string, unknown> } | { problem: FieldErrors } => {
-    let sizeList: { key: string; price: number | null }[] = [];
+    let sizeList: { key: string; price: number | null; label?: string }[] = [];
     if (category && sized) {
       for (const s of category.sizes) {
         const st = sizes[s.id];
@@ -192,6 +224,22 @@ export function ProductForm({
       const price = parsePrice(singlePrice);
       if (price === "invalid") return { problem: { sizes: `Fiyatı 1250 veya 1250,50 biçiminde girin (en fazla ${PRODUCT_LIMITS.maxPrice.toLocaleString("tr-TR")} TL).` } };
       sizeList = price === null ? [] : [{ key: "", price }];
+    }
+    if (category) {
+      for (const o of shownExtras) {
+        if (!o.on) continue;
+        const price = parsePrice(o.price);
+        if (price === "invalid") return { problem: { sizes: `${optionName(o)} fiyatını 1250 veya 1250,50 biçiminde girin (en fazla ${PRODUCT_LIMITS.maxPrice.toLocaleString("tr-TR")} TL).` } };
+        sizeList.push({ key: o.key, price });
+      }
+      // option names and the Excel's order are kept (the storefront lists named options as given)
+      const named = new Map((initial?.sizes ?? []).filter((s) => s.label).map((s) => [s.key, s.label as string]));
+      const at = new Map((initial?.sizes ?? []).map((s, i) => [s.key, i]));
+      sizeList = sizeList
+        .map((s) => (named.has(s.key) ? { ...s, label: named.get(s.key) } : s))
+        .map((s, i) => ({ s, i }))
+        .sort((a, b) => (at.get(a.s.key) ?? 1000 + a.i) - (at.get(b.s.key) ?? 1000 + b.i))
+        .map(({ s }) => s);
     }
     return {
       fields: {
@@ -269,6 +317,7 @@ export function ProductForm({
   const fieldError = (k: keyof FieldErrors) => (fieldErrors[k] ? <p className={errorClass}>{fieldErrors[k]}</p> : null);
 
   return (
+    <div className="space-y-5">
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
       <div className="space-y-5">
         <Panel title="Ürün bilgileri">
@@ -307,10 +356,16 @@ export function ProductForm({
                 }}
               >
                 <option value="">Kategori seçin</option>
-                {categories.map((c) => (
-                  <option key={c.slug} value={c.slug}>
-                    {c.name}
-                  </option>
+                {[...new Set(categories.map((c) => c.group))].map((group) => (
+                  <optgroup key={group} label={group}>
+                    {categories
+                      .filter((c) => c.group === group)
+                      .map((c) => (
+                        <option key={c.slug} value={c.slug}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </select>
               {fieldError("categorySlug")}
@@ -330,7 +385,7 @@ export function ProductForm({
                 }}
               />
               <p className={hintClass}>
-                Kartta ve ürün sayfasında görünür. {PRODUCT_LIMITS.shortMin}–{PRODUCT_LIMITS.shortMax} karakter ({shortDescription.trim().length}).
+                İsteğe bağlı; ürün sayfasında görünür. Boş bırakılırsa sitede açıklama gösterilmez. En fazla {PRODUCT_LIMITS.shortMax} karakter ({shortDescription.trim().length}).
               </p>
               {fieldError("shortDescription")}
             </div>
@@ -344,7 +399,9 @@ export function ProductForm({
             ) : sized ? (
               <>
                 <p className="mb-3 text-[12px] text-neutral-500">
-                  Satılacak boyutları seçin; her boyutun fiyatı ayrı girilir. Kartta en küçük boyutun fiyatı görünür.
+                  {category.sizes.some((s) => s.id === KG_KEY)
+                    ? "Yalnızca kilogram fiyatını girin: müşteri 500 g, 750 g ve 1 kg arasından seçer; 500 g ve 750 g fiyatları 1 kg fiyatından otomatik hesaplanır (× 0,50 / × 0,75, kuruşlar korunur)."
+                    : "Satılacak boyutları seçin; her boyutun fiyatı ayrı girilir. Kartta en küçük boyutun fiyatı görünür."}
                 </p>
                 <div className="divide-y divide-neutral-100 rounded border border-neutral-200">
                   {category.sizes.map((s) => {
@@ -377,6 +434,13 @@ export function ProductForm({
                           />
                           <span className="text-[12.5px] text-neutral-500">TL</span>
                         </div>
+                        {s.id === KG_KEY && st.on && typeof parsePrice(st.price) === "number" && (
+                          <span className="text-[12px] tabular-nums text-neutral-500">
+                            {WEIGHT_STEPS.filter((w) => w.id !== KG_KEY)
+                              .map((w) => `${w.label}: ${formatTL(weightPrice(parsePrice(st.price) as number, w.grams))}`)
+                              .join(" · ")}
+                          </span>
+                        )}
                       </div>
                     );
                   })}
@@ -398,6 +462,53 @@ export function ProductForm({
                 <span className="text-[12.5px] text-neutral-500">TL · bu kategoride ürün tek fiyatla satılır</span>
               </div>
             )}
+            {category && shownExtras.length > 0 && (
+              <div className="mt-4">
+                <p className={labelClass}>Ürüne özel seçenekler</p>
+                <p className="mb-2 text-[12px] text-neutral-500">
+                  Ürün listesinden (Excel) gelen seçenekler; adları değişmez. Fiyatını değiştirebilir veya seçeneği kaldırabilirsiniz. Yeni özel seçenek Excel ile eklenir.
+                </p>
+                <div className="divide-y divide-neutral-100 rounded border border-neutral-200">
+                  {shownExtras.map((o) => (
+                    <div key={o.key || "tek-fiyat"} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                      <label className="flex min-w-[130px] items-center gap-2 text-[13px] text-neutral-800">
+                        <input
+                          type="checkbox"
+                          checked={o.on}
+                          onChange={(e) => {
+                            touch();
+                            setExtras((cur) => cur.map((x) => (x.key === o.key ? { ...x, on: e.target.checked } : x)));
+                          }}
+                        />
+                        {optionName(o)}
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          aria-label={`${optionName(o)} fiyatı`}
+                          inputMode="decimal"
+                          placeholder="0,00"
+                          disabled={!o.on}
+                          className={`${inputClass} w-[120px] text-right tabular-nums`}
+                          value={o.price}
+                          onChange={(e) => {
+                            touch();
+                            setExtras((cur) => cur.map((x) => (x.key === o.key ? { ...x, on: true, price: e.target.value } : x)));
+                          }}
+                        />
+                        <span className="text-[12.5px] text-neutral-500">TL</span>
+                      </div>
+                      {o.key === KG_KEY && o.on && typeof parsePrice(o.price) === "number" && (
+                        <span className="text-[12px] tabular-nums text-neutral-500">
+                          {WEIGHT_STEPS.filter((w) => w.id !== KG_KEY)
+                            .map((w) => `${w.label}: ${formatTL(weightPrice(parsePrice(o.price) as number, w.grams))}`)
+                            .join(" · ")}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {fieldError("sizes")}
           </div>
         </Panel>
@@ -405,7 +516,7 @@ export function ProductForm({
         <Panel title="Diğer bilgiler">
           <div className="space-y-4 p-4">
             <div>
-              <label htmlFor="pf-allergens" className={labelClass}>Alerjen bilgisi</label>
+              <label htmlFor="pf-allergens" className={labelClass}>Kısa alerjen notu (eski alan)</label>
               <textarea
                 id="pf-allergens"
                 rows={2}
@@ -418,7 +529,7 @@ export function ProductForm({
                   setAllergens(e.target.value);
                 }}
               />
-              <p className={hintClass}>Yalnızca doğrulanmış bilgi girin. Boş bırakılırsa ürün sayfasında alerjen bölümü gösterilmez.</p>
+              <p className={hintClass}>Alerjenler ve İçindekiler aşağıdaki “Alerjenler” bölümünden girilir. Bu not yalnızca orada “Alerjen uyarısı” boşsa uyarı olarak gösterilir.</p>
               {fieldError("allergens")}
             </div>
             <label className="flex items-center gap-2 text-[13px] text-neutral-800">
@@ -469,8 +580,10 @@ export function ProductForm({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={photo.previewUrl} alt="Seçilen ürün görseli" className="h-full w-full object-cover" />
               ) : (
-                <div className="flex h-full items-center justify-center px-6 text-center text-[12.5px] text-neutral-400">
-                  Kare görsel seçin ({IMAGE_RULES.minSide}–{IMAGE_RULES.maxSide} piksel, en fazla 4 MB, JPEG / PNG / WebP)
+                <div className="flex h-full flex-col items-center justify-center gap-1.5 px-6 text-center text-[12.5px] text-neutral-400">
+                  <span className="font-semibold text-neutral-700">Görsel eksik</span>
+                  <span>Sitede görsel yerine Funda logosu gösterilir.</span>
+                  <span>Kare görsel seçin ({IMAGE_RULES.minSide}–{IMAGE_RULES.maxSide} piksel, en fazla 4 MB, JPEG / PNG / WebP)</span>
                 </div>
               )}
             </div>
@@ -597,12 +710,20 @@ export function ProductForm({
               </button>
             </div>
             <p className="text-[11.5px] leading-relaxed text-neutral-400">
-              Taslak sitede görünmez. Yayınlamak için ad, kategori, açıklama, görsel, fiyat ve her şubenin stok durumu gerekir.
+              Taslak sitede görünmez. Yayınlamak için ad, kategori, fiyat ve her şubenin stok durumu gerekir; açıklama ve görsel isteğe bağlıdır (görsel yoksa sitede Funda logosu görünür).
             </p>
             {!canSave && notice && <p className="text-[12px] font-medium text-neutral-800">{notice}</p>}
           </div>
         </Panel>
       </div>
+    </div>
+    <ProductExtrasEditor
+      productId={saved?.id ?? null}
+      productName={name}
+      description={shortDescription}
+      imageUrl={photo?.previewUrl ?? null}
+      canSave={canSave}
+    />
     </div>
   );
 }

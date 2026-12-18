@@ -5,6 +5,8 @@
  * is guarded against SSR.
  */
 
+import { currentSizeKey } from "./catalog/weight";
+
 export type CartCustomization = {
   message?: string;
   note?: string;
@@ -52,12 +54,24 @@ function read(): CartItem[] {
     cacheRaw = raw;
     try {
       const parsed = raw ? (JSON.parse(raw) as CartItem[]) : [];
-      cache = Array.isArray(parsed) ? parsed : [];
+      cache = Array.isArray(parsed) ? parsed.map(currentLine) : [];
     } catch {
       cache = [];
     }
   }
   return cache;
+}
+
+/**
+ * A line added before 2026-12-18 with a former key of the 1 kg price ("kg",
+ * "Dökme · 1 kg") reads as the 1 kg option, so the cart keeps it. A size no
+ * longer sold (1.5 kg) is left as it is: the cart asks for a new choice
+ * (`isRetiredSize`), it is never turned into another weight.
+ */
+function currentLine(item: CartItem): CartItem {
+  const key = item?.selectedVariant ?? null;
+  const now = currentSizeKey(key);
+  return now === key ? item : { ...item, selectedVariant: now, variantLabel: "1 kg" };
 }
 
 function write(items: CartItem[]): void {

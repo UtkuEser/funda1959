@@ -6,6 +6,20 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import type { ResolvedHeroSlide } from "@/lib/hero-slides";
 import { HeroVisual } from "./HeroVisual";
 
+/**
+ * globals.css styles every h1 and p outside Tailwind's layers, so those rules
+ * win over the utility classes (line-height 1.12 for h1, 1.65 for p). The
+ * slides after the first are paragraphs (one H1 per page) and get the h1
+ * values inline: same height, same spacing, nothing moves on screen.
+ */
+const HEADLINE_AS_PARAGRAPH: CSSProperties = {
+  fontFamily: 'var(--font-fraunces), "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif',
+  fontOpticalSizing: "auto",
+  fontFeatureSettings: '"kern" 1, "liga" 1',
+  letterSpacing: "-0.012em",
+  lineHeight: 1.12,
+};
+
 const AUTOPLAY_MS = 7500;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -204,6 +218,9 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
             <div className="grid">
               {slides.map((slide, i) => {
                 const isActive = i === index;
+                // one H1 per page (SEO): the first slide's headline; the others are
+                // paragraphs that look exactly the same (see HEADLINE_AS_PARAGRAPH)
+                const Headline = i === 0 ? "h1" : "p";
                 return (
                   <div
                     key={slide.id}
@@ -218,11 +235,13 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
                     <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.24em] text-burgundy/55 xl:text-[11.5px]">
                       {slide.eyebrow}
                     </p>
-                    <h1 className="mt-4 font-serif text-[32px] font-semibold leading-[1.04] tracking-[-0.02em] text-burgundy sm:text-[40px] lg:text-[31px] xl:text-[42px] 2xl:text-[46px]">
+                    <Headline
+                      style={i === 0 ? undefined : HEADLINE_AS_PARAGRAPH}
+                      className="mt-4 font-serif text-[32px] font-semibold leading-[1.04] tracking-[-0.02em] text-burgundy sm:text-[40px] lg:text-[31px] xl:text-[42px] 2xl:text-[46px]">
                       {slide.headline[0]}
                       <br />
                       {slide.headline[1]}
-                    </h1>
+                    </Headline>
                     <p className="mt-5 max-w-[28rem] font-sans text-[15.5px] leading-relaxed text-warm-brown sm:text-[16px] lg:text-[15px] xl:text-[16.5px]">
                       {slide.text}
                     </p>

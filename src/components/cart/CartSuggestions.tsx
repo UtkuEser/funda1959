@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { InlineLabel } from "@/components/catalog/InlineLabel";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { addToCart } from "@/lib/cart";
@@ -9,10 +10,13 @@ import { formatTL } from "@/lib/cart-utils";
 import { cartDeliveryPlan, planLineAtCartTime, type CartLinePlan } from "@/lib/cart-fulfillment";
 import { SUGGESTION_LIMIT, cartHasSuggestionRule, type CartSuggestion } from "@/lib/cart-suggestions";
 import type { DeliveryContext } from "@/lib/availability";
+import { readStoredPlace } from "@/lib/delivery/context";
 import { dateSlotText } from "@/lib/delivery/labels";
 import { slotHasStarted } from "@/lib/delivery/slots";
 import { istanbulDateISO } from "@/lib/time/istanbul";
 import { useNow } from "@/lib/time/use-now";
+import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
+import { isWeightOnly } from "@/lib/catalog/weight";
 
 /** "10:00 – 11:00" -> "10:00" */
 const slotStartOf = (label: string | null) => label?.match(/(\d{2}:\d{2})/)?.[1];
@@ -27,11 +31,15 @@ type Size = CartSuggestion["sizes"][number];
 const answers = new Map<string, { at: number; suggestions: CartSuggestion[] }>();
 const FRESH_MS = 10_000;
 
-/** The place the server resolves the branch from: the address for delivery, the store for pickup. */
-function placeOf(c: DeliveryContext): DeliveryContext {
-  return c.fulfillmentType === "pickup"
-    ? { fulfillmentType: "pickup", district: null, neighborhood: null, deliveryZoneId: null, branchId: c.branchId }
-    : { fulfillmentType: "delivery", district: c.district, neighborhood: c.neighborhood, deliveryZoneId: null, branchId: null };
+/** The place the server resolves the branch from: the address for delivery, the store for pickup — null while not given. */
+function placeOf(c: DeliveryContext | null): DeliveryContext | null {
+  if (!c) return null;
+  if (c.fulfillmentType === "pickup") {
+    return c.branchId ? { fulfillmentType: "pickup", district: null, neighborhood: null, deliveryZoneId: null, branchId: c.branchId } : null;
+  }
+  return c.district && c.neighborhood
+    ? { fulfillmentType: "delivery", district: c.district, neighborhood: c.neighborhood, deliveryZoneId: null, branchId: null }
+    : null;
 }
 
 /** One of the product at the cart's shipping time, through the cart like any other line — only after the server check. */
@@ -49,7 +57,7 @@ async function addSuggestion(product: CartSuggestion, size: Size | null, context
     slug: product.slug,
     productName: product.name,
     categoryName: product.categoryName,
-    image: product.image ?? product.gradient,
+    image: product.image ?? PRODUCT_PLACEHOLDER_IMAGE,
     selectedVariant: size?.id ?? null,
     variantLabel: size?.label ?? null,
     unitPrice: size ? size.price : product.price,
@@ -68,22 +76,27 @@ async function addSuggestion(product: CartSuggestion, size: Size | null, context
 function SuggestionCard({
   product,
   context,
+  locked,
   linkToProduct,
   onAdded,
 }: {
   product: CartSuggestion;
   context: DeliveryContext;
+  /** shown from an earlier answer while the server checks again — not added until it has */
+  locked: boolean;
   linkToProduct: boolean;
   onAdded: (name: string, date: string, slotLabel: string) => void;
 }) {
   // never chosen for the customer
-  const [sizeId, setSizeId] = useState<string | null>(null);
+  // sold only by weight: 500 g chosen to start with, as on the product page
+  const [sizeId, setSizeId] = useState<string | null>(isWeightOnly(product.sizes) ? product.sizes[0].id : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const selected = product.sizes.find((s) => s.id === sizeId) ?? null;
 
   const add = async () => {
     setError(null);
+    if (locked) return;
     if (product.sizeLabel && !selected) {
       setError(`Önce ${product.sizeLabel.toLocaleLowerCase("tr")} seçin.`);
       return;
@@ -125,7 +138,10 @@ function SuggestionCard({
             {selected ? formatTL(selected.price) : product.displayPrice}
           </span>
         </div>
-        <p className="font-sans text-[11.5px] text-taupe">{product.categoryName}</p>
+        <p className="flex min-w-0 items-center gap-1.5 font-sans text-[11.5px] text-taupe">
+          <span className="shrink-0">{product.categoryName}</span>
+          {product.label && <InlineLabel label={product.label} />}
+        </p>
 
         {product.sizeLabel && (
           <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={product.sizeLabel}>
@@ -157,10 +173,10 @@ function SuggestionCard({
           <button
             type="button"
             onClick={add}
-            disabled={busy}
-            className="inline-flex h-8 items-center rounded-md border border-burgundy px-3 font-sans text-[12.5px] font-semibold text-burgundy transition-colors hover:bg-burgundy hover:text-cream-light disabled:opacity-60"
+            disabled={busy || locked}
+            className="inline-flex h-8 items-center rounded-md border border-burgundy px-3 font-sans text-[12.5px] font-semibold text-burgundy transition-colors hover:bg-burgundy hover:text-cream-light disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-burgundy"
           >
-            {busy ? "Kontrol ediliyor…" : "Sepete Ekle"}
+            {busy || locked ? "Kontrol ediliyor…" : "Sepete Ekle"}
           </button>
         </div>
         {error && (
@@ -202,11 +218,18 @@ function SkeletonCard() {
  */
 export function CartSuggestions({
   context,
+  hydrated,
   linkToProducts = false,
   className = "",
 }: {
-  /** the context the order is checked with on this page; null = not known yet */
+  /** the context the order is checked with on this page; null = none (yet) */
   context: DeliveryContext | null;
+  /**
+   * the delivery provider has handed out the stored choice (it loads the
+   * zone map first); until then the stored place itself is used, so the
+   * question isn't held back by that load — the server resolves the branch
+   */
+  hydrated: boolean;
   /** product names link to their page (not on checkout: the form stays) */
   linkToProducts?: boolean;
   className?: string;
@@ -215,24 +238,37 @@ export function CartSuggestions({
   const now = useNow();
   const titleId = useId();
 
+  // the stored place, read once on the client (storage isn't there on the server render)
+  const [stored, setStored] = useState<DeliveryContext | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one read after mount; the provider takes over once hydrated
+    setStored(readStoredPlace());
+  }, []);
+  const place = placeOf(hydrated ? context : (context ?? stored));
+
   // a time that has passed is the cart's own problem (moved there, blocked at checkout) — nothing is offered for it
   const plan = cartDeliveryPlan(items);
   const planStart = slotStartOf(plan.slotLabel);
-  const planKnown = Boolean(context && plan.date && planStart && !plan.incomplete);
+  const planKnown = Boolean(place && plan.date && planStart && !plan.incomplete);
   const timeOk = Boolean(
     planKnown && now && plan.date! >= istanbulDateISO(now) && !slotHasStarted(plan.date!, planStart!, now),
   );
   // which products are in the cart (in the order they were added) matters, not quantities or sizes
   const productIds = [...new Set(items.map((i) => i.productId))];
-  const scope = timeOk && context ? JSON.stringify([placeOf(context), plan.date, plan.slotLabel]) : null;
+  const scope = timeOk && place ? JSON.stringify([place, plan.date, plan.slotLabel]) : null;
   const key = scope ? JSON.stringify([scope, productIds]) : null;
 
   const [answer, setAnswer] = useState<{ key: string; scope: string; suggestions: CartSuggestion[] } | null>(null);
   useEffect(() => {
     if (!key) return;
     const cached = answers.get(key);
-    if (cached && Date.now() - cached.at < FRESH_MS) return;
     const [scopeJson, ids] = JSON.parse(key) as [string, string[]];
+    if (cached && Date.now() - cached.at < FRESH_MS) {
+      // the same cart + place + time was answered moments ago in this tab (e.g. /sepet -> /checkout): no new request
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- adopting a cached server answer, not derived state
+      setAnswer({ key, scope: scopeJson, suggestions: cached.suggestions });
+      return;
+    }
     const [place, date] = JSON.parse(scopeJson) as [DeliveryContext, string];
     const ctrl = new AbortController();
     fetch("/api/cart-suggestions", {
@@ -265,11 +301,17 @@ export function CartSuggestions({
     noticeTimer.current = setTimeout(() => setNotice(null), 6000);
   };
 
-  // this question's answer (or the tab's earlier one for the same cart + place + time) — never one for another place or time;
-  // only the cart changed (a line added / removed): the last answer, minus what is in the cart now, stays until the new one is in
-  const exact = key ? (answer?.key === key ? answer.suggestions : answers.get(key)?.suggestions) : undefined;
-  const carried = exact === undefined && scope && answer?.scope === scope ? answer.suggestions.filter((s) => !productIds.includes(s.id)) : [];
-  const suggestions = exact ?? (carried.length > 0 ? carried : undefined);
+  // the answer for this cart + place + time (checked: "Sepete Ekle" works) — never one for another place or time.
+  // While it is being asked again, the cards already there stay, locked: the tab's older answer for the same
+  // question, or — when only the cart changed (a line added / removed) — the last one minus what is in the cart now.
+  const verified = key && answer?.key === key ? answer.suggestions : undefined;
+  const earlier =
+    verified === undefined && key
+      ? (answers.get(key)?.suggestions ??
+        (scope && answer?.scope === scope ? answer.suggestions.filter((s) => !productIds.includes(s.id)) : undefined))
+      : undefined;
+  const suggestions = verified ?? (earlier && earlier.length > 0 ? earlier : undefined);
+  const locked = verified === undefined;
   const shown = (suggestions ?? []).slice(0, SUGGESTION_LIMIT);
   // the answer is on its way (or the clock is about to let it go) and this cart has pairings: hold the place
   const loading = suggestions === undefined && planKnown && (now === null || timeOk) && cartHasSuggestionRule(items);
@@ -280,10 +322,10 @@ export function CartSuggestions({
     </p>
   );
 
-  if (!context || (shown.length === 0 && !loading)) return notice ? <div className={className}>{status}</div> : null;
+  if (!place || (shown.length === 0 && !loading)) return notice ? <div className={className}>{status}</div> : null;
 
   return (
-    <section aria-labelledby={titleId} aria-busy={loading || undefined} className={className}>
+    <section aria-labelledby={titleId} aria-busy={loading || locked || undefined} className={className}>
       <h2 id={titleId} className="font-serif text-[20px] font-semibold leading-tight text-burgundy md:text-[22px]">
         Siparişinize eşlik etsin
       </h2>
@@ -295,7 +337,7 @@ export function CartSuggestions({
         {loading
           ? Array.from({ length: SUGGESTION_LIMIT }, (_, i) => <SkeletonCard key={i} />)
           : shown.map((p) => (
-              <SuggestionCard key={p.id} product={p} context={context} linkToProduct={linkToProducts} onAdded={onAdded} />
+              <SuggestionCard key={p.id} product={p} context={place} locked={locked} linkToProduct={linkToProducts} onAdded={onAdded} />
             ))}
       </ul>
     </section>

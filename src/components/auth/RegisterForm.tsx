@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { PASSWORD_HINT, isValidPassword, signUp, type MembershipTermsView, type SocialAuthProvider } from "@/lib/auth";
 import { formatPhone, isValidEmail, isValidFullName, isValidPhone } from "@/lib/checkout-utils";
 import {
-  AuthCheckbox,
   AuthDivider,
   AuthField,
   AuthInput,
@@ -16,6 +15,7 @@ import {
   SubmitButton,
 } from "./fields";
 import { SocialAuthButtons } from "./SocialAuthButtons";
+import { EMPTY_REGISTRATION_CONSENT, RegistrationConsents } from "@/components/legal/ConsentGroups";
 
 type FieldName = "fullName" | "phone" | "email" | "password" | "passwordConfirm" | "acceptTerms";
 type Errors = Partial<Record<FieldName, string>>;
@@ -27,18 +27,23 @@ export type RegisterStatus = "open" | "closed" | "unavailable";
  * confirmation). Open only with test data (local + Preview) — real customers
  * wait for the published texts and a separate approval (D26).
  *
- * No consent box while no membership text is published: nothing may look
- * accepted that nobody could read. No marketing consent (D26).
+ * The consent boxes (membership contract, KVKK notice, SMS / e-mail campaign
+ * permissions) are shown; while no membership text is published they are a
+ * preview: not required, nothing sent or stored (D26). Campaign permissions
+ * are never sent yet — there is no place to keep them (no İYS connection).
  */
 export function RegisterForm({
   status,
   terms,
   providers,
+  socialPreview = false,
   next,
 }: {
   status: RegisterStatus;
   terms: MembershipTermsView | null;
   providers: SocialAuthProvider[];
+  /** local design preview: the buttons drawn inactive */
+  socialPreview?: boolean;
   next: string;
 }) {
   const router = useRouter();
@@ -47,7 +52,8 @@ export function RegisterForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
-  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [consent, setConsent] = useState(EMPTY_REGISTRATION_CONSENT);
+  const acceptTerms = consent.membership;
 
   const [errors, setErrors] = useState<Errors>({});
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
@@ -148,16 +154,9 @@ export function RegisterForm({
     <div className="space-y-5">
       {providers.length > 0 && (
         <>
-          <SocialAuthButtons providers={providers} next={next} />
-          <AuthDivider label="veya e-posta ile" />
+          <SocialAuthButtons providers={providers} next={next} preview={socialPreview} />
+          <AuthDivider label="veya" />
         </>
-      )}
-
-      {!terms && (
-        <AuthNotice>
-          Test ortamı: üyelik metinleri henüz yayımlanmadı. Bu kayıtta onay alınmaz ve hiçbir onay
-          kaydedilmez.
-        </AuthNotice>
       )}
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
@@ -185,6 +184,7 @@ export function RegisterForm({
               }}
               error={err("phone")}
               placeholder="05XX XXX XX XX"
+              type="tel"
               inputMode="tel"
               autoComplete="tel"
             />
@@ -229,18 +229,11 @@ export function RegisterForm({
           </AuthField>
         </div>
 
-        {terms && (
-          <AuthCheckbox id="acceptTerms" checked={acceptTerms} onChange={setAcceptTerms} error={err("acceptTerms")}>
-            <a href={terms.privacyNoticeHref} target="_blank" rel="noreferrer" className="font-semibold text-burgundy underline">
-              Kişisel verilerin işlenmesine ilişkin aydınlatma metnini
-            </a>{" "}
-            okudum,{" "}
-            <a href={terms.termsHref} target="_blank" rel="noreferrer" className="font-semibold text-burgundy underline">
-              üyelik koşullarını
-            </a>{" "}
-            kabul ediyorum.
-          </AuthCheckbox>
-        )}
+        <RegistrationConsents
+          value={consent}
+          onChange={(patch) => setConsent((c) => ({ ...c, ...patch }))}
+          membershipError={err("acceptTerms")}
+        />
 
         {formError && (
           <p role="alert" className="font-sans text-[13px] text-chocolate-light">

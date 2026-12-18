@@ -6,7 +6,7 @@
  * is never touched here.
  */
 
-import { isSupabaseConfigured, SupabaseRestError, supabaseRest } from "../supabase-server";
+import { isSupabaseConfigured, SupabaseRestError, supabaseRest, supabaseRestAll } from "../supabase-server";
 import { ProductNotReadyError, ProductRefusedError, ProductStoreUnavailableError, type Actor } from "./store";
 
 if (typeof window !== "undefined") {
@@ -21,7 +21,10 @@ const isMissing = (err: unknown) =>
 export async function readHiddenProducts(): Promise<{ hidden: string[]; tableMissing: boolean }> {
   if (!isSupabaseConfigured()) return { hidden: [], tableMissing: false };
   try {
-    const rows = await supabaseRest<{ product_id: string }[]>("/product_visibility?select=product_id&is_published=eq.false");
+    const rows = await supabaseRestAll<{ product_id: string }>("/product_visibility?select=product_id&is_published=eq.false", {
+      order: "product_id.asc",
+      key: (r) => r.product_id,
+    });
     return { hidden: (rows ?? []).map((r) => r.product_id), tableMissing: false };
   } catch (err) {
     if (isMissing(err)) return { hidden: [], tableMissing: true };

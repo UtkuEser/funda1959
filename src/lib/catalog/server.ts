@@ -13,12 +13,24 @@
  * are read along and left out of every storefront list.
  */
 
-import { allCatalogProducts, hiddenProductIds, publishedProducts, setPublishedProducts, type PublishedProduct } from "../data";
+import {
+  allCatalogProducts,
+  hiddenProductIds,
+  publishedProducts,
+  resolveCatalogListing,
+  setPublishedProducts,
+  storefrontExtras,
+  type PublishedProduct,
+  type StorefrontExtras,
+} from "../data";
+import { EMPTY_ALLERGENS } from "./allergens";
+import { readStorefrontExtras } from "./extras";
 import { displayPriceMap, priceRowsForDisplay, type PriceMap } from "../pricing/prices";
 import { refreshProductPrices } from "../pricing/prices-server";
 import { productStore, type StorefrontRow } from "./store";
 import { productImageUrl } from "./storage";
 import { readHiddenProducts } from "./visibility";
+import { listingsWithProducts } from "./taxonomy";
 
 if (typeof window !== "undefined") {
   throw new Error("catalog/server.ts must never be imported on the client");
@@ -50,7 +62,7 @@ function toPublished(r: StorefrontRow): PublishedProduct {
     categorySlug: r.category_slug,
     shortDescription: r.short_description,
     imageUrl: r.image_path ? productImageUrl(r.image_path) : null,
-    sizes: (r.sizes ?? []).map((s) => ({ key: s.key, price: Number(s.price) })),
+    sizes: (r.sizes ?? []).map((s) => ({ key: s.key, price: Number(s.price), ...(s.label ? { label: s.label } : {}) })),
     allergens: r.allergens,
     cakeMessage: r.cake_message,
     isNew: r.is_new,
@@ -61,10 +73,20 @@ function toPublished(r: StorefrontRow): PublishedProduct {
   };
 }
 
+/** Details and labels (0018) are extra information: if they can't be read the catalog still loads, without them. */
+async function loadExtras(): Promise<StorefrontExtras> {
+  try {
+    return (await readStorefrontExtras()).map;
+  } catch (err) {
+    console.error("[catalog] product details / labels could not be read", { error: (err as Error).message.slice(0, 200) });
+    return storefrontExtras(); // the last successful read stays
+  }
+}
+
 async function load(): Promise<void> {
-  // the published panel products and the code products off the site (D48), read together
-  const [{ rows }, { hidden }] = await Promise.all([productStore.listPublished(), readHiddenProducts()]);
-  setPublishedProducts(rows.map(toPublished), hidden);
+  // the published panel products, the code products off the site (D48) and the details / labels (0018), read together
+  const [{ rows }, { hidden }, extras] = await Promise.all([productStore.listPublished(), readHiddenProducts(), loadExtras()]);
+  setPublishedProducts(rows.map(toPublished), hidden, extras);
   shared.__fundaCatalogReadAt = Date.now();
 }
 
@@ -96,6 +118,27 @@ export async function refreshCatalog({ strict = false, maxAgeMs = 0 }: { strict?
   }
 }
 
+/**
+ * Whether the published products were read successfully in this process
+ * and nothing has failed since (a failed read clears it). SEO uses it so a
+ * category only counts as empty when that is really known — never because
+ * the database could not be reached, timed out or answered incompletely.
+ */
+export function catalogReadConfirmed(): boolean {
+  return shared.__fundaCatalogReadAt !== undefined;
+}
+
+/**
+ * The listings (main and sub-category slugs) that have products on the shop,
+ * from the last read — call after a catalog read. Null when that read is not
+ * confirmed (database error, time-out, incomplete answer): then every
+ * category is shown, so a passing fault never hides one from customers.
+ */
+export function visibleListings(): string[] | null {
+  if (!catalogReadConfirmed()) return null;
+  return [...listingsWithProducts(allCatalogProducts())];
+}
+
 /** After a change in the panel: the next read in this process goes to the database. */
 export function invalidateCatalog(): void {
   delete shared.__fundaCatalogReadAt;
@@ -106,10 +149,47 @@ export function invalidateCatalog(): void {
  * the published products added in the panel — both read together, not one
  * after the other.
  */
-export async function getStorefrontData(): Promise<{ prices: PriceMap; products: PublishedProduct[]; hidden: string[] }> {
+export async function getStorefrontData(): Promise<{ prices: PriceMap; products: PublishedProduct[]; hidden: string[]; extras: StorefrontExtras }> {
   await Promise.all([
     refreshCatalog({ maxAgeMs: CATALOG_DISPLAY_MAX_AGE_MS }),
     refreshProductPrices({ maxAgeMs: CATALOG_DISPLAY_MAX_AGE_MS }),
   ]);
-  return { prices: displayPriceMap(allCatalogProducts(), priceRowsForDisplay()), products: publishedProducts(), hidden: hiddenProductIds() };
+  return {
+    prices: displayPriceMap(allCatalogProducts(), priceRowsForDisplay()),
+    products: publishedProducts(),
+    hidden: hiddenProductIds(),
+    extras: storefrontExtras(),
+  };
+}
+
+/**
+ * What a product listing (/lezzetlerimiz, /lezzetlerimiz/[kategori],
+ * /hediyelikler…) hands to the browser: only the products of that listing,
+ * only the fields a card reads, only their prices, and of the details (0018)
+ * only the label. Ingredients, allergens, descriptions and branch stock stay
+ * on the server — the product page sends them for its one product.
+ * `listingSlug` as `resolveCatalogListing` takes it; the order is the
+ * catalog's own, unchanged.
+ */
+export async function getListingData(listingSlug: string): Promise<{ prices: PriceMap; products: PublishedProduct[]; hidden: string[]; extras: StorefrontExtras }> {
+  await Promise.all([
+    refreshCatalog({ maxAgeMs: CATALOG_DISPLAY_MAX_AGE_MS }),
+    refreshProductPrices({ maxAgeMs: CATALOG_DISPLAY_MAX_AGE_MS }),
+  ]);
+  const listed = resolveCatalogListing(listingSlug)?.products ?? allCatalogProducts();
+  const ids = new Set(listed.map((p) => p.id));
+  const all = storefrontExtras();
+  const extras: StorefrontExtras = {};
+  for (const id of ids) {
+    const label = all[id]?.label;
+    if (label) extras[id] = { label, ingredients: null, allergens: EMPTY_ALLERGENS };
+  }
+  return {
+    prices: displayPriceMap(listed, priceRowsForDisplay()),
+    products: publishedProducts()
+      .filter((p) => ids.has(p.id))
+      .map((p) => ({ ...p, shortDescription: "", allergens: null, branchStock: {}, listingOnly: true as const })),
+    hidden: hiddenProductIds(),
+    extras,
+  };
 }

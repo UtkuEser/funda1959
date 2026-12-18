@@ -1,41 +1,50 @@
-import { branches } from "./data";
+/**
+ * Structured data (JSON-LD), SEO Aşama 1.10. Every address comes from
+ * `lib/seo/site.ts` (the live www address, never localhost or Preview).
+ *
+ * Deliberately left out until the owner has confirmed them: branch
+ * addresses, telephone numbers and opening hours (a per-branch Bakery /
+ * LocalBusiness schema belongs on the branch pages, Aşama 3). No ratings,
+ * reviews, prices, stock or Product schema either.
+ */
 
-export function generateLocalBusinessSchema() {
+import { SITE_NAME, absoluteUrl } from "./seo/site";
+
+const INSTAGRAM = "https://www.instagram.com/funda.1959";
+/** the real logo file in /public (2000×2000) */
+const LOGO_PATH = "/logo/funda_logo.png";
+
+const organizationId = () => `${absoluteUrl("/")}#organization`;
+
+/** The business itself — homepage. */
+export function organizationSchema() {
   return {
     "@context": "https://schema.org",
-    "@type": "Bakery",
-    name: "Funda 1959",
-    description:
-      "1959'dan beri Ankara'da hizmet veren köklü cafe ve pastane. Yaş pastalar, özel gün pastaları, çikolatalar ve geleneksel Türk tatlıları.",
-    url: "https://funda1959.com",
-    logo: "https://funda1959.com/logo.png",
+    "@type": "Organization",
+    "@id": organizationId(),
+    name: SITE_NAME,
+    url: absoluteUrl("/"),
+    logo: { "@type": "ImageObject", url: absoluteUrl(LOGO_PATH), width: 2000, height: 2000 },
     foundingDate: "1959",
-    address: {
-      "@type": "PostalAddress",
-      addressLocality: "Ankara",
-      addressCountry: "TR",
-    },
-    location: branches.map(branch => ({
-      "@type": "Bakery",
-      name: branch.name,
-      address: {
-        "@type": "PostalAddress",
-        streetAddress: branch.address,
-        addressLocality: "Ankara",
-        addressCountry: "TR",
-      },
-      telephone: branch.phone,
-      openingHours: "Mo-Su 08:00-22:00",
-    })),
-    telephone: "+90 312 447 00 00",
-    servesCuisine: ["Türk Pastacılığı", "Fransız Pastacılığı", "Çikolata"],
-    priceRange: "₺₺",
-    hasMenu: "https://funda1959.com/lezzetlerimiz",
-    sameAs: ["https://www.instagram.com/funda.1959"],
+    sameAs: [INSTAGRAM],
   };
 }
 
-export function generateBreadcrumbSchema(items: { name: string; url: string }[]) {
+/** The site name Google may show for the homepage. No search box (Google retired it). */
+export function websiteSchema() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": `${absoluteUrl("/")}#website`,
+    name: SITE_NAME,
+    url: absoluteUrl("/"),
+    inLanguage: "tr-TR",
+    publisher: { "@id": organizationId() },
+  };
+}
+
+/** Breadcrumbs: pass the same steps the visible breadcrumb shows, as paths ("/lezzetlerimiz"). */
+export function generateBreadcrumbSchema(items: { name: string; path: string }[]) {
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -43,7 +52,20 @@ export function generateBreadcrumbSchema(items: { name: string; url: string }[])
       "@type": "ListItem",
       position: index + 1,
       name: item.name,
-      item: item.url,
+      item: absoluteUrl(item.path),
     })),
+  };
+}
+
+/** `about` of the history page: the same organization, by reference plus the facts that page tells. */
+export function organizationReference(extra: Record<string, unknown> = {}) {
+  return {
+    "@type": "Organization",
+    "@id": organizationId(),
+    name: SITE_NAME,
+    url: absoluteUrl("/"),
+    logo: absoluteUrl(LOGO_PATH),
+    sameAs: [INSTAGRAM],
+    ...extra,
   };
 }

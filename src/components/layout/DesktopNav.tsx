@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isNavItemActive, navItems, type NavItem } from "./navigation";
+import { isNavItemActive, navItems, productNavGroups, type NavItem } from "./navigation";
+import { useVisibleListings } from "@/lib/catalog/use-visible-listings";
 import { useDelivery } from "@/lib/delivery/context";
-import { NavIcon } from "./NavIcons";
 
 const CLOSE_DELAY_MS = 180;
 /** minimum distance between the open panel and the viewport edge */
@@ -27,7 +27,7 @@ function Chevron({ open }: { open: boolean }) {
 
 /** The current page is marked by colour alone — burgundy, no underline. */
 function linkClass(active: boolean) {
-  return `inline-flex items-center gap-1 py-3 font-sans text-[15px] whitespace-nowrap transition-colors duration-200 xl:text-[16px] ${
+  return `inline-flex items-center gap-1 py-3 font-sans text-[15px] whitespace-nowrap transition-colors duration-200 2xl:text-[16px] ${
     active ? "font-medium text-burgundy" : "text-warm-brown hover:text-burgundy"
   }`;
 }
@@ -49,6 +49,9 @@ function DropdownItem({ item, active }: { item: NavItem & { groups: NonNullable<
   /** set while Escape hands focus back to the toggle, so that focus doesn't reopen */
   const returningFocus = useRef(false);
   const panelId = `nav-panel-${item.label}`;
+  // the product menu leaves out categories without products (asked once per page load)
+  const visible = useVisibleListings();
+  const groups = item.label === "Ürünler" ? productNavGroups(visible) : item.groups;
 
   const cancelClose = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -152,14 +155,17 @@ function DropdownItem({ item, active }: { item: NavItem & { groups: NonNullable<
             ref={panelRef}
             className="w-[min(940px,calc(100vw-3rem))] rounded-2xl border border-sand-light bg-cream-light px-9 pb-6 pt-8 shadow-[0_22px_44px_-30px_rgba(42,35,32,0.45),0_2px_8px_-4px_rgba(42,35,32,0.08)]"
           >
-            <div className="grid grid-flow-col auto-cols-max justify-between gap-x-6">
-              {item.groups.map((group) => (
+            <div className="grid grid-cols-3 gap-x-10 gap-y-7">
+              {groups.map((group) => (
                 <div key={group.label}>
-                  <p className="flex items-center gap-2.5 whitespace-nowrap font-serif text-[20px] font-semibold leading-tight text-burgundy">
-                    <NavIcon name={group.icon} className="h-6 w-6 shrink-0 text-burgundy/80" />
+                  <Link
+                    href={group.href}
+                    onClick={close}
+                    className="block font-serif text-[19px] font-semibold leading-tight text-burgundy transition-colors hover:text-chocolate-light focus-visible:outline-none focus-visible:underline"
+                  >
                     {group.label}
-                  </p>
-                  <ul className="mt-3.5 space-y-0.5">
+                  </Link>
+                  <ul className="mt-2.5 space-y-0.5">
                     {group.links.map((link) => (
                       <li key={link.href}>
                         <Link
@@ -199,13 +205,13 @@ function DropdownItem({ item, active }: { item: NavItem & { groups: NonNullable<
 }
 
 /**
- * The links under the logo (left end of the menu row): "Hızlı Sipariş" with a
- * golden-yellow arrow that moves forward on hover / keyboard focus.
+ * "Hızlı Sipariş" (first in the menu) with a golden-yellow arrow that moves
+ * forward on hover / keyboard focus.
  */
-export function UnderLogoNav() {
+function QuickOrderNav() {
   const pathname = usePathname();
   return (
-    <div className="flex items-center gap-x-6 justify-self-start">
+    <>
       {navItems
         .filter((item) => item.underLogo)
         .map((item) => {
@@ -215,7 +221,7 @@ export function UnderLogoNav() {
               key={item.label}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className="group inline-flex items-center gap-2 rounded py-3 font-sans text-[15px] font-semibold whitespace-nowrap text-burgundy transition-colors duration-200 hover:text-chocolate-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 xl:text-[16px]"
+              className="group inline-flex items-center gap-2 rounded py-3 font-sans text-[15px] font-semibold whitespace-nowrap text-burgundy transition-colors duration-200 hover:text-chocolate-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 2xl:text-[16px]"
             >
               {item.label}
               {/* golden yellow (not a brand token): #E0A21C, deeper on hover */}
@@ -232,18 +238,51 @@ export function UnderLogoNav() {
             </Link>
           );
         })}
+    </>
+  );
+}
+
+/** "Adres: <mahalle>" / "Adres seçin" on the right of the header (wide desktop) — opens the address picker. */
+export function AddressNavButton() {
+  const { openSelector, context, addressStatus, isHydrated } = useDelivery();
+  const item = navItems.find((i) => i.action === "address");
+  if (!item) return null;
+  const neighborhood = addressStatus !== "none" ? context.neighborhood : null;
+  // capped width, long names end in "…"; hidden until the stored choice is read, so it doesn't flash "Adres seçin"
+  // the wrapper does the hiding: linkClass's inline-flex would win over a "hidden" on the button itself
+  return (
+    <div className="mr-2 hidden min-w-0 max-w-[10rem] xl:flex 2xl:max-w-[13rem]">
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={neighborhood ? `Adres: ${context.district}, ${neighborhood}. Değiştir` : "Adres seçin"}
+      title={neighborhood ? `${context.district}, ${neighborhood}` : undefined}
+      onClick={() => openSelector()}
+      className={`${linkClass(false)} min-w-0 max-w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40`}
+    >
+      <span className={`flex min-w-0 items-baseline gap-1 ${isHydrated ? "" : "invisible"}`}>
+        {neighborhood ? (
+          <>
+            <span className="shrink-0">{item.label}:</span>
+            <span className="min-w-0 truncate font-medium text-burgundy">{neighborhood}</span>
+          </>
+        ) : (
+          `${item.label} seçin`
+        )}
+      </span>
+    </button>
     </div>
   );
 }
 
+/** The menu of the single-row header (wide desktop): "Hızlı Sipariş", then the pages. */
 export function DesktopNav() {
   const pathname = usePathname();
-  const { openSelector, context, addressStatus, isHydrated } = useDelivery();
-  const neighborhood = addressStatus !== "none" ? context.neighborhood : null;
 
   return (
-    <nav aria-label="Ana menü" className="flex h-12 items-center justify-center gap-x-9 xl:gap-x-11">
-      {navItems.filter((item) => !item.underLogo).map((item) => {
+    <nav aria-label="Ana menü" className="hidden min-w-0 flex-1 items-center justify-center gap-x-7 xl:flex 2xl:gap-x-9">
+      <QuickOrderNav />
+      {navItems.filter((item) => !item.underLogo && item.action !== "address").map((item) => {
         const active = isNavItemActive(item, pathname);
 
         if (item.pending) {
@@ -259,33 +298,6 @@ export function DesktopNav() {
                 {item.pending}
               </span>
             </span>
-          );
-        }
-
-        if (item.action === "address") {
-          // "Adres: <mahalle>" / "Adres seçin" — capped width, long names end in "…"
-          // (hidden until the stored choice is read, so it doesn't flash "Adres seçin")
-          return (
-            <button
-              key={item.label}
-              type="button"
-              aria-haspopup="dialog"
-              aria-label={neighborhood ? `Adres: ${context.district}, ${neighborhood}. Değiştir` : "Adres seçin"}
-              title={neighborhood ? `${context.district}, ${neighborhood}` : undefined}
-              onClick={() => openSelector()}
-              className={`${linkClass(false)} min-w-0 max-w-[13rem] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 xl:max-w-[16rem]`}
-            >
-              <span className={`flex min-w-0 items-baseline gap-1 ${isHydrated ? "" : "invisible"}`}>
-                {neighborhood ? (
-                  <>
-                    <span className="shrink-0">{item.label}:</span>
-                    <span className="min-w-0 truncate font-medium text-burgundy">{neighborhood}</span>
-                  </>
-                ) : (
-                  `${item.label} seçin`
-                )}
-              </span>
-            </button>
           );
         }
 

@@ -45,6 +45,7 @@ const objectUrl = (path: string) => `${base()}/storage/v1/object/${PRODUCT_IMAGE
 
 /** The address browsers load a photo from (public bucket). */
 export function productImageUrl(path: string): string {
+  if (path.startsWith("/")) return path; // a file of the site itself (the local product preview)
   return `${base()}/storage/v1/object/public/${PRODUCT_IMAGE_BUCKET}/${path}`;
 }
 
@@ -91,5 +92,55 @@ export const imageStorage = {
       for (const o of page) if (o.id !== null) out.push({ path: `${folder}/${o.name}`, createdAt: o.created_at ?? null });
       if (page.length < 1000) return out;
     }
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/* Excel files bigger than a request body (migration 0018, private bucket)     */
+/* -------------------------------------------------------------------------- */
+
+export const PRODUCT_IMPORT_BUCKET = "product-imports";
+const IMPORT_PATH = /^imports\/[0-9a-f-]{36}\.xlsx$/;
+export const isImportPath = (v: unknown): v is string => typeof v === "string" && IMPORT_PATH.test(v);
+
+export const importStorage = {
+  /**
+   * A one-time upload address for a new object at `path` (the browser sends
+   * the file there directly; the service key never leaves the server).
+   */
+  async signUpload(path: string): Promise<string> {
+    await checkedProject();
+    const res = await fetch(`${base()}/storage/v1/object/upload/sign/${PRODUCT_IMPORT_BUCKET}/${path}`, {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json" }),
+      body: "{}",
+      cache: "no-store",
+    });
+    if (!res.ok) throw new ImageStorageError(res.status, await res.text());
+    const data = (await res.json()) as { url?: string };
+    if (!data.url) throw new ImageStorageError(500, "no signed url");
+    return `${base()}/storage/v1${data.url}`;
+  },
+
+  /** The stored file, or null when it isn't there (or is bigger than `maxBytes`). */
+  async download(path: string, maxBytes: number): Promise<Uint8Array | null> {
+    await checkedProject();
+    const res = await fetch(`${base()}/storage/v1/object/authenticated/${PRODUCT_IMPORT_BUCKET}/${path}`, { headers: headers(), cache: "no-store" });
+    if (res.status === 404 || res.status === 400) return null;
+    if (!res.ok) throw new ImageStorageError(res.status, await res.text());
+    if (Number(res.headers.get("content-length") ?? 0) > maxBytes) return null;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return buf.length > maxBytes ? null : buf;
+  },
+
+  async remove(path: string): Promise<void> {
+    await checkedProject();
+    const res = await fetch(`${base()}/storage/v1/object/${PRODUCT_IMPORT_BUCKET}`, {
+      method: "DELETE",
+      headers: headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ prefixes: [path] }),
+      cache: "no-store",
+    });
+    if (!res.ok && res.status !== 404) throw new ImageStorageError(res.status, await res.text());
   },
 };

@@ -10,30 +10,59 @@ const PROVIDERS: Record<
   facebook: { label: "Facebook", Icon: FacebookIcon },
 };
 
+/** Google first, then Facebook, then Apple — the order customers expect */
+const ORDER: SocialAuthProvider[] = ["google", "facebook", "apple"];
+
+const BUTTON =
+  "flex h-12 w-full items-center justify-center gap-3 rounded-md border border-sand bg-white px-4 font-sans text-[14.5px] font-medium text-espresso transition-colors";
+
 /**
- * Social sign-in row for /giris and /uye-ol — only the providers the server
- * says are available (allowed in code AND enabled in Supabase, D22). Renders
- * nothing when none is: no button for a provider that isn't configured.
- * Each button is a plain link; the sign-in starts on the server.
+ * "Google ile devam et" / "Facebook ile devam et" for /giris and /uye-ol —
+ * stacked, equal size, light with a thin border, the providers' own marks.
+ * Only the providers the server says are available (allowed in code AND
+ * enabled in Supabase, D22) are rendered as links; nothing otherwise.
+ * `preview` (local design check only, see /giris) draws them inactive.
  */
-export function SocialAuthButtons({ providers, next }: { providers: SocialAuthProvider[]; next?: string }) {
+export function SocialAuthButtons({
+  providers,
+  next,
+  preview = false,
+}: {
+  providers: SocialAuthProvider[];
+  next?: string;
+  preview?: boolean;
+}) {
   if (providers.length === 0) return null;
+  const list = ORDER.filter((p) => providers.includes(p));
   return (
-    <div className="grid gap-2 sm:gap-2.5" style={{ gridTemplateColumns: `repeat(${providers.length}, minmax(0, 1fr))` }}>
-      {providers.map((id) => {
+    <div className="space-y-2.5">
+      {list.map((id) => {
         const { label, Icon } = PROVIDERS[id];
-        return (
+        const content = (
+          <>
+            <Icon className="h-5 w-5 shrink-0" aria-hidden />
+            <span>{label} ile devam et</span>
+          </>
+        );
+        return preview ? (
+          <span key={id} aria-disabled="true" className={`${BUTTON} cursor-not-allowed opacity-70`}>
+            {content}
+          </span>
+        ) : (
           <a
             key={id}
             href={socialSignInHref(id, next)}
-            aria-label={`${label} ile devam et`}
-            className="flex h-[46px] items-center justify-center gap-2 rounded-md border border-sand bg-cream-light px-2 font-sans text-[12px] font-medium text-espresso transition-colors hover:border-taupe hover:bg-cream focus-visible:outline-none focus-visible:border-burgundy focus-visible:ring-2 focus-visible:ring-burgundy/35 sm:text-[13px]"
+            className={`${BUTTON} hover:border-taupe hover:bg-cream-light focus-visible:border-burgundy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/35`}
           >
-            <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
-            <span className="truncate">{label}</span>
+            {content}
           </a>
         );
       })}
+      {preview && (
+        <p className="font-sans text-[12px] leading-relaxed text-taupe">
+          Tasarım önizlemesi (yalnızca yerel): sağlayıcı kurulumu tamamlanmadığı için butonlar çalışmaz ve müşteriye gösterilmez.
+        </p>
+      )}
     </div>
   );
 }

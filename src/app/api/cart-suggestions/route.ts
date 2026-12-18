@@ -31,6 +31,7 @@ type Body = {
  * are kept only where the engine says the branch can prepare the product on
  * the cart's day, at most four, each with its current price and sizes.
  * Adding one is checked again (POST /api/availability, kind "cart").
+ * Server-Timing: when each read was in (ms from the start) and the pick.
  */
 export async function POST(request: Request) {
   let body: Body;
@@ -46,13 +47,17 @@ export async function POST(request: Request) {
   if (items.length === 0 || !date) return NextResponse.json({ suggestions: [] });
 
   // all lenient (they log, never throw) and independent — fetched together, reused for 2 s like /api/availability
-  await Promise.all([
-    refreshCatalog({ maxAgeMs: 2000 }),
-    refreshInventory({ maxAgeMs: 2000 }),
-    refreshDeliveryFees({ maxAgeMs: 2000 }),
-    refreshDeliveryAreas({ maxAgeMs: 2000 }),
-    refreshProductPrices({ maxAgeMs: 2000 }),
+  // (a read another request has in progress is shared); each one's wait is reported in Server-Timing
+  const t0 = performance.now();
+  const timed = (name: string, read: Promise<void>) => read.then(() => `${name};dur=${Math.round(performance.now() - t0)}`);
+  const timings = await Promise.all([
+    timed("catalog", refreshCatalog({ maxAgeMs: 2000 })),
+    timed("stock", refreshInventory({ maxAgeMs: 2000 })),
+    timed("fees", refreshDeliveryFees({ maxAgeMs: 2000 })),
+    timed("areas", refreshDeliveryAreas({ maxAgeMs: 2000 })),
+    timed("prices", refreshProductPrices({ maxAgeMs: 2000 })),
   ]);
+  const t1 = performance.now();
 
   const context = toDeliveryContext(body.context);
   const pool = suggestionCandidates(items, allCatalogProducts());
@@ -70,6 +75,7 @@ export async function POST(request: Request) {
       slug: p.slug,
       name: p.name,
       categoryName: p.categoryName,
+      ...(p.label ? { label: p.label } : {}),
       image: p.image,
       gradient: p.gradient,
       price: p.priceValue,
@@ -78,5 +84,6 @@ export async function POST(request: Request) {
       sizes: mode.kind === "variant" ? pricedSizes(p.id, mode.variants, prices).map((s) => ({ id: s.id, label: s.label, price: s.price })) : [],
     });
   }
-  return NextResponse.json({ suggestions }, { headers: { "Cache-Control": "no-store" } });
+  timings.push(`pick;dur=${Math.round(performance.now() - t1)}`);
+  return NextResponse.json({ suggestions }, { headers: { "Cache-Control": "no-store", "Server-Timing": timings.join(", ") } });
 }

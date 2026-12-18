@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { completeMembership, type MembershipTermsView } from "@/lib/auth";
 import { formatPhone, isValidFullName, isValidPhone } from "@/lib/checkout-utils";
-import { AuthCheckbox, AuthField, AuthInput, AuthNotice, SubmitButton } from "./fields";
+import { AuthField, AuthInput, SubmitButton } from "./fields";
+import { EMPTY_REGISTRATION_CONSENT, RegistrationConsents } from "@/components/legal/ConsentGroups";
 
 type Errors = Partial<Record<"fullName" | "phone" | "acceptTerms", string>>;
 
@@ -12,6 +13,8 @@ type Errors = Partial<Record<"fullName" | "phone" | "acceptTerms", string>>;
  * /uyelik-tamamla — name and phone for a signed-in account without a profile
  * (e.g. its profile couldn't be stored at sign-up, or a social sign-in that
  * gives no phone). The e-mail is the sign-in address and is only shown.
+ * A new Google / Facebook member sees the same consent boxes as the e-mail
+ * sign-up (preview while no membership text is published).
  */
 export function CompleteMembershipForm({
   email,
@@ -27,7 +30,8 @@ export function CompleteMembershipForm({
   const router = useRouter();
   const [fullName, setFullName] = useState(initialName);
   const [phone, setPhone] = useState("");
-  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [consent, setConsent] = useState(EMPTY_REGISTRATION_CONSENT);
+  const acceptTerms = consent.membership;
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -64,11 +68,6 @@ export function CompleteMembershipForm({
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4">
-      {!terms && (
-        <AuthNotice>
-          Test ortamı: üyelik metinleri henüz yayımlanmadı. Bu adımda onay alınmaz ve hiçbir onay kaydedilmez.
-        </AuthNotice>
-      )}
       {email && (
         <p className="font-sans text-[13.5px] text-warm-brown">
           Hesap e-postası: <span className="font-semibold text-espresso">{email}</span>
@@ -86,23 +85,18 @@ export function CompleteMembershipForm({
           onBlur={() => setPhone((p) => (p.trim() ? formatPhone(p) : p))}
           error={errors.phone}
           placeholder="05XX XXX XX XX"
+          type="tel"
           inputMode="tel"
           autoComplete="tel"
         />
       </AuthField>
 
-      {terms && (
-        <AuthCheckbox id="acceptTerms" checked={acceptTerms} onChange={setAcceptTerms} error={errors.acceptTerms}>
-          <a href={terms.privacyNoticeHref} target="_blank" rel="noreferrer" className="font-semibold text-burgundy underline">
-            Kişisel verilerin işlenmesine ilişkin aydınlatma metnini
-          </a>{" "}
-          okudum,{" "}
-          <a href={terms.termsHref} target="_blank" rel="noreferrer" className="font-semibold text-burgundy underline">
-            üyelik koşullarını
-          </a>{" "}
-          kabul ediyorum.
-        </AuthCheckbox>
-      )}
+      <RegistrationConsents
+        idPrefix="complete"
+        value={consent}
+        onChange={(patch) => setConsent((c) => ({ ...c, ...patch }))}
+        membershipError={errors.acceptTerms}
+      />
 
       {formError && (
         <p role="alert" className="font-sans text-[13px] text-chocolate-light">

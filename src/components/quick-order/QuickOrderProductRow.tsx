@@ -7,13 +7,14 @@ import type { CatalogProduct } from "@/lib/data";
 import { addToCart } from "@/lib/cart";
 import { formatTL } from "@/lib/cart-utils";
 import { planCartLine } from "@/lib/cart-fulfillment";
-import { getQuickOrderMode } from "@/lib/quick-order-utils";
+import { getQuickOrderMode, type QuickOrderMode } from "@/lib/quick-order-utils";
 import { useDelivery } from "@/lib/delivery/context";
 import { reasonMessage, type CatalogAvailabilityVerdict } from "@/lib/availability";
 import { deliveryLabel } from "@/lib/delivery/labels";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { pricedSizes } from "@/lib/pricing/prices";
 import { usePriceMap, usePricedProduct } from "@/lib/pricing/prices-context";
+import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
 
 /** Frontend-only quantity ceiling — mirrors the cart's own clamp (cart.ts). */
 const MAX_QTY = 20;
@@ -71,15 +72,18 @@ function AvailabilityLine({ v }: { v: CatalogAvailabilityVerdict }) {
 
 export function QuickOrderProductRow({
   product: catalogProduct,
+  mode: givenMode,
   verdict,
 }: {
   product: CatalogProduct;
+  /** worked out on the server (sizes at their current prices) — else derived here */
+  mode?: QuickOrderMode;
   verdict: CatalogAvailabilityVerdict | null;
 }) {
   // the page's current price (D5) — the row shows and adds that price
   const product = usePricedProduct(catalogProduct);
   const map = usePriceMap();
-  const mode = useMemo(() => getQuickOrderMode(product), [product]);
+  const mode = useMemo(() => givenMode ?? getQuickOrderMode(product), [givenMode, product]);
   // each size at its own current price (D20) — chips, price label and cart line
   const sizes = useMemo(() => (mode.kind === "variant" ? pricedSizes(product.id, mode.variants, map) : []), [mode, product.id, map]);
   const { context, isResolved, openSelector } = useDelivery();
@@ -126,7 +130,7 @@ export function QuickOrderProductRow({
       slug: product.slug,
       productName: product.name,
       categoryName: product.categoryName,
-      image: product.image ?? product.gradient,
+      image: product.image ?? PRODUCT_PLACEHOLDER_IMAGE,
       selectedVariant: selectedVariant ? selectedVariant.id : null,
       variantLabel: selectedVariant ? selectedVariant.label : null,
       unitPrice,

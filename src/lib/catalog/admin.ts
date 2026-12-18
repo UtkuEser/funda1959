@@ -72,7 +72,7 @@ function toAdminProduct(r: AdminRow): AdminProduct {
     shortDescription: r.short_description,
     imageId: r.image_id,
     imageUrl: r.image_path ? productImageUrl(r.image_path) : null,
-    sizes: (r.sizes ?? []).map((s) => ({ key: s.key, price: s.price === null || s.price === undefined ? null : Number(s.price) })),
+    sizes: (r.sizes ?? []).map((s) => ({ key: s.key, price: s.price === null || s.price === undefined ? null : Number(s.price), ...(s.label ? { label: s.label } : {}) })),
     branchStock,
     allergens: r.allergens,
     cakeMessage: r.cake_message,
@@ -136,10 +136,20 @@ export async function getProduct(scope: AdminScope, id: string): Promise<AdminPr
 export async function saveProduct(
   scope: AdminScope,
   input: { clientRequestId?: unknown; id?: unknown; expectedVersion?: unknown; fields?: unknown },
+  /**
+   * Server-only (the Excel import; never from a request body): a different
+   * address than the name's own — e.g. "cilekli-fraiser-ozel-gun" when the
+   * same name is in two categories. A published product keeps its address anyway.
+   */
+  options: { slug?: string } = {},
 ): Promise<{ product: AdminProduct; duplicate: boolean }> {
   const actor = actorOf(scope);
   const checked = checkDraft(input.fields);
   if (!checked.ok) throw new ProductValidationError(checked.errors);
+  if (options.slug !== undefined) {
+    if (options.slug.length > 80 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(options.slug)) throw new ProductValidationError({ slug: "Ürün adresi geçersiz." });
+    checked.slug = options.slug;
+  }
 
   const id = input.id === undefined || input.id === null ? null : input.id;
   if (id === null) {

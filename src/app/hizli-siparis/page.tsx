@@ -1,26 +1,22 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { QuickOrderPage } from "@/components/quick-order/QuickOrderPage";
-import { PricesProvider } from "@/lib/pricing/prices-context";
-import { CatalogProvider } from "@/lib/catalog/catalog-context";
-import { getStorefrontData } from "@/lib/catalog/server";
+import { getQuickOrderPage, toQuickOrderQuery } from "@/lib/quick-order-server";
+import { visibleListings } from "@/lib/catalog/server";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Hızlı Sipariş",
   description:
     "Funda 1959'un günlük lezzetlerini hızlıca seçin, adedini belirleyin ve tek adımda sepete ekleyin. Giriş yapmadan pratik sipariş.",
-  alternates: { canonical: "/hizli-siparis" },
-};
+  path: "/hizli-siparis",
+});
 
 // current prices (SUPABASE_PLAN.md, D5): read per request, never from the build
 export const dynamic = "force-dynamic";
 
 export default async function HizliSiparisPage() {
-  const { prices, products, hidden } = await getStorefrontData();
-  return (
-    <CatalogProvider products={products} hidden={hidden}>
-      <PricesProvider prices={prices}>
-        <QuickOrderPage />
-      </PricesProvider>
-    </CatalogProvider>
-  );
+  // only the first page of "Tümü" goes into the page; the rest (other
+  // categories, search, further rows) is asked for by the list as needed
+  const initial = await getQuickOrderPage(toQuickOrderQuery({}, null));
+  return <QuickOrderPage initial={initial} visible={visibleListings()} />;
 }

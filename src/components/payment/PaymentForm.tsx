@@ -30,9 +30,17 @@ export function formatCardNumber(raw: string): string {
 
 /** "AA / YY" */
 export function formatExpiry(raw: string): string {
+  // autofill may give "12/2027": keep the year's last two digits
+  const full = /^\s*(\d{1,2})\s*\/\s*\d{2}(\d{2})\s*$/.exec(raw);
+  if (full) return `${full[1].padStart(2, "0")} / ${full[2]}`;
+  // deleting the separator ("12 / " -> "12 /") removes the month's last digit too
+  if (/^\d{2} ?\/?$/.test(raw) && raw.length > 2) return raw.slice(0, 1);
   const digits = raw.replace(/\D/g, "").slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return `${digits.slice(0, 2)} / ${digits.slice(2)}`;
+  // "4" can only be April: "04 / " right away, so the year follows the slash
+  if (digits.length === 1) return Number(digits) > 1 ? `0${digits} / ` : digits;
+  if (digits.length === 2) return `${digits} / `;
+  if (digits.length > 2) return `${digits.slice(0, 2)} / ${digits.slice(2)}`;
+  return digits;
 }
 
 export function validateCard(v: CardFormValue): CardFormErrors {

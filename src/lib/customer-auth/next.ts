@@ -31,6 +31,13 @@ export async function membershipAvailable(): Promise<boolean> {
 export function signInNotice(code: string | string[] | undefined): string | null {
   if (code === "saglayici") return "Bu giriş yöntemi şu an kullanılamıyor. E-posta ve şifrenizle giriş yapabilirsiniz.";
   if (code === "servis") return "Giriş servisi şu an kullanılamıyor. Lütfen biraz sonra tekrar deneyin.";
+  if (code === "iptal") return "Giriş iptal edildi. Dilerseniz tekrar deneyebilir veya e-posta ve şifrenizle giriş yapabilirsiniz.";
+  if (code === "eposta-yok") {
+    return "Hesabınızdan e-posta adresi alınamadı. E-posta paylaşımına izin vererek tekrar deneyin veya e-posta ve şifrenizle devam edin.";
+  }
+  if (code === "hesap-var") {
+    return "Bu e-posta adresiyle şifreyle açılmış bir hesap zaten var. Güvenliğiniz için bu hesaba e-posta ve şifrenizle giriş yapın; şifrenizi hatırlamıyorsanız “Şifremi unuttum”u kullanın.";
+  }
   return null;
 }
 

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { branches } from "@/lib/data";
 import { BranchCard } from "@/components/shared/BranchCard";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { CTASection } from "@/components/shared/CTASection";
 import { FadeIn } from "@/components/shared/FadeIn";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Şubelerimiz",
   description:
     "Ankara'da GOP, Panora ve İncek TONA Residence konumlarında hizmet veren Funda 1959 şubeleri. Adres, telefon ve yol tarifi bilgileri.",
@@ -16,7 +17,8 @@ export const metadata: Metadata = {
     "İncek pastane",
     "Ankara pastane adresi",
   ],
-};
+  path: "/subeler",
+});
 
 export default function SubelerPage() {
   return (

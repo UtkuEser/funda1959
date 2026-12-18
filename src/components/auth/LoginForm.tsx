@@ -26,11 +26,14 @@ type Errors = Partial<Record<"email" | "password", string>>;
 export function LoginForm({
   available,
   providers,
+  socialPreview = false,
   next,
   notice,
 }: {
   available: boolean;
   providers: SocialAuthProvider[];
+  /** local design preview: the buttons drawn inactive */
+  socialPreview?: boolean;
   next: string;
   notice?: string | null;
 }) {
@@ -98,6 +101,12 @@ export function LoginForm({
           Üyelik servisi şu an kullanılamıyor. Siparişinizi üye olmadan verebilirsiniz.
         </AuthNotice>
       )}
+      {providers.length > 0 && (
+        <>
+          <SocialAuthButtons providers={providers} next={next} preview={socialPreview} />
+          <AuthDivider label="veya" />
+        </>
+      )}
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <AuthField label="E-posta" htmlFor="email" error={fieldError("email")}>
@@ -149,12 +158,6 @@ export function LoginForm({
         </SubmitButton>
       </form>
 
-      {providers.length > 0 && (
-        <>
-          <AuthDivider label="veya" />
-          <SocialAuthButtons providers={providers} next={next} />
-        </>
-      )}
     </div>
   );
 }

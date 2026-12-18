@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
 import { RootChrome } from "@/components/layout/RootChrome";
-import { generateLocalBusinessSchema } from "@/lib/schema";
+import { visibleListings } from "@/lib/catalog/server";
+import { SITE_NAME, isIndexableDeployment, siteUrl } from "@/lib/seo/site";
+import { twitterCard } from "@/lib/seo/metadata";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -20,6 +22,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  // relative canonical / og:url addresses resolve against the live address (lib/seo/site.ts)
+  metadataBase: new URL(siteUrl()),
   title: {
     default: "Funda 1959 | Ankara'nın Köklü Cafe & Patisserie",
     template: "%s | Funda 1959",
@@ -43,20 +47,21 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "tr_TR",
-    siteName: "Funda 1959",
+    siteName: SITE_NAME,
     title: "Funda 1959 | Ankara'nın Köklü Cafe & Patisserie",
     description:
       "1959'dan beri Ankara'nın tatlı anlarında. Özel gün pastaları, yaş pastalar ve daha fazlası.",
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "Funda 1959 | Ankara'nın Köklü Cafe & Patisserie",
-    description: "1959'dan beri Ankara'nın tatlı anlarında.",
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
+  twitter: twitterCard(
+    "Funda 1959 | Ankara'nın Köklü Cafe & Patisserie",
+    "1959'dan beri Ankara'nın tatlı anlarında.",
+  ),
+  // Only Vercel Production is indexed. Local and Preview: noindex here and in
+  // the X-Robots-Tag header (next.config.ts). A page's own `robots` replaces
+  // this one, so pages only ever set it to turn indexing off.
+  robots: isIndexableDeployment()
+    ? { index: true, follow: true }
+    : { index: false, follow: false },
 };
 
 export default function RootLayout({
@@ -64,21 +69,16 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const schema = generateLocalBusinessSchema();
-
   return (
     <html lang="tr" className="scroll-smooth" data-scroll-behavior="smooth">
-      <head>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
-        />
-      </head>
       <body
         className={`${fraunces.variable} ${inter.variable} font-sans bg-cream-light text-espresso antialiased`}
       >
-        {/* shop chrome + providers; the QR menu (/qr-menu) renders without them */}
-        <RootChrome>{children}</RootChrome>
+        {/* shop chrome + providers; the QR menu (/qr-menu) renders without them. The
+            categories with products, from the catalog this server last read (no
+            request here): the menus render without an empty category from the
+            start; unknown (null) -> every category, and the browser asks. */}
+        <RootChrome visibleListings={visibleListings()}>{children}</RootChrome>
       </body>
     </html>
   );

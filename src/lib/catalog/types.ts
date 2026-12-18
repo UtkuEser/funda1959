@@ -9,8 +9,12 @@ export type ProductStatus = "draft" | "published" | "unpublished";
 export const BRANCH_IDS = ["gop", "panora", "incek"] as const;
 export type BranchId = (typeof BRANCH_IDS)[number];
 
-/** one price: a size id of the category's kind, or "" for a single-price product */
-export type SizePrice = { key: string; price: number | null };
+/**
+ * one price: a size id of the category's kind, "1kg" (sold by weight, any
+ * category), "" for a single-price product, or the product's own option with
+ * its name (`label`, e.g. "Porsiyon", "250 g" — from the product Excel; 0020)
+ */
+export type SizePrice = { key: string; price: number | null; label?: string };
 
 /** What the panel edits. A draft may be incomplete; publishing needs all of it (`publishProblems`). */
 export type ProductFields = {

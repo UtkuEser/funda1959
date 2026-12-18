@@ -7,11 +7,11 @@
 
 import { categories, isCodeProductSlug, SIZE_OPTIONS, slugify, variantKindFor } from "../data";
 import { BRANCH_IDS, type BranchId, type ProductFields, type SizePrice } from "./types";
+import { DERIVED_WEIGHT_KEYS, KG_KEY } from "./weight";
 
 export const PRODUCT_LIMITS = {
   nameMin: 2,
   nameMax: 80,
-  shortMin: 10,
   shortMax: 300,
   allergensMax: 500,
   maxPrice: 100_000,
@@ -42,6 +42,35 @@ export function productSlug(name: string): string {
 export function sizeKeysFor(categorySlug: string): string[] {
   const kind = variantKindFor(categorySlug);
   return kind === "none" ? [""] : SIZE_OPTIONS[kind].map((o) => o.id);
+}
+
+/**
+ * A product's own option (migration 0020, the product Excel's own size names):
+ * key up to 40 characters, a name (label) of 1–40 characters. The same limits
+ * as `catalog_sizes_valid` in the database.
+ */
+export const OWN_OPTION_KEY = /^[0-9a-z.-]{1,40}$/;
+export const OPTION_LABEL_MAX = 40;
+
+/**
+ * Whether one option fits a product of this category — what the storefront
+ * shows (lib/data.ts addedSizesOf): one of the category's sizes; a 1 kg price
+ * in any category (sold by weight: 500 g / 750 g are worked out from it); a
+ * single price ("") in any category; or the product's own named option.
+ */
+export function optionFits(categorySlug: string, s: { key: string; label?: string }): boolean {
+  if (sizeKeysFor(categorySlug).includes(s.key) || s.key === KG_KEY || s.key === "") return true;
+  return Boolean(s.label) && OWN_OPTION_KEY.test(s.key) && !DERIVED_WEIGHT_KEYS.has(s.key);
+}
+
+/** Problems of an option list as a whole: a single price alone; no stored 500 g / 750 g next to 1 kg (0020). */
+function optionListProblem(sizes: { key: string }[]): string | null {
+  const keys = new Set(sizes.map((s) => s.key));
+  if (keys.has("") && sizes.length > 1) return "Tek fiyatlı üründe tek fiyat olur.";
+  if (keys.has(KG_KEY) && [...DERIVED_WEIGHT_KEYS].some((k) => keys.has(k))) {
+    return "500 g ve 750 g fiyatı 1 kg fiyatından hesaplanır; ayrıca girilmez.";
+  }
+  return null;
 }
 
 export const isCategory = (slug: unknown): slug is string => typeof slug === "string" && categories.some((c) => c.slug === slug);
@@ -86,13 +115,20 @@ export function checkDraft(raw: unknown): { ok: true; value: ProductFields; slug
   if (!Array.isArray(r.sizes)) {
     if (r.sizes !== undefined) errors.sizes = "Fiyatlar geçersiz.";
   } else {
-    const allowed = isCategory(categorySlug) ? sizeKeysFor(categorySlug) : null;
+    const category = isCategory(categorySlug) ? categorySlug : null;
     const seen = new Set<string>();
     for (const item of r.sizes) {
       const s = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
       const key = typeof s.key === "string" ? s.key : null;
       const price = s.price === null || s.price === undefined || s.price === "" ? null : s.price;
-      if (key === null || seen.has(key) || (allowed && !allowed.includes(key)) || (!allowed && key !== "" && !/^[0-9a-z.-]{1,10}$/.test(key))) {
+      // the option's own name: 1–40 characters, spaces tidied; none = the site's name for the size
+      const label = s.label === undefined || s.label === null || s.label === "" ? undefined : typeof s.label === "string" ? text(s.label) : null;
+      if (label === null || (label !== undefined && (label.length < 1 || label.length > OPTION_LABEL_MAX))) {
+        errors.sizes = `Seçenek adı 1–${OPTION_LABEL_MAX} karakter olmalı.`;
+        break;
+      }
+      const option = { key: key ?? "", ...(label ? { label } : {}) };
+      if (key === null || seen.has(key) || (category ? !optionFits(category, option) : key !== "" && !OWN_OPTION_KEY.test(key))) {
         errors.sizes = "Seçilen boyutlar bu kategoriye uymuyor.";
         break;
       }
@@ -101,14 +137,19 @@ export function checkDraft(raw: unknown): { ok: true; value: ProductFields; slug
         break;
       }
       seen.add(key);
-      sizes.push({ key, price: price as number | null });
+      sizes.push({ key, price: price as number | null, ...(label ? { label } : {}) });
     }
-    if (!errors.sizes && seen.has("") && sizes.length > 1) errors.sizes = "Tek fiyatlı üründe tek fiyat olur.";
+    if (!errors.sizes) {
+      const problem = optionListProblem(sizes);
+      if (problem) errors.sizes = problem;
+    }
   }
-  // smallest first, the order the storefront uses
-  if (isCategory(categorySlug)) {
+  // smallest first, the order the storefront uses; a product with its own
+  // option names keeps the Excel's order (the storefront shows them as listed)
+  if (isCategory(categorySlug) && !sizes.some((s) => s.label)) {
     const order = sizeKeysFor(categorySlug);
-    sizes.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+    const rank = (k: string) => (order.includes(k) ? order.indexOf(k) : order.length);
+    sizes.sort((a, b) => rank(a.key) - rank(b.key));
   }
 
   const branchStock: Partial<Record<BranchId, boolean>> = {};
@@ -154,13 +195,13 @@ export function checkDraft(raw: unknown): { ok: true; value: ProductFields; slug
 export function publishProblems(f: ProductFields): FieldErrors {
   const errors: FieldErrors = {};
   if (!isCategory(f.categorySlug)) errors.categorySlug = "Kategori seçin.";
-  if (f.shortDescription.length < PRODUCT_LIMITS.shortMin) errors.shortDescription = `Kısa açıklama en az ${PRODUCT_LIMITS.shortMin} karakter olmalı.`;
-  if (!f.imageId) errors.imageId = "Ürün görseli yükleyin.";
+  // description and photo are optional (0019): nothing is made up; without a photo the site shows the Funda logo
   if (isCategory(f.categorySlug)) {
     const allowed = sizeKeysFor(f.categorySlug);
     const single = allowed.length === 1 && allowed[0] === "";
     if (f.sizes.length === 0) errors.sizes = single ? "Fiyat girin." : "En az bir boyut seçip fiyatını girin.";
-    else if (f.sizes.some((s) => !allowed.includes(s.key))) errors.sizes = "Seçilen boyutlar bu kategoriye uymuyor.";
+    else if (f.sizes.some((s) => !optionFits(f.categorySlug as string, s))) errors.sizes = "Seçilen boyutlar bu kategoriye uymuyor.";
+    else if (optionListProblem(f.sizes)) errors.sizes = optionListProblem(f.sizes) as string;
     else if (f.sizes.some((s) => !isValidPrice(s.price))) errors.sizes = "Her boyutun fiyatını girin.";
   }
   if (BRANCH_IDS.some((b) => typeof f.branchStock[b] !== "boolean")) errors.branchStock = "Her şube için stok durumunu seçin.";

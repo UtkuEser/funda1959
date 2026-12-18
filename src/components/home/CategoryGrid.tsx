@@ -11,7 +11,9 @@ import { FadeIn } from "@/components/shared/FadeIn";
  * and the sub-options rise in. The name link stretches over the whole card;
  * the sub-option links sit above it, so no link is nested in another.
  */
-export function CategoryGrid() {
+export function CategoryGrid({ visible = null }: { visible?: string[] | null }) {
+  // cards and options from the shared category taxonomy; empty categories are not offered
+  const cards = homeCategories(visible ? new Set(visible) : null);
   return (
     <section aria-labelledby="home-categories" className="bg-cream py-14 md:py-20">
       <Container>
@@ -33,7 +35,7 @@ export function CategoryGrid() {
         </FadeIn>
 
         <ul className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4 lg:gap-6">
-          {homeCategories.map((category, index) => (
+          {cards.map((category, index) => (
             <li key={category.href}>
               <FadeIn delay={([0, 100, 200, 300] as const)[index] ?? 0} className="h-full">
                 <article className="group relative aspect-[4/5] overflow-hidden rounded-2xl bg-espresso shadow-[0_18px_40px_-28px_rgba(42,35,32,0.5)] transition-[translate,box-shadow] duration-500 ease-out hover:-translate-y-2 hover:shadow-[0_32px_56px_-26px_rgba(42,35,32,0.6)] focus-within:-translate-y-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold-light has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-cream motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:focus-within:translate-y-0 sm:rounded-3xl">

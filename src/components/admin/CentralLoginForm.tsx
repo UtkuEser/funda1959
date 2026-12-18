@@ -56,6 +56,9 @@ export function CentralLoginForm() {
           </label>
           <input
             id="central-username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
             type="text"
             autoComplete="username"
             required

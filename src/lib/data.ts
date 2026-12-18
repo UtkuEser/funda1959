@@ -1,4 +1,15 @@
-import { imageFromFolders, productImage } from "./product-images";
+import { imageFromFolders, PRODUCT_PLACEHOLDER_IMAGE, productImage } from "./product-images";
+import type { AllergenInfo } from "./catalog/allergens";
+import { currentSizeKey, KG_KEY, sellsByWeight, withWeightOptions } from "./catalog/weight";
+import {
+  ALL_LISTING_SLUGS,
+  inListing,
+  listingRef,
+  mainCategory,
+  PRODUCT_SUB_CATEGORIES,
+  productCategoryId,
+  subCategory,
+} from "./catalog/taxonomy";
 
 export type Category = {
   id: string;
@@ -52,6 +63,10 @@ export type CatalogProduct = Product &
     slug: string;
     /** category-based demo photo (public path), or null -> gradient fallback */
     image: string | null;
+    /** premium label ("Ürün Etiketi", 0018) — only an active one Merkez assigned; never generated */
+    label?: string;
+    /** a product sold by weight: the option the card's price is for ("500 g", or "Porsiyon" when it comes first) */
+    cardUnit?: string;
   };
 
 const TR_MAP: Record<string, string> = {
@@ -81,319 +96,29 @@ export type Branch = {
   gradient: string;
 };
 
-export const categories: Category[] = [
-  {
-    id: "1",
-    name: "Yaş Pastalar",
-    slug: "yas-pastalar",
-    description: "Doğum günlerinden özel kutlamalara, sizi ve sevdiklerinizi en iyi şekilde ifade edecek özel tasarım yaş pastalar. Her pasta, ustalarımızın elinden çıkan taze malzeme ve özgün tariflerle hazırlanır.",
-    shortDescription: "Özel günlerinizin vazgeçilmez lezzeti",
-    gradient: "from-[#F0D5C5] to-[#E8B896]",
-    accentColor: "#C4762A",
-  },
-  {
-    id: "2",
-    name: "Adet Pastalar",
-    slug: "adet-pastalar",
-    description: "Dilimlere ayrılmış, dilediğiniz kadar alabildiğiniz pastalarımız. Hem vitrinimizde hem de siparişle sunulan adet pastalarımız, her gün taze olarak hazırlanır.",
-    shortDescription: "Dilediğiniz kadar, her gün taze",
-    gradient: "from-[#E8D5C5] to-[#D4B896]",
-    accentColor: "#A87B2F",
-  },
-  {
-    id: "3",
-    name: "Mini Lezzetler",
-    slug: "mini-lezzetler",
-    description: "Bir lokmalık mutluluk. Karşılaşmalarda, toplantılarda veya sadece kendinize bir ödül olarak tercih edebileceğiniz küçük ama özenle hazırlanmış lezzetler.",
-    shortDescription: "Bir lokmalık, tam anlamıyla özel",
-    gradient: "from-[#F0E5D5] to-[#E8D0A8]",
-    accentColor: "#C4962A",
-  },
-  {
-    id: "4",
-    name: "Kuru Pastalar",
-    slug: "kuru-pastalar",
-    description: "Günlük hayatın vazgeçilmezi, çayın yanında ya da yolculuklarda eşliğinde taşıyabileceğiniz kuru pastalar. Geleneksel tariflerden ilham alarak hazırlanan kurabiyeler, biscotti ve kurabiyeler.",
-    shortDescription: "Çayın yanında, her anın tadı",
-    gradient: "from-[#EAD8C0] to-[#D4C0A0]",
-    accentColor: "#8B5E3C",
-  },
-  {
-    id: "5",
-    name: "Atıştırmalıklar",
-    slug: "atistirmaliklar",
-    description: "Kahve molasında, öğleden sonra bir pauzda veya misafirlerinize ikram etmek için ideal atıştırmalıklar. Tatlı ve tuzlu seçeneklerle zengin bir çeşitlilik.",
-    shortDescription: "Her anın tatlı molası",
-    gradient: "from-[#F5EAD5] to-[#E8D5B0]",
-    accentColor: "#7B4A2D",
-  },
-  {
-    id: "6",
-    name: "Börekler & Mayalılar",
-    slug: "borekler-ve-mayalilar",
-    description: "Sabah kahvaltısından öğle aralarına, geleneksel Türk börek ve çörek ustalarımızın elinden çıkan lezzetler. Her gün taze hazırlanan çeşitlerle.",
-    shortDescription: "Gelenekten gelen hamur işi lezzetleri",
-    gradient: "from-[#EAD5C0] to-[#D8C0A0]",
-    accentColor: "#6B4423",
-  },
-  {
-    id: "7",
-    name: "Kekler",
-    slug: "kekler",
-    description: "Sade kekten meyveli, çikolatalı ve özel kaplama seçeneklerine uzanan geniş kek yelpazemiz. Her biri taze malzeme ve sevgiyle pişirilir.",
-    shortDescription: "Sıcacık fırından, her gün taze",
-    gradient: "from-[#F0D8D0] to-[#E8C0B0]",
-    accentColor: "#6B2737",
-  },
-  {
-    id: "8",
-    name: "Şerbetli Tatlılar",
-    slug: "serbetli-tatlilar",
-    description: "Baklava, kadayıf ve Osmanlı mutfağından ilham alan şerbetli tatlılar. Geleneksel tariflere sadık kalarak, en kaliteli malzemelerle hazırlanan lezzetler.",
-    shortDescription: "Osmanlı lezzet geleneğinin günümüzdeki yansıması",
-    gradient: "from-[#F0E0D5] to-[#E0C8B8]",
-    accentColor: "#A87B2F",
-  },
-  {
-    id: "9",
-    name: "Sütlü Tatlılar",
-    slug: "sutlu-tatlilar",
-    description: "Kazandibi, sütlaç, muhallebi ve daha fazlası. Geleneksel Türk sütlü tatlılarının zarif yorumları, her günü tatlılaştıran hafif ve kremsi lezzetler.",
-    shortDescription: "Geleneksel tarifler, modern dokunuş",
-    gradient: "from-[#F5EFEA] to-[#ECDDD0]",
-    accentColor: "#8B5E3C",
-  },
-  {
-    id: "10",
-    name: "Çikolatalar",
-    slug: "cikolatalar",
-    description: "El yapımı pralin, trüf ve çikolata koleksiyonumuz. Kutu hediyelik seçeneklerinden günlük şekerleme çeşitlerine kadar her damak zevkine hitap eden çikolatalar.",
-    shortDescription: "El yapımı, gönülden hediyeler",
-    gradient: "from-[#D8C0A8] to-[#C0A080]",
-    accentColor: "#3D2015",
-  },
-  {
-    id: "11",
-    name: "Özel Gün",
-    slug: "ozel-gun",
-    description: "Doğum günleri, nişanlar, düğünler, bebek şekeri, mezuniyet ve kurumsal etkinlikler için tasarlanan özel siparişler. Her özel anınız için kişiselleştirilmiş lezzetler.",
-    shortDescription: "Her kutlamanın en tatlı anı",
-    gradient: "from-[#F0E8D5] to-[#D4B896]",
-    accentColor: "#C4962A",
-  },
-];
+/**
+ * The categories a product can belong to: the sub-categories of the shared
+ * taxonomy (lib/catalog/taxonomy.ts), in display order. `slug` is the
+ * sub-category's permanent id — what a product's `categorySlug` holds.
+ */
+export const categories: Category[] = PRODUCT_SUB_CATEGORIES.map((c) => ({
+  id: c.id,
+  name: c.label,
+  slug: c.id,
+  description: c.description,
+  shortDescription: "",
+  gradient: c.gradient,
+  accentColor: "",
+}));
 
-export const products: Product[] = [
-  // Yaş Pastalar
-  {
-    id: "p1",
-    name: "Çikolatalı Çilekli Pasta",
-    categorySlug: "yas-pastalar",
-    categoryName: "Yaş Pastalar",
-    description: "Belçika çikolatası ganajı ve taze çilek dilimleriyle hazırlanan bu pasta, her katmanında ayrı bir lezzet sunar. Çikolata bisküvi tabanı, hafif krema dolgusu ve taze meyvelerle tamamlanan zarif bir sunum.",
-    shortDescription: "Belçika çikolatası ve taze çilek dilimleriyle",
-    tags: ["çikolatalı", "meyveli", "kutlama"],
-    isFeatured: true,
-    isSpecialOccasion: true,
-    gradient: "from-[#E8C5B5] to-[#D4A898]",
-    price: "₺780",
-  },
-  {
-    id: "p2",
-    name: "Vanilyalı Profiterol Pastası",
-    categorySlug: "yas-pastalar",
-    categoryName: "Yaş Pastalar",
-    description: "Fransız pâte à choux hamuru üzerine vanilya kreması ve çikolata sosu ile hazırlanan bu pasta, katmanların arasındaki uyumlu denge ile öne çıkar.",
-    shortDescription: "Fransız ustalığıyla vanilya ve çikolata",
-    tags: ["vanilyalı", "çikolatalı", "özel"],
-    isFeatured: true,
-    gradient: "from-[#F0E0D0] to-[#E8CDB5]",
-    price: "₺720",
-  },
-  {
-    id: "p3",
-    name: "Meyveli Mousse Pasta",
-    categorySlug: "yas-pastalar",
-    categoryName: "Yaş Pastalar",
-    description: "Mango, çilek ve frambuaz gibi tropikal meyvelerin hafif mousse kremasıyla buluştuğu, nefis bir yaz pastası.",
-    shortDescription: "Hafif mousse, tropikal meyve karışımı",
-    tags: ["meyveli", "hafif", "yaz"],
-    gradient: "from-[#F0D8C8] to-[#E8C8B0]",
-  },
-  {
-    id: "p4",
-    name: "Karamelli Fındıklı Pasta",
-    categorySlug: "yas-pastalar",
-    categoryName: "Yaş Pastalar",
-    description: "Türk fındığı ve taze karamel sosuyla hazırlanan, ağzınızda eriyen pastamız. Her dilimde hem gevrek hem de kremsi dokular.",
-    shortDescription: "Türk fındığı ve taze karamel sosu",
-    tags: ["fındıklı", "karamelli", "zengin"],
-    isFeatured: true,
-    gradient: "from-[#E8D0B0] to-[#D4B890]",
-    price: "₺760",
-  },
-  // Mini Lezzetler
-  {
-    id: "p5",
-    name: "Çikolatalı Macaron",
-    categorySlug: "mini-lezzetler",
-    categoryName: "Mini Lezzetler",
-    description: "Paris usulü, badem unu ile hazırlanmış, içi Belçika çikolata ganajı dolu macaronlar. Her renk ayrı bir tat profili taşır.",
-    shortDescription: "Paris usulü badem unu macaronlar",
-    tags: ["çikolatalı", "Fransız", "hediye"],
-    isFeatured: true,
-    gradient: "from-[#E8D5C5] to-[#D5C0B0]",
-    price: "₺45 / adet",
-  },
-  {
-    id: "p6",
-    name: "Tiramisu Shot",
-    categorySlug: "mini-lezzetler",
-    categoryName: "Mini Lezzetler",
-    description: "Maskarpone kreması, espresso emdirilmiş bisküvi ve kakao tozu ile tek servislik tiramisu. İtalyan tatlı geleneğinin Funda yorumu.",
-    shortDescription: "İtalyan tiramisu, tek servislik",
-    tags: ["kahveli", "kremali", "İtalyan"],
-    isFeatured: true,
-    gradient: "from-[#E0D0C0] to-[#CDBBA8]",
-    price: "₺95",
-  },
-  {
-    id: "p7",
-    name: "Cheesecake Bite",
-    categorySlug: "mini-lezzetler",
-    categoryName: "Mini Lezzetler",
-    description: "New York cheesecake tabanından ilham alınarak hazırlanan bu minik lezzetler, bisküvi tabanı ve krem peynir dolgusuyla tam bir minyatür cheesecake.",
-    shortDescription: "Minyatür New York cheesecake",
-    tags: ["peynirli", "bisküvili", "kremali"],
-    gradient: "from-[#F5EFE8] to-[#EDE0D0]",
-  },
-  // Kuru Pastalar
-  {
-    id: "p8",
-    name: "Tereyağlı Bademli Kurabiye",
-    categorySlug: "kuru-pastalar",
-    categoryName: "Kuru Pastalar",
-    description: "Taze çekilmiş badem unuyla yapılan, ağzınızda dağılan tereyağlı kurabiyeler. Çay saatinin en değerli arkadaşı.",
-    shortDescription: "Ağzınızda dağılan, tereyağlı lezzet",
-    tags: ["bademli", "tereyağlı", "çay yanı"],
-    isFeatured: true,
-    gradient: "from-[#EAD8C0] to-[#D8C5A8]",
-    price: "₺420 / kg",
-  },
-  {
-    id: "p9",
-    name: "Şekerpare",
-    categorySlug: "kuru-pastalar",
-    categoryName: "Kuru Pastalar",
-    description: "Geleneksel Türk mutfağının sevilen lezzeti şekerpare. Üzerine sürülen fıstıkla daha da zenginleşen tarifimiz.",
-    shortDescription: "Geleneksel tarif, üstüne fıstıklı",
-    tags: ["geleneksel", "fıstıklı", "tatlı"],
-    gradient: "from-[#E8D5B5] to-[#D8C0A0]",
-  },
-  // Şerbetli Tatlılar
-  {
-    id: "p10",
-    name: "Sade Baklava",
-    categorySlug: "serbetli-tatlilar",
-    categoryName: "Şerbetli Tatlılar",
-    description: "40 kat yufkadan oluşan, içi antep fıstığı dolu geleneksel baklavamız. Özel şerbeti ve çıtır katmanlarıyla Osmanlı mutfağının simgesi.",
-    shortDescription: "40 kat yufka, antep fıstığı dolgu",
-    tags: ["geleneksel", "fıstıklı", "şerbetli"],
-    isFeatured: true,
-    gradient: "from-[#F0E0C8] to-[#E0CCA8]",
-  },
-  {
-    id: "p11",
-    name: "Fındıklı Kadayıf",
-    categorySlug: "serbetli-tatlilar",
-    categoryName: "Şerbetli Tatlılar",
-    description: "Tel kadayıfın içinde Türk fındığı ve taze kaymak. Altın rengi şerbetiyle ıslatılmış kadayıf, her lokması dolu dolu bir lezzet.",
-    shortDescription: "Tel kadayıf, fındık ve taze kaymak",
-    tags: ["fındıklı", "şerbetli", "geleneksel"],
-    gradient: "from-[#E8D8C0] to-[#D8C5A5]",
-  },
-  // Sütlü Tatlılar
-  {
-    id: "p12",
-    name: "Kazandibi",
-    categorySlug: "sutlu-tatlilar",
-    categoryName: "Sütlü Tatlılar",
-    description: "Geleneksel Osmanlı mutfağından gelen bu kremsi tatlı, tabanındaki karamelize tabakası ve yumuşak kıvamıyla ayrı bir deneyim sunar.",
-    shortDescription: "Karamelize tabanlı geleneksel Osmanlı tatlısı",
-    tags: ["kremali", "geleneksel", "sütlü"],
-    isFeatured: true,
-    gradient: "from-[#F5EFEA] to-[#EDE0D5]",
-  },
-  // Çikolatalar
-  {
-    id: "p13",
-    name: "El Yapımı Trüf Çikolata",
-    categorySlug: "cikolatalar",
-    categoryName: "Çikolatalar",
-    description: "Kakao oranı yüksek Belçika çikolatası ve taze krema ile hazırlanan el yapımı trüf çikolatalar. Kutularda hediyelik seçenekleriyle.",
-    shortDescription: "Belçika çikolatası, el yapımı trüf",
-    tags: ["hediye", "el yapımı", "premium"],
-    isFeatured: true,
-    gradient: "from-[#D8C0A8] to-[#C0A080]",
-  },
-  {
-    id: "p14",
-    name: "Pralinli Çikolata Kutusu",
-    categorySlug: "cikolatalar",
-    categoryName: "Çikolatalar",
-    description: "12 çeşit pralin ve ganaj dolgulu çikolata içeren özel hediyelik kutu. Her biri özenle seçilmiş çikolata türleri ve aromalar.",
-    shortDescription: "12 çeşit pralin, özel hediyelik kutu",
-    tags: ["hediye", "pralinli", "premium"],
-    gradient: "from-[#D0B8A0] to-[#B8A085]",
-  },
-  // Özel Gün
-  {
-    id: "p15",
-    name: "Nişan Pastası",
-    categorySlug: "ozel-gun",
-    categoryName: "Özel Gün",
-    description: "İki katlı, çiçek ve altın detaylarla süslenmiş nişan pastası. Özel gün anılarınızı taçlandıracak kişiselleştirilmiş tasarım.",
-    shortDescription: "İki katlı, çiçek ve altın süslemeler",
-    tags: ["nişan", "özel tasarım", "hediye"],
-    isSpecialOccasion: true,
-    gradient: "from-[#F0E8D5] to-[#E8D4B5]",
-  },
-  {
-    id: "p16",
-    name: "Doğum Günü Koleksiyonu",
-    categorySlug: "ozel-gun",
-    categoryName: "Özel Gün",
-    description: "Her yaş için kişiselleştirilebilen doğum günü pastaları. Çocuktan yetişkine, sade yorumdan karmaşık tasarıma geniş bir yelpaze.",
-    shortDescription: "Her yaş için kişiselleştirilebilen",
-    tags: ["doğum günü", "kişiselleştirilebilir", "her yaş"],
-    isSpecialOccasion: true,
-    isFeatured: true,
-    gradient: "from-[#F0E0D0] to-[#E8CDB8]",
-  },
-  // Börekler
-  {
-    id: "p17",
-    name: "Su Böreği",
-    categorySlug: "borekler-ve-mayalilar",
-    categoryName: "Börekler & Mayalılar",
-    description: "Haşlanmış yufkalar, peynir ve maydanoz iç harcı ile hazırlanan ev yapımı su böreği. Her sabah taze pişirilir.",
-    shortDescription: "Ev yapımı, her sabah taze pişirilir",
-    tags: ["geleneksel", "peynirli", "sabah"],
-    gradient: "from-[#EAD5C0] to-[#D8C0A0]",
-  },
-  // Kekler
-  {
-    id: "p18",
-    name: "Portakallı Mermer Kek",
-    categorySlug: "kekler",
-    categoryName: "Kekler",
-    description: "Taze portakal kabuğu rendesiyle aromalandırılan, çikolatalı ve vanilyalı mermer deseniyle hazırlanan kek. Her dilimde farklı bir tat katmanı.",
-    shortDescription: "Taze portakal kabuğu, mermer desenli",
-    tags: ["portakallı", "çikolatalı", "taze"],
-    isFeatured: true,
-    gradient: "from-[#F0D8C8] to-[#E8C8B0]",
-  },
-];
+/**
+ * The demo products that lived here (p1–p18) were removed when the real
+ * products arrived (2026-12-17; copy in funda1959-urun-yedek-2026-12-17).
+ * Every product now comes from the database (`catalog_products`): with no
+ * database read the catalog is empty — no demo product can come back.
+ * Old orders keep their own copy of name, size and price (order_items).
+ */
+export const products: Product[] = [];
 
 export const branches: Branch[] = [
   {
@@ -491,54 +216,58 @@ export type HomeCategory = {
   links: { label: string; href: string }[];
 };
 
-export const homeCategories: HomeCategory[] = [
+/** The four home cards: a main category of the taxonomy each, its sub-categories as the card's options. */
+const HOME_CARDS: { mainId: string; name?: string; image: string; alt: string; before?: string[]; after?: { label: string; href: string }[]; alsoMains?: string[] }[] = [
   {
-    name: "Pastalar",
-    href: "/lezzetlerimiz/yas-pastalar",
+    mainId: "pastalar",
     image: "/products/yas-pastalar/cilekli-cikolatali-pasta.jpg",
     alt: "Çilek ve çikolata parçalarıyla süslenmiş çikolatalı yaş pasta",
-    links: [
-      { label: "Yaş Pastalar", href: "/lezzetlerimiz/yas-pastalar" },
-      { label: "Adet Pastalar", href: "/lezzetlerimiz/adet-pastalar" },
-      { label: "Özel Gün Pastaları", href: "/lezzetlerimiz/ozel-gun" },
-      { label: "Kutlama Pastanızı Bulun", href: "/ozel-gun" },
-    ],
+    after: [{ label: "Kutlama Pastanızı Bulun", href: "/ozel-gun" }],
   },
   {
-    name: "Çikolatalar",
-    href: "/lezzetlerimiz/cikolatalar",
+    mainId: "cikolatalar",
     image: "/products/cikolatalar/cikolatalar1-detay.jpg",
     alt: "Siyah kutuda el yapımı çikolatalar",
-    links: [
-      { label: "El Yapımı Trüf Çikolata", href: "/urunler/el-yapimi-truf-cikolata" },
-      { label: "Pralinli Çikolata Kutusu", href: "/urunler/pralinli-cikolata-kutusu" },
-      { label: "Hediye Seçkileri", href: "/hediyelikler" },
-    ],
+    after: [{ label: "Hediye Seçkileri", href: "/hediyelikler" }],
   },
   {
-    name: "Tatlılar",
-    href: "/lezzetlerimiz/tatlilar",
+    mainId: "tatlilar",
     image: "/products/sutlu-tatlilar/sutlu3.jpg",
     alt: "Cam kasede, üstü karamelize sütlü tatlı",
-    links: [
-      { label: "Sütlü Tatlılar", href: "/lezzetlerimiz/sutlu-tatlilar" },
-      { label: "Şerbetli Tatlılar", href: "/lezzetlerimiz/serbetli-tatlilar" },
-      { label: "Mini Lezzetler", href: "/lezzetlerimiz/mini-lezzetler" },
-      { label: "Kekler", href: "/lezzetlerimiz/kekler" },
-    ],
   },
   {
-    name: "Börekler",
-    href: "/lezzetlerimiz/borekler",
+    mainId: "borekler",
     image: "/products/borekler-ve-mayalilar/borek2.jpg",
     alt: "Mermer tabakta çıtır börekler",
-    links: [
-      { label: "Börekler & Mayalılar", href: "/lezzetlerimiz/borekler-ve-mayalilar" },
-      { label: "Atıştırmalıklar", href: "/lezzetlerimiz/atistirmaliklar" },
-      { label: "Kuru Pastalar", href: "/lezzetlerimiz/kuru-pastalar" },
-    ],
+    alsoMains: ["mayalilar-ve-ekmekler", "kuru-pastalar"],
   },
 ];
+
+/**
+ * The home page's category cards, from the shared taxonomy. `visible`: the
+ * listings that have products (null = not known: everything shown); an empty
+ * category is never offered.
+ */
+export function homeCategories(visible: ReadonlySet<string> | null): HomeCategory[] {
+  const shown = (slug: string) => !visible || visible.has(slug);
+  return HOME_CARDS.filter((c) => shown(mainCategory(c.mainId)!.slug)).map((c) => {
+    const main = mainCategory(c.mainId)!;
+    return {
+      name: c.name ?? main.label,
+      href: `/lezzetlerimiz/${main.slug}`,
+      image: c.image,
+      alt: c.alt,
+      links: [
+        ...PRODUCT_SUB_CATEGORIES.filter((s) => s.mainId === main.id && shown(s.slug)).map((s) => ({ label: s.label, href: `/lezzetlerimiz/${s.slug}` })),
+        ...(c.alsoMains ?? [])
+          .map((id) => mainCategory(id)!)
+          .filter((m) => shown(m.slug))
+          .map((m) => ({ label: m.label, href: `/lezzetlerimiz/${m.slug}` })),
+        ...(c.after ?? []),
+      ],
+    };
+  });
+}
 
 /* Homepage — Hediyelik Seçimler / Sevdiklerinize Funda'dan */
 export const giftHeroImage = imageFromFolders(["cikolatalar", "kuru-pastalar", "atistirmaliklar"], 0);
@@ -624,8 +353,11 @@ export type ProductDetail = CatalogProduct & {
   maxCakeMessageLength: number | null;
   availableDeliveryTypes: DeliveryType[];
   extraOptions: string[];
+  /** the older free-text allergen note (code sample data / panel field), shown as a warning when no new one exists */
   allergens: string;
   ingredients: string;
+  /** structured allergen information Merkez entered (0018); null or status "unknown" = not entered yet */
+  allergenInfo: AllergenInfo | null;
   storageInfo: string;
   deliveryInfo: string;
   quantityEnabled: boolean;
@@ -642,70 +374,44 @@ export const deliveryTimeSlots = [
 
 /* sizes, smallest first: [id, label] */
 const SERVING: [string, string][] = [["4-6", "4–6 Kişilik"], ["8-10", "8–10 Kişilik"], ["12-15", "12–15 Kişilik"], ["15-20", "15–20 Kişilik"]];
-const WEIGHT: [string, string][] = [["500g", "500 g"], ["1kg", "1 kg"], ["1.5kg", "1.5 kg"]];
+/**
+ * A product sold by weight stores its 1 kg price only; 500 g and 750 g are
+ * worked out from it (lib/catalog/weight.ts). 1.5 kg is no longer sold.
+ */
+const WEIGHT: [string, string][] = [[KG_KEY, "1 kg"]];
 const PACK: [string, string][] = [["6", "6'lı"], ["12", "12'li"], ["24", "24'lü"]];
-const sized = (kinds: [string, string][], prices: number[]): ProductVariant[] =>
-  prices.map((price, i) => ({ id: kinds[i][0], label: kinds[i][1], price }));
+/** Size prices of code products (none since the demo products were removed; panel products carry their own). */
+const SIZE_PRICES: Record<string, ProductVariant[]> = {};
 
 /**
- * Size prices (SUPABASE_PLAN.md, D20): every size has its own price and Merkez
- * changes them one by one — no multiplier. These are the prices the site
- * showed while sizes were still derived from a base price × category
- * multiplier, kept unchanged as the starting values; a stored price
- * (`product_prices`, key = size id) replaces one size. Smallest size first.
+ * How a product's sizes are chosen: its category's kind, or — for a product
+ * with its own size names in a category without sizes (local Excel preview) —
+ * "weight" when every name is a weight, else "pack". "none": a single price.
  */
-const SIZE_PRICES: Record<string, ProductVariant[]> = {
-  p1: sized(SERVING, [780, 1050, 1450]),
-  p2: sized(SERVING, [720, 970, 1330, 1730]),
-  p3: sized(SERVING, [740, 1000, 1370, 1780]),
-  p4: sized(SERVING, [760, 1030, 1410, 1820]),
-  p8: sized(WEIGHT, [230, 420, 610]),
-  p9: sized(WEIGHT, [200, 360, 520]),
-  p10: sized(WEIGHT, [350, 640, 930]),
-  p11: sized(WEIGHT, [310, 560, 810]),
-  // D21: the struck-through ₺580 belongs to the 12'li pack only
-  p13: [
-    { id: "6", label: "6'lı", price: 260 },
-    { id: "12", label: "12'li", price: 520, oldPrice: "₺580" },
-    { id: "24", label: "24'lü", price: 990 },
-  ],
-  p14: sized(PACK, [450, 890, 1690]),
-  p15: sized(SERVING, [1450, 1960, 2680, 3480]),
-  p16: sized(SERVING, [950, 1280, 1760, 2280]),
-};
-
-export function variantKindFor(categorySlug: string): VariantKind {
-  if (["yas-pastalar", "ozel-gun"].includes(categorySlug)) return "serving";
-  if (["kuru-pastalar", "serbetli-tatlilar"].includes(categorySlug)) return "weight";
-  if (categorySlug === "cikolatalar") return "pack";
-  return "none";
+export function productVariantKind(product: Pick<CatalogProduct, "id" | "categorySlug">): VariantKind {
+  const variants = productSizes(product);
+  if (variants.length === 0) return "none";
+  // a 1 kg price: sold by weight, whatever the category (with other options too: "Seçenekler")
+  if (sellsByWeight(variants)) return "weight";
+  const kind = variantKindFor(product.categorySlug);
+  if (kind !== "none") return kind;
+  return variants.every((v) => /\b(k?g|gr)\b/i.test(v.label)) ? "weight" : "pack";
 }
 
-/** The sizes each kind offers, smallest first — a product added in the panel (D45) picks from these. */
+/** The size kind of a category (an older category value reads as its new sub-category). */
+export function variantKindFor(categorySlug: string): VariantKind {
+  const id = productCategoryId(categorySlug);
+  return id ? (subCategory(id)?.sizeKind ?? "none") : "none";
+}
+
+/** The sizes each kind offers, smallest first — a product added in the panel (D45) picks from these (weight: the 1 kg price). */
 export const SIZE_OPTIONS: Record<Exclude<VariantKind, "none">, { id: string; label: string }[]> = {
   serving: SERVING.map(([id, label]) => ({ id, label })),
   weight: WEIGHT.map(([id, label]) => ({ id, label })),
   pack: PACK.map(([id, label]) => ({ id, label })),
 };
 
-const productDetailMeta: Record<string, ProductDetailMeta> = {
-  p1: {
-    longDescription:
-      "Yoğun çikolata kreması, taze çilekler ve yumuşak pandispanya ile hazırlanan Funda klasiklerinden. Belçika çikolatası ganajıyla kaplanır; her katmanında taze meyve dilimleri bulunur. Doğum günü ve kutlamaların vazgeçilmezi.",
-    maxCakeMessageLength: 40,
-    availableDeliveryTypes: ["address", "pickup"],
-    extraOptions: ["Mum Ekle", "Doğum Günü Kartı", "Hediye Notu"],
-    allergens: "Gluten, süt ürünü, yumurta ve fındık içerebilir.",
-    ingredients:
-      "Pandispanya (buğday unu, yumurta, şeker), çikolatalı krema, taze çilek, Belçika çikolatası ganajı, krem şanti.",
-    storageInfo:
-      "+2 / +4 °C arasında buzdolabında saklayınız. Hazırlandığı gün tüketilmesi önerilir, en geç 2 gün içinde tüketiniz.",
-    deliveryInfo:
-      "Ürün seçtiğiniz şubede mevcutsa bugün için de sipariş verebilirsiniz; seçilebilecek tarih ve saatler adres veya mağaza seçiminizden sonra gösterilir. Adrese teslim ve mağazadan teslim seçenekleri mevcuttur.",
-    quantityEnabled: false,
-    relatedProductIds: ["p2", "p4", "p18", "p16"],
-  },
-};
+const productDetailMeta: Record<string, ProductDetailMeta> = {};
 
 /** The sizes a product sells in with their catalog prices, smallest first ([] = a single price). */
 export function productSizes(product: Pick<CatalogProduct, "id">): ProductVariant[] {
@@ -718,26 +424,7 @@ export function productSizes(product: Pick<CatalogProduct, "id">): ProductVarian
 
 const ALL_BRANCHES = ["gop", "panora", "incek"];
 
-const catalogMeta: Record<string, CatalogMeta> = {
-  p1: { priceValue: 780, isBestSeller: true, customizable: true, servingOptions: ["8–10 Kişilik"], occasions: ["kutlama", "kisiye-ozel"], features: ["Yazı Eklenebilir", "Kişiselleştirilebilir"], availableBranches: ALL_BRANCHES },
-  p2: { priceValue: 720, servingOptions: ["8–10 Kişilik"], occasions: ["kutlama"], features: ["Yazı Eklenebilir"], availableBranches: ALL_BRANCHES },
-  p3: { priceValue: 740, isNew: true, servingOptions: ["4–6 Kişilik"], occasions: ["kutlama"], availableBranches: ["gop", "panora"] },
-  p4: { priceValue: 760, servingOptions: ["12–15 Kişilik"], occasions: ["dogum-gunu", "kutlama"], availableBranches: ALL_BRANCHES },
-  p5: { priceValue: 45, isGift: true, availableBranches: ALL_BRANCHES },
-  p6: { priceValue: 95, availableBranches: ALL_BRANCHES },
-  p7: { priceValue: 85, isNew: true, availableBranches: ["gop", "incek"] },
-  p8: { priceValue: 420, isBestSeller: true, weightOptions: ["500 g", "1 kg"], availableBranches: ALL_BRANCHES },
-  p9: { priceValue: 360, weightOptions: ["1 kg"], availableBranches: ALL_BRANCHES },
-  p10: { priceValue: 640, isBestSeller: true, weightOptions: ["500 g", "1 kg"], availableBranches: ALL_BRANCHES },
-  p11: { priceValue: 560, weightOptions: ["1 kg"], availableBranches: ["gop", "panora"] },
-  p12: { priceValue: 120, availableBranches: ALL_BRANCHES },
-  p13: { priceValue: 520, isBestSeller: true, isGift: true, availableBranches: ALL_BRANCHES },
-  p14: { priceValue: 890, isNew: true, isGift: true, availableBranches: ["gop", "panora"] },
-  p15: { priceValue: 1450, customizable: true, servingOptions: ["15+ Kişilik"], occasions: ["dugun-nisan", "kisiye-ozel"], features: ["Özel Tasarım", "Kişiselleştirilebilir", "Yazı Eklenebilir"], availableBranches: ["gop", "incek"] },
-  p16: { priceValue: 950, isBestSeller: true, customizable: true, isGift: true, servingOptions: ["8–10 Kişilik"], occasions: ["dogum-gunu", "kisiye-ozel"], features: ["Kişiselleştirilebilir", "Yazı Eklenebilir", "Fotoğraflı Pasta"], availableBranches: ALL_BRANCHES },
-  p17: { priceValue: 280, weightOptions: ["1 kg"], availableBranches: ALL_BRANCHES },
-  p18: { priceValue: 240, oldPrice: "₺290", isBestSeller: true, availableBranches: ALL_BRANCHES },
-};
+const catalogMeta: Record<string, CatalogMeta> = {};
 
 const categoryImageIndex = new Map<string, number>();
 
@@ -762,12 +449,12 @@ export const catalogProducts: CatalogProduct[] = products.map((p) => {
 /* ---------------------------------------------------------------------------
  * Products added in the admin panel (D45) — published ones only
  *
- * The 18 products above stay in code with their ids. Products Merkez adds
+ * There are no code products any more (see `products`). Products Merkez adds
  * live in the database (`catalog_products`, 0013); the server loads the
  * PUBLISHED ones (never drafts or unpublished ones) and registers them here
  * (`setPublishedProducts`), and pages hand the same list to the browser, so
  * every listing, search, detail page and order check sees one catalog:
- * `allCatalogProducts()`. Nothing registered -> exactly the code catalog.
+ * `allCatalogProducts()`. Nothing registered -> an empty catalog.
  * ------------------------------------------------------------------------- */
 
 /** A published product from the database, as the storefront needs it (no audit fields). */
@@ -780,8 +467,12 @@ export type PublishedProduct = {
   shortDescription: string;
   /** public image address, or null (gradient placeholder) */
   imageUrl: string | null;
-  /** catalog prices: one per size id (smallest first), or a single `{ key: "" }` */
-  sizes: { key: string; price: number }[];
+  /**
+   * catalog prices: one per size id (smallest first), or a single `{ key: "" }`.
+   * `label`: the product's own size name, when it isn't one of the category's
+   * sizes (only the local Excel preview sets it; database products never do).
+   */
+  sizes: { key: string; price: number; label?: string }[];
   /** only what Merkez entered — null when nothing was entered (never generated) */
   allergens: string | null;
   /** the customer may write a message on it (pasta yazısı) */
@@ -792,11 +483,21 @@ export type PublishedProduct = {
   /** branch -> active (true) / passive (false), until the branch's own stock rows exist */
   branchStock: Record<string, boolean>;
   updatedAt: string;
+  /**
+   * A listing page's copy (`getListingData`): the description, allergen note
+   * and branch stock are left out (cards never show them). Part of the
+   * registry key, so a page with the full product registers it again.
+   */
+  listingOnly?: true;
 };
 
+/** Per product: its active label, ingredients and allergen information (0018), as the storefront shows them. */
+export type StorefrontExtras = Record<string, { label: string | null; ingredients: string | null; allergens: AllergenInfo }>;
+
 type AddedCatalog = {
-  /** published products + hidden code products: changes when either does */
+  /** published products + hidden code products + extras: changes when any does */
   key: string;
+  extras: StorefrontExtras;
   published: Map<string, PublishedProduct>;
   products: CatalogProduct[];
   /** code products Merkez took off the site ("Yayında" unticked, D48) */
@@ -825,20 +526,55 @@ export function isCodeProductSlug(slug: string): boolean {
 }
 
 function addedSizesOf(p: PublishedProduct): ProductVariant[] {
+  // a former key of the 1 kg price ("kg", before 2026-12-18) reads as "1kg"
+  const sizes = p.sizes.filter((s) => s.key !== "").map((s) => ({ ...s, key: currentSizeKey(s.key) }));
+  // the product's own size names (local Excel preview): as listed, then the gram options
+  if (sizes.some((s) => s.label)) return withWeightOptions(sizes.map((s) => ({ id: s.key, label: s.label ?? s.key, price: s.price })));
   const kind = variantKindFor(p.categorySlug);
-  if (kind === "none") return [];
-  const prices = new Map(p.sizes.map((s) => [s.key, s.price]));
-  return SIZE_OPTIONS[kind].filter((o) => prices.has(o.id)).map((o) => ({ id: o.id, label: o.label, price: prices.get(o.id)! }));
+  const prices = new Map(sizes.map((s) => [s.key, s.price]));
+  const listed: ProductVariant[] = kind === "none" ? [] : SIZE_OPTIONS[kind].filter((o) => prices.has(o.id)).map((o) => ({ id: o.id, label: o.label, price: prices.get(o.id)! }));
+  // a 1 kg price sells by weight in any category
+  if (prices.has(KG_KEY) && !listed.some((o) => o.id === KG_KEY)) listed.push({ id: KG_KEY, label: "1 kg", price: prices.get(KG_KEY)! });
+  // an older weight product priced at 500 g only (no 1 kg price to work from): offered as it is
+  if (kind === "weight" && !prices.has(KG_KEY) && prices.has("500g")) listed.push({ id: "500g", label: "500 g", price: prices.get("500g")! });
+  return withWeightOptions(listed);
+}
+
+/** "₺1.350", "₺562,50" — kuruş shown only when there are any (lib/cart-utils formatTL) */
+function tl(n: number): string {
+  const v = Math.round(n * 100) / 100;
+  const digits = Number.isInteger(v) ? 0 : 2;
+  return `₺${v.toLocaleString("tr-TR", { minimumFractionDigits: digits, maximumFractionDigits: 2 })}`;
+}
+
+/** a short, stable fingerprint of the extras (part of the registry key) */
+function extrasKey(extras: StorefrontExtras): string {
+  const text = JSON.stringify(Object.keys(extras).sort().map((k) => [k, extras[k]]));
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  return `${text.length}:${(h >>> 0).toString(36)}`;
+}
+
+function withLabel(p: CatalogProduct, extras: StorefrontExtras): CatalogProduct {
+  const label = extras[p.id]?.label ?? undefined;
+  if (label === p.label) return p;
+  const next = { ...p };
+  if (label) next.label = label;
+  else delete next.label;
+  return next;
 }
 
 function toCatalogProduct(p: PublishedProduct): CatalogProduct {
-  const category = categories.find((c) => c.slug === p.categorySlug);
-  const smallest = addedSizesOf(p)[0];
+  // an older category value (before the 2026-12-18 taxonomy) reads as its new sub-category
+  const categorySlug = productCategoryId(p.categorySlug) ?? p.categorySlug;
+  const category = categories.find((c) => c.slug === categorySlug);
+  const sizes = addedSizesOf(p);
+  const smallest = sizes[0];
   const priceValue = smallest?.price ?? p.sizes.find((s) => s.key === "")?.price ?? 0;
   return {
     id: p.id,
     name: p.name,
-    categorySlug: p.categorySlug,
+    categorySlug,
     categoryName: category?.name ?? "",
     description: p.shortDescription,
     shortDescription: p.shortDescription,
@@ -852,8 +588,9 @@ function toCatalogProduct(p: PublishedProduct): CatalogProduct {
     availableBranches: ALL_BRANCHES,
     slug: p.slug,
     cardPrice: priceValue,
-    displayPrice: `₺${priceValue.toLocaleString("tr-TR")}`,
-    image: p.imageUrl,
+    displayPrice: tl(priceValue),
+    ...(smallest && sellsByWeight(sizes) ? { cardUnit: smallest.label } : {}),
+    image: p.imageUrl ?? PRODUCT_PLACEHOLDER_IMAGE,
   };
 }
 
@@ -863,7 +600,7 @@ function isStorefrontProduct(p: PublishedProduct): boolean {
     /^n[0-9a-f]{12}$/.test(p.id) &&
     !codeIds.has(p.id) &&
     !codeSlugs.has(p.slug) &&
-    categories.some((c) => c.slug === p.categorySlug) &&
+    productCategoryId(p.categorySlug) !== null &&
     p.sizes.length > 0
   );
 }
@@ -872,22 +609,35 @@ function isStorefrontProduct(p: PublishedProduct): boolean {
  * Registers the published products (server: after each read; browser: from
  * the page). The same list twice is a no-op, so listings keep their identity.
  */
-export function setPublishedProducts(list: PublishedProduct[], hiddenCodeIds: string[] = hiddenProductIds()): void {
+export function setPublishedProducts(
+  list: PublishedProduct[],
+  hiddenCodeIds: string[] = hiddenProductIds(),
+  extras: StorefrontExtras = storefrontExtras(),
+): void {
   const usable = list.filter(isStorefrontProduct);
   const hidden = [...new Set(hiddenCodeIds.filter((id) => codeIds.has(id)))].sort();
-  const key = `${usable.map((p) => `${p.id}@${p.updatedAt}`).join("|")}#${hidden.join(",")}`;
-  if ((addedCatalog()?.key ?? "#") === key) return;
-  const products = usable.map(toCatalogProduct);
+  const xKey = Object.keys(extras).length > 0 ? extrasKey(extras) : "";
+  const key = `${usable.map((p) => `${p.id}@${p.updatedAt}${p.listingOnly ? "~" : ""}`).join("|")}#${hidden.join(",")}#${xKey}`;
+  if ((addedCatalog()?.key ?? "##") === key) return;
+  const labelled = xKey !== "";
+  const products = usable.map((p) => withLabel(toCatalogProduct(p), extras));
+  const code = labelled ? catalogProducts.map((p) => withLabel(p, extras)) : catalogProducts;
   const hiddenSet = new Set(hidden);
-  const visibleCode = hidden.length > 0 ? catalogProducts.filter((p) => !hiddenSet.has(p.id)) : catalogProducts;
+  const visibleCode = hidden.length > 0 ? code.filter((p) => !hiddenSet.has(p.id)) : code;
   (globalThis as unknown as { __fundaAddedCatalog?: AddedCatalog }).__fundaAddedCatalog = {
     key,
+    extras,
     published: new Map(usable.map((p) => [p.id, p])),
     products,
     hidden: hiddenSet,
-    all: products.length > 0 || hidden.length > 0 ? [...visibleCode, ...products] : catalogProducts,
-    withHidden: products.length > 0 ? [...catalogProducts, ...products] : catalogProducts,
+    all: products.length > 0 || hidden.length > 0 || labelled ? [...visibleCode, ...products] : catalogProducts,
+    withHidden: products.length > 0 || labelled ? [...code, ...products] : catalogProducts,
   };
+}
+
+/** The registered extras (labels, ingredients, allergens) — what pages hand to the browser. */
+export function storefrontExtras(): StorefrontExtras {
+  return addedCatalog()?.extras ?? {};
 }
 
 /** Code products currently off the site (D48). */
@@ -933,24 +683,7 @@ function addedProductSizes(id: string): ProductVariant[] {
 export const getCatalogProductBySlug = (slug: string) =>
   allCatalogProducts().find((p) => p.slug === slug);
 
-export type CatalogCategory = {
-  label: string;
-  slug: string;
-  sources: string[]; // product categorySlugs that roll up here
-};
-
-export const catalogCategories: CatalogCategory[] = [
-  { label: "Tümü", slug: "tumu", sources: [] },
-  { label: "Yaş Pastalar", slug: "yas-pastalar", sources: ["yas-pastalar", "ozel-gun"] },
-  { label: "Adet Pastalar", slug: "adet-pastalar", sources: ["adet-pastalar"] },
-  { label: "Tatlılar", slug: "tatlilar", sources: ["serbetli-tatlilar", "sutlu-tatlilar", "mini-lezzetler", "kekler"] },
-  { label: "Börekler", slug: "borekler", sources: ["borekler-ve-mayalilar", "atistirmaliklar"] },
-  { label: "Kuru Pastalar", slug: "kuru-pastalar", sources: ["kuru-pastalar"] },
-  { label: "Çikolatalar", slug: "cikolatalar", sources: ["cikolatalar"] },
-  { label: "Hediyelikler", slug: "hediyelikler", sources: [] }, // matched via isGift
-];
-
-/** Categories where cake-specific contextual filters apply. */
+/** Listings where the cake-only filters (occasion, serving size) apply. */
 export const cakeCatalogSlugs = ["yas-pastalar"];
 
 /** Contextual (pasta-only) filter: occasion. */
@@ -970,43 +703,38 @@ export const catalogServingOptions = [
   "15+ Kişilik",
 ];
 
+/**
+ * The products of a listing: "tumu" = all; a main category = every product of
+ * its sub-categories; a sub-category = its own products; Hediyelikler (and
+ * its sub-categories) = the gift-marked products. Unknown -> all.
+ */
 export function catalogProductsForCategory(slug: string): CatalogProduct[] {
   const all = allCatalogProducts();
   if (slug === "tumu") return all;
-  if (slug === "hediyelikler") return all.filter((p) => p.isGift);
-  const cat = catalogCategories.find((c) => c.slug === slug);
-  if (!cat) return all;
-  return all.filter((p) => cat.sources.includes(p.categorySlug));
+  const ref = listingRef(slug);
+  if (!ref) return all;
+  return all.filter((p) => inListing(ref, p.categorySlug, Boolean(p.isGift)));
 }
 
 /* ---------------------------------------------------------------------------
- * Listing routes — one taxonomy for /lezzetlerimiz and /lezzetlerimiz/[kategori]
+ * Listing routes — one taxonomy (lib/catalog/taxonomy.ts) for /lezzetlerimiz
+ * and /lezzetlerimiz/[kategori]
  * ------------------------------------------------------------------------- */
 
 export type CatalogListing = {
   slug: string;
   title: string;
   description: string;
-  /** catalog group highlighted in the category nav */
-  navSlug: string;
+  /** the main category this listing is or belongs to ("tumu" for all products) */
+  mainSlug: string;
+  /** the sub-category, when the listing is one */
+  subSlug: string | null;
   products: CatalogProduct[];
 };
 
-const GROUP_COPY: Record<string, { title: string; description: string }> = {
-  tatlilar: {
-    title: "Tatlılar",
-    description: "Sütlü ve şerbetli tatlılardan mini lezzetlere ve keklere, Funda'nın tatlı seçkisi.",
-  },
-  borekler: {
-    title: "Börekler & Mayalılar",
-    description: "Börekler, mayalılar ve tuzlu atıştırmalıklar; kahvaltıdan çay saatine Funda'nın tuzlu lezzetleri.",
-  },
-};
-
 /**
- * Resolves a listing URL slug: "tumu", a catalog group (yas-pastalar, tatlilar,
- * borekler, …) or a single data category (sutlu-tatlilar, mini-lezzetler, …).
- * Hediyelikler has its own page (/hediyelikler) and is not a listing route.
+ * Resolves a listing URL slug: "tumu", a main category (pastalar, tatlilar, …)
+ * or a sub-category (yas-pastalar, baklavalar, …). Null for anything else.
  */
 export function resolveCatalogListing(slug: string): CatalogListing | null {
   if (slug === "tumu") {
@@ -1014,41 +742,42 @@ export function resolveCatalogListing(slug: string): CatalogListing | null {
       slug,
       title: "Lezzetlerimiz",
       description: "Funda'nın günlük üretiminden kutlama pastalarına, tüm lezzetleri keşfedin.",
-      navSlug: "tumu",
+      mainSlug: "tumu",
+      subSlug: null,
       products: allCatalogProducts(),
     };
   }
-  const group = catalogCategories.find((c) => c.slug === slug && c.sources.length > 0);
-  if (group) {
-    const category = categories.find((c) => c.slug === slug);
-    const copy = GROUP_COPY[slug];
-    return {
-      slug,
-      title: copy?.title ?? category?.name ?? group.label,
-      description: copy?.description ?? category?.description ?? "",
-      navSlug: slug,
-      products: catalogProductsForCategory(slug),
-    };
-  }
-  const category = categories.find((c) => c.slug === slug);
-  if (!category) return null;
-  const parent = catalogCategories.find((c) => c.sources.includes(slug));
+  const ref = listingRef(slug);
+  if (!ref) return null;
   return {
     slug,
-    title: category.name,
-    description: category.description,
-    navSlug: parent?.slug ?? "tumu",
-    products: allCatalogProducts().filter((p) => p.categorySlug === slug),
+    title: ref.sub?.label ?? ref.main.label,
+    description: ref.sub?.description ?? ref.main.description,
+    mainSlug: ref.main.slug,
+    subSlug: ref.sub?.slug ?? null,
+    products: catalogProductsForCategory(slug),
   };
 }
 
 /** every slug /lezzetlerimiz/[kategori] can render */
-export const catalogListingSlugs: string[] = [
-  ...new Set([
-    ...catalogCategories.filter((c) => c.sources.length > 0).map((c) => c.slug),
-    ...categories.map((c) => c.slug),
-  ]),
-];
+export const catalogListingSlugs: string[] = ALL_LISTING_SLUGS;
+
+/**
+ * A celebration cake (cake finder, recommendations): a yaş or baton pasta, or
+ * a whole cheesecake (sold in sizes) — what "Yaş Pastalar" held before the
+ * 2026-12-18 categories.
+ */
+export function isCelebrationCake(p: Pick<CatalogProduct, "id" | "categorySlug">): boolean {
+  if (p.categorySlug === "yas-pastalar" || p.categorySlug === "baton-pastalar") return true;
+  return p.categorySlug === "cheesecake" && productSizes(p).length > 0;
+}
+
+/** A product's main category (label and address), from its sub-category. */
+export function productMainCategory(categorySlug: string): { slug: string; label: string } | null {
+  const sub = subCategory(categorySlug);
+  const main = sub ? mainCategory(sub.mainId) : undefined;
+  return main ? { slug: main.slug, label: main.label } : null;
+}
 
 /* ---------------------------------------------------------------------------
  * Product detail
@@ -1064,15 +793,22 @@ export function getProductDetail(slug: string): ProductDetail | undefined {
   const meta: ProductDetailMeta = added
     ? { allergens: added.allergens ?? "", ingredients: "", storageInfo: "", maxCakeMessageLength: added.cakeMessage ? 40 : undefined }
     : productDetailMeta[base.id] ?? {};
+  // ingredients and allergens Merkez entered (0018) come first; nothing is
+  // generated: a product without them says so on its page
+  const extra = storefrontExtras()[base.id];
   const variants = productSizes(base);
-  const kind = variants.length > 0 ? variantKindFor(base.categorySlug) : "none";
+  const kind = productVariantKind(base);
   const basePrice = base.priceValue;
 
   const all = allCatalogProducts();
+  // Benzer Lezzetler: the same sub-category first, then the rest of its main category
+  const mainId = subCategory(base.categorySlug)?.mainId;
   const relatedIds =
     meta.relatedProductIds ??
-    all
-      .filter((p) => p.categorySlug === base.categorySlug && p.id !== base.id)
+    [
+      ...all.filter((p) => p.categorySlug === base.categorySlug && p.id !== base.id),
+      ...all.filter((p) => p.categorySlug !== base.categorySlug && mainId !== undefined && subCategory(p.categorySlug)?.mainId === mainId),
+    ]
       .slice(0, 4)
       .map((p) => p.id);
 
@@ -1087,13 +823,15 @@ export function getProductDetail(slug: string): ProductDetail | undefined {
     basePrice,
     variants,
     longDescription: meta.longDescription ?? base.description,
-    images: meta.images ?? (base.image ? [base.image] : [base.gradient, base.gradient, base.gradient, base.gradient]),
+    // no photo: no stand-in picture (the page shows the Funda logo placeholder)
+    images: meta.images ?? (base.image ? [base.image] : []),
     imageLabels: ["Ön Görünüm", "Detay", "Kesit", "Servis"],
     maxCakeMessageLength: meta.maxCakeMessageLength ?? (base.customizable ? 40 : null),
     availableDeliveryTypes: meta.availableDeliveryTypes ?? ["address", "pickup"],
     extraOptions: meta.extraOptions ?? (kind === "serving" ? ["Mum Ekle", "Doğum Günü Kartı", "Hediye Notu"] : []),
-    allergens: meta.allergens ?? "Gluten, süt ürünü ve yumurta içerebilir.",
-    ingredients: meta.ingredients ?? base.shortDescription,
+    allergens: meta.allergens ?? "",
+    ingredients: extra?.ingredients ?? meta.ingredients ?? "",
+    allergenInfo: extra ? extra.allergens : null,
     storageInfo: meta.storageInfo ?? "Serin ve kuru bir yerde, doğrudan güneş ışığından uzakta saklayınız.",
     deliveryInfo:
       meta.deliveryInfo ??
@@ -1143,6 +881,6 @@ export function canQuickAddToCart(product: CatalogProduct): boolean {
   if (product.customizable) return false;
   if (product.servingOptions && product.servingOptions.length > 0) return false;
   if (product.weightOptions && product.weightOptions.length > 0) return false;
-  if (variantKindFor(product.categorySlug) !== "none") return false;
+  if (productVariantKind(product) !== "none") return false;
   return true;
 }

@@ -12,12 +12,15 @@ import { DeliveryAreaTable } from "@/components/admin/DeliveryAreaTable";
 import { refreshDeliveryFees } from "@/lib/delivery/fees-server";
 import { catalogProducts, catalogWithHidden, categories as catalogCategoriesData, hiddenProductIds, productSizes, SIZE_OPTIONS, variantKindFor } from "@/lib/data";
 import { refreshCatalog } from "@/lib/catalog/server";
+import { mainCategory, productCategoryId, subCategory } from "@/lib/catalog/taxonomy";
+import { gramsOf, isStoredPriceKey } from "@/lib/catalog/weight";
 import { getProduct, listProducts } from "@/lib/catalog/admin";
 import { isProductManagementOpen } from "@/lib/catalog/config";
 import { ProductNotReadyError, ProductStoreUnavailableError } from "@/lib/catalog/store";
 import { readHiddenProducts } from "@/lib/catalog/visibility";
 import { BRANCH_IDS, type AdminProduct } from "@/lib/catalog/types";
 import { ProductForm, type ProductFormCategory } from "@/components/admin/ProductForm";
+import { ProductExtrasEditor } from "@/components/admin/ProductExtrasEditor";
 import { ProductImport } from "@/components/admin/ProductImport";
 import {
   catalogPriceSuffix,
@@ -763,10 +766,18 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
       unit: sizes.length > 0 ? "" : catalogPriceSuffix(p),
       prices:
         sizes.length > 0
-          ? sizes.map((v) => ({ variantKey: v.id, size: v.label, catalogPrice: v.price, oldPrice: v.oldPrice ?? null, stored: stored.get(`${p.id}|${v.id}`) ?? null }))
+          ? sizes.map((v) =>
+              // 500 g / 750 g of a product sold by weight: worked out from its 1 kg price, not a price of its own
+              isStoredPriceKey(sizes, v.id)
+                ? { variantKey: v.id, size: v.label, catalogPrice: v.price, oldPrice: v.oldPrice ?? null, stored: stored.get(`${p.id}|${v.id}`) ?? null }
+                : { variantKey: v.id, size: v.label, catalogPrice: v.price, oldPrice: null, stored: null, derivedGrams: gramsOf(v.id) ?? undefined },
+            )
           : [{ variantKey: "", size: null, catalogPrice: p.priceValue, oldPrice: p.oldPrice ?? null, stored: stored.get(`${p.id}|`) ?? null }],
       published: isCode ? !hidden.has(p.id) : true,
-      panel: isCode ? null : { status: panelById.get(p.id)?.status ?? "published", editHref: editHref(p.id) },
+      panel: isCode
+        ? null
+        : { status: panelById.get(p.id)?.status ?? "published", editHref: editHref(p.id), noImage: panelById.has(p.id) && panelById.get(p.id)!.imageId === null },
+      extrasHref: isCode && managementOpen ? editHref(p.id) : null,
       priceLock: null,
     };
   });
@@ -775,11 +786,12 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
   for (const a of panelRead.list) {
     if (listedIds.has(a.id)) continue;
     const kind = a.categorySlug ? variantKindFor(a.categorySlug) : "none";
+    const categoryId = a.categorySlug ? productCategoryId(a.categorySlug) : null;
     const sizeLabel = (key: string) => (kind === "none" ? key : (SIZE_OPTIONS[kind].find((o) => o.id === key)?.label ?? key));
     priceProducts.push({
       productId: a.id,
       name: a.name,
-      category: catalogCategoriesData.find((c) => c.slug === a.categorySlug)?.name ?? "Kategori seçilmedi",
+      category: catalogCategoriesData.find((c) => c.slug === categoryId)?.name ?? "Kategori seçilmedi",
       unit: "",
       prices: a.sizes.map((s) => ({
         variantKey: s.key,
@@ -789,7 +801,8 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
         stored: stored.get(`${a.id}|${s.key}`) ?? null,
       })),
       published: a.status === "published",
-      panel: { status: a.status, editHref: editHref(a.id) },
+      panel: { status: a.status, editHref: editHref(a.id), noImage: a.imageId === null },
+      extrasHref: null,
       priceLock: "Fiyatlar ürün formunda (Düzenle).",
     });
   }
@@ -822,7 +835,7 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
       )}
       {managementOpen && hiddenRead?.tableMissing && (
         <p role="alert" className="mb-4 rounded-md border border-neutral-900 bg-neutral-50 px-3 py-2 text-[12.5px] font-medium text-neutral-900">
-          Yayın ayarı tablosu bu veritabanında henüz kurulmadı (migration 0014). Mevcut 18 ürünün “Yayında” tiki kaydedilemez:
+          Yayın ayarı tablosu bu veritabanında henüz kurulmadı (migration 0014). Koddaki ürünlerin “Yayında” tiki kaydedilemez:
           değiştirmeyi denerseniz tik eski hâline döner ve hata gösterilir. Bütün ürünler sitede görünmeye devam eder.
         </p>
       )}
@@ -842,7 +855,8 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
 function productFormOptions() {
   const categories: ProductFormCategory[] = catalogCategoriesData.map((c) => {
     const kind = variantKindFor(c.slug);
-    return { slug: c.slug, name: c.name, sizes: kind === "none" ? [] : SIZE_OPTIONS[kind] };
+    const group = mainCategory(subCategory(c.slug)?.mainId ?? "")?.label ?? "";
+    return { slug: c.slug, name: c.name, group, sizes: kind === "none" ? [] : SIZE_OPTIONS[kind] };
   });
   const branchNames = new Map(listBranches().map((b) => [b.id, b.name.replace("Funda 1959 ", "")]));
   return { categories, branches: BRANCH_IDS.map((id) => ({ id, name: branchNames.get(id) ?? id })) };
@@ -892,7 +906,7 @@ async function ProductNewSection({ scope }: { scope: AdminScope }) {
       <PageIntro>
         Yeni ürün önce taslak olarak kaydedilir; taslak sitede görünmez. Zorunlu alanlar tamamlanınca yayınlanır ve kategori, ürün sayfası,
         arama ve siparişte mevcut ürünler gibi kullanılır. Teslim tarihi ve saati şubedeki aktif/pasif stok durumuna göre belirlenir; hazırlık
-        süresi girilmez. Mevcut 18 ürün bu ekrandan değişmez.
+        süresi girilmez. Açıklama ve görsel isteğe bağlıdır; görseli olmayan ürünün yerinde sitede Funda logosu görünür.
       </PageIntro>
       {notice && (
         <p role="alert" className="mb-4 rounded-md border border-neutral-900 bg-neutral-50 px-3 py-2 text-[12.5px] font-medium text-neutral-900">
@@ -910,6 +924,32 @@ async function ProductNewSection({ scope }: { scope: AdminScope }) {
  * field. Merkez only, test data only. The 18 code products are not edited here.
  */
 async function ProductEditSection({ scope, id }: { scope: AdminScope; id: string | undefined }) {
+  // one of the 18 products in the code: only its ingredients, allergens and label are edited here (0018)
+  const codeProduct = id ? catalogProducts.find((p) => p.id === id) : undefined;
+  if (codeProduct) {
+    const open = isProductManagementOpen();
+    return (
+      <>
+        <BackToProducts />
+        <PageIntro>
+          {codeProduct.name} · {codeProduct.categoryName}. Bu üründe yalnızca içindekiler, alerjen bilgileri, ürün kodu ve ürün etiketi
+          düzenlenir; adı, fiyatı, görseli ve stoğu değişmez.
+        </PageIntro>
+        {!open && (
+          <p role="alert" className="mb-4 rounded-md border border-neutral-900 bg-neutral-50 px-3 py-2 text-[12.5px] font-medium text-neutral-900">
+            {PRODUCTS_CLOSED}
+          </p>
+        )}
+        <ProductExtrasEditor
+          productId={codeProduct.id}
+          productName={codeProduct.name}
+          description={codeProduct.shortDescription}
+          imageUrl={codeProduct.image?.startsWith("/") ? codeProduct.image : null}
+          canSave={open}
+        />
+      </>
+    );
+  }
   let product: AdminProduct | null = null;
   let notice: string | null = null;
   if (!isProductManagementOpen()) {

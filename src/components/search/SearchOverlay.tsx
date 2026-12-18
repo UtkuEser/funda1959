@@ -13,7 +13,7 @@ import {
 } from "@/lib/search";
 import { SearchResultItem } from "./SearchResultItem";
 import { applyPrice, type PriceMap } from "@/lib/pricing/prices";
-import { catalogVersion, setPublishedProducts, type PublishedProduct } from "@/lib/data";
+import { catalogVersion, setPublishedProducts, type PublishedProduct, type StorefrontExtras } from "@/lib/data";
 
 const DEBOUNCE_MS = 250;
 
@@ -83,10 +83,12 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
     if (!open) return;
     const ctrl = new AbortController();
     fetch("/api/prices", { signal: ctrl.signal })
-      .then((r) => r.json() as Promise<{ prices?: PriceMap; products?: PublishedProduct[]; hidden?: string[] }>)
+      .then((r) => r.json() as Promise<{ prices?: PriceMap; products?: PublishedProduct[]; hidden?: string[]; extras?: StorefrontExtras }>)
       .then((data) => {
         // published panel products (D45) join the browser's catalog, code products off the site (D48) leave it
-        if (Array.isArray(data.products)) setPublishedProducts(data.products, Array.isArray(data.hidden) ? data.hidden : []);
+        if (Array.isArray(data.products)) {
+          setPublishedProducts(data.products, Array.isArray(data.hidden) ? data.hidden : [], data.extras ?? {});
+        }
         setCatalogKey(catalogVersion());
         setPrices(data.prices ?? {});
       })

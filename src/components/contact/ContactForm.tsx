@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ExplicitConsent, KvkkNotice } from "@/components/legal/ConsentGroups";
 import {
   CONTACT_LIMITS,
   CONTACT_SUBJECTS,
@@ -32,6 +33,8 @@ const errorClass = "mt-1.5 font-sans text-xs text-burgundy";
 export function ContactForm({ open }: { open: boolean }) {
   const [values, setValues] = useState<ContactFormInput>(EMPTY);
   const [trap, setTrap] = useState("");
+  // explicit consent: hidden until its text and purpose are set (lib/legal/consent.ts)
+  const [explicitConsent, setExplicitConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [requestId, setRequestId] = useState(newRequestId);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
@@ -157,6 +160,7 @@ export function ContactForm({ open }: { open: boolean }) {
             <input
               id="contact-phone"
               type="tel"
+              inputMode="tel"
               autoComplete="tel"
               maxLength={20}
               value={values.phone}
@@ -173,6 +177,7 @@ export function ContactForm({ open }: { open: boolean }) {
             <input
               id="contact-email"
               type="email"
+              inputMode="email"
               autoComplete="email"
               maxLength={CONTACT_LIMITS.emailMax}
               value={values.email}
@@ -235,6 +240,11 @@ export function ContactForm({ open }: { open: boolean }) {
       <div aria-hidden className="absolute -left-[10000px] h-px w-px overflow-hidden">
         <label htmlFor="contact-website">Web sitesi</label>
         <input id="contact-website" type="text" tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} />
+      </div>
+
+      <div className="space-y-3">
+        <ExplicitConsent purpose="contact" checked={explicitConsent} onChange={setExplicitConsent} />
+        <KvkkNotice />
       </div>
 
       <button

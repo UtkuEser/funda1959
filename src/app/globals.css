@@ -164,3 +164,36 @@ html {
 ::-webkit-scrollbar-thumb:hover {
   background: #6E2230;
 }
+
+/*
+ * iOS Safari zooms the page into a focused field whose text is smaller than
+ * 16px. Only on iOS/iPadOS touch screens (-webkit-touch-callout exists only
+ * there) the fields get 16px text — pinch zoom stays fully available
+ * (no maximum-scale / user-scalable in the viewport). Desktop is untouched.
+ */
+@supports (-webkit-touch-callout: none) {
+  @media (hover: none) and (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="hidden"]),
+    select,
+    textarea {
+      font-size: max(16px, 1em) !important;
+    }
+  }
+}
+
+/* product card cart mark + quick size panel */
+@keyframes cart-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheet-in {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-[cart-pop"], [class*="animate-[fade-in"], [class*="animate-[sheet-in"] { animation: none !important; }
+}

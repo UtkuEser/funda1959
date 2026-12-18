@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { HeroSection } from "@/components/home/HeroSection";
 import { AddressBar } from "@/components/home/AddressBar";
 import { resolveHeroSlides } from "@/lib/hero-media";
@@ -9,7 +10,28 @@ import { InstagramContentSection } from "@/components/home/InstagramContentSecti
 import { isContactFormOpen } from "@/lib/contact/config";
 import { PricesProvider } from "@/lib/pricing/prices-context";
 import { CatalogProvider } from "@/lib/catalog/catalog-context";
-import { getStorefrontData } from "@/lib/catalog/server";
+import { getStorefrontData, visibleListings } from "@/lib/catalog/server";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { organizationSchema, websiteSchema } from "@/lib/schema";
+import { SITE_NAME } from "@/lib/seo/site";
+
+/**
+ * The homepage keeps the root layout's title and description; it adds its
+ * canonical and its share address (Next.js replaces the whole openGraph
+ * object, so every share field is repeated here).
+ */
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    locale: "tr_TR",
+    siteName: SITE_NAME,
+    title: "Funda 1959 | Ankara'nın Köklü Cafe & Patisserie",
+    description:
+      "1959'dan beri Ankara'nın tatlı anlarında. Özel gün pastaları, yaş pastalar ve daha fazlası.",
+    url: "/",
+  },
+};
 
 /**
  * Campaigns, prices (and social content) are read per request — from
@@ -26,17 +48,18 @@ export default async function HomePage() {
   // eslint-disable-next-line react-hooks/purity
   const nowMs = Date.now();
   // independent reads, fetched together rather than one after the other
-  const [{ prices, products, hidden }, campaigns] = await Promise.all([getStorefrontData(), loadHomepageCampaigns(new Date(nowMs))]);
+  const [{ prices, products, hidden, extras }, campaigns] = await Promise.all([getStorefrontData(), loadHomepageCampaigns(new Date(nowMs))]);
   return (
     <>
+      <JsonLd data={[organizationSchema(), websiteSchema()]} />
       <HeroSection slides={resolveHeroSlides()} />
       <AddressBar />
       {/* header "Fırsatlar" target (no separate campaigns page yet) */}
       <div id="kampanyalar" className="scroll-mt-[68px] md:scroll-mt-[76px] lg:scroll-mt-[125px]">
         <CampaignsSection active={campaigns} nowMs={nowMs} />
       </div>
-      <CategoryGrid />
-      <CatalogProvider products={products} hidden={hidden}>
+      <CategoryGrid visible={visibleListings()} />
+      <CatalogProvider products={products} hidden={hidden} extras={extras}>
         {/* same gate as the /iletisim form: open on test data, closed on Production */}
         <CustomCakeRequestSection open={isContactFormOpen()} />
         <PricesProvider prices={prices}>

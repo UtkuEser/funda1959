@@ -17,7 +17,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { allCatalogProducts } from "../data";
-import { SupabaseRestError, isSupabaseConfigured, supabaseRest } from "../supabase-server";
+import { SupabaseRestError, isSupabaseConfigured, supabaseRest, supabaseRestAll } from "../supabase-server";
 import {
   ProductPriceStoreError,
   displayPriceMap,
@@ -52,7 +52,12 @@ class SupabaseProductPriceStore implements ProductPriceStore {
 
   async loadAll() {
     try {
-      const rows = await supabaseRest<Row[]>("/product_prices?select=product_id,variant_key,price,updated_by,updated_at");
+      // every price row, page by page past the row limit: a price cut off by the
+      // limit would silently fall back to the catalog price (an incomplete read throws)
+      const rows = await supabaseRestAll<Row>("/product_prices?select=product_id,variant_key,price,updated_by,updated_at", {
+        order: "product_id.asc,variant_key.asc",
+        key: (r) => `${r.product_id}|${r.variant_key}`,
+      });
       return { rows: rows.map(toRecord) };
     } catch (err) {
       // the environment marker was checked first, so this is the right project without 0009

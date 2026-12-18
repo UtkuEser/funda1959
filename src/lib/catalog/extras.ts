@@ -1,0 +1,477 @@
+/**
+ * Product details (ingredients, allergens, product code) and premium labels —
+ * the store (migration 0018). Server-only.
+ *
+ * Where it is kept:
+ *   database — Supabase configured: tables `product_details`, `product_tags`,
+ *              `product_tag_assignments`, written only through the Merkez RPCs
+ *              (service role + environment marker, like every other module);
+ *   local    — a developer machine without Supabase: `.data/product-extras.json`
+ *              (a real, atomic file save — for local work and design checks;
+ *              never used on Vercel);
+ *   none     — Vercel without Supabase: nothing is read, every save refuses.
+ * Before 0018 is applied the storefront simply has no details or labels
+ * (`ready: false`) — never "allergen-free" — and the panel says the
+ * migration is missing instead of pretending to save.
+ */
+
+import { createHash } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { isLocalProductPreview, localPreviewExtrasFile } from "../local-preview-mode";
+import { isSupabaseConfigured, SupabaseRestError, supabaseRest, supabaseRestAll } from "../supabase-server";
+import { EMPTY_ALLERGENS, type AllergenInfo, type ProductDetailsFields } from "./allergens";
+import { INITIAL_TAG_NAMES, tagNameKey, type ProductTag } from "./tags";
+
+if (typeof window !== "undefined") {
+  throw new Error("catalog/extras.ts must never be imported on the client");
+}
+
+/** Who acts: always Merkez (from the session), never a request field. */
+export type ExtrasActor = { account: "merkez"; name: string };
+
+export type ExtrasRefusal =
+  | "forbidden"
+  | "invalid_product"
+  | "version_conflict"
+  | "code_taken"
+  | "invalid_fields"
+  | "tag_not_found"
+  | "name_taken"
+  | "invalid_name";
+
+const REFUSALS = new Set<string>(["forbidden", "invalid_product", "version_conflict", "code_taken", "invalid_fields", "tag_not_found", "name_taken", "invalid_name"]);
+
+export class ExtrasRefusedError extends Error {
+  constructor(readonly code: ExtrasRefusal) {
+    super(`product extras refused: ${code}`);
+    this.name = "ExtrasRefusedError";
+  }
+}
+
+/** Migration 0018 isn't applied to the connected project. */
+export class ExtrasNotReadyError extends Error {
+  constructor(detail: string) {
+    super(`product_details / product_tags missing (0018) — ${detail}`);
+    this.name = "ExtrasNotReadyError";
+  }
+}
+
+/** Nowhere to keep them on this deployment. */
+export class ExtrasUnavailableError extends Error {
+  constructor() {
+    super("product extras: no database on this deployment");
+    this.name = "ExtrasUnavailableError";
+  }
+}
+
+/** What the storefront needs of one product. */
+export type StorefrontExtra = {
+  /** the product's ACTIVE label, if any */
+  label: string | null;
+  ingredients: string | null;
+  allergens: AllergenInfo;
+};
+
+/** One product's stored extras, as the panel edits them. */
+export type ProductExtras = ProductDetailsFields & {
+  productId: string;
+  /** 0 = no details row yet */
+  version: number;
+  /** the assigned label, active or not (null = etiketsiz) */
+  tagId: string | null;
+};
+
+export type ExtrasMode = "database" | "local" | "none";
+
+export function extrasMode(): ExtrasMode {
+  if (isLocalProductPreview()) return "local"; // the preview's own file, never the database
+  if (isSupabaseConfigured()) return "database";
+  return process.env.VERCEL ? "none" : "local";
+}
+
+/* -------------------------------------------------------------------------- */
+/* rows                                                                        */
+/* -------------------------------------------------------------------------- */
+
+type DetailsRow = {
+  product_id: string;
+  product_code: string | null;
+  ingredients: string | null;
+  allergen_status: "unknown" | "declared";
+  allergens_contains: string[];
+  allergens_may_contain: string[];
+  nuts_contains: string[];
+  nuts_may_contain: string[];
+  lactose: "contains" | "free" | null;
+  allergen_warning: string | null;
+  version: number;
+};
+
+type StorefrontRow = DetailsRow & { tag_id: string | null; tag_name: string | null };
+
+const DETAIL_COLUMNS =
+  "product_id,product_code,ingredients,allergen_status,allergens_contains,allergens_may_contain,nuts_contains,nuts_may_contain,lactose,allergen_warning,version";
+
+function allergensOf(r: Partial<DetailsRow>): AllergenInfo {
+  return {
+    status: r.allergen_status === "declared" ? "declared" : "unknown",
+    contains: r.allergens_contains ?? [],
+    mayContain: r.allergens_may_contain ?? [],
+    nutsContain: r.nuts_contains ?? [],
+    nutsMayContain: r.nuts_may_contain ?? [],
+    lactose: r.lactose ?? null,
+    warning: r.allergen_warning ?? null,
+  };
+}
+
+function detailsPayload(d: ProductDetailsFields) {
+  return {
+    product_code: d.productCode,
+    ingredients: d.ingredients,
+    allergen_status: d.allergens.status,
+    contains: d.allergens.contains,
+    may_contain: d.allergens.mayContain,
+    nuts_contains: d.allergens.nutsContain,
+    nuts_may_contain: d.allergens.nutsMayContain,
+    lactose: d.allergens.lactose,
+    warning: d.allergens.warning,
+  };
+}
+
+const isMissing = (err: unknown) =>
+  err instanceof SupabaseRestError &&
+  (err.status === 404 || err.code === "PGRST202" || err.code === "PGRST205" || err.code === "42P01" || err.code === "42883");
+
+async function db<T>(what: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (isMissing(err)) throw new ExtrasNotReadyError(`${what}: ${(err as Error).message.slice(0, 160)}`);
+    if (err instanceof SupabaseRestError && err.dbMessage && REFUSALS.has(err.dbMessage)) throw new ExtrasRefusedError(err.dbMessage as ExtrasRefusal);
+    throw err;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* local file (developer machine only)                                         */
+/* -------------------------------------------------------------------------- */
+
+type LocalFile = {
+  schema: 1;
+  details: Record<string, DetailsRow>;
+  tags: { id: string; name: string; key: string; active: boolean; sortOrder: number }[];
+  assignments: Record<string, string>;
+};
+
+// a local-only file: never part of the build's file trace
+const localPath = () =>
+  isLocalProductPreview() ? localPreviewExtrasFile() : process.env.PRODUCT_EXTRAS_FILE || path.join(/*turbopackIgnore: true*/ process.cwd(), ".data", "product-extras.json");
+
+/** the starting labels get fixed ids, so a label chosen before the file exists is still found */
+const seedTagId = (key: string) => {
+  const h = createHash("sha256").update(`product-tag:${key}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+};
+
+async function readLocal(): Promise<LocalFile> {
+  try {
+    const parsed = JSON.parse(await readFile(/*turbopackIgnore: true*/ localPath(), "utf8")) as LocalFile;
+    if (parsed?.schema === 1) return parsed;
+  } catch {
+    /* no file yet */
+  }
+  return {
+    schema: 1,
+    details: {},
+    tags: INITIAL_TAG_NAMES.map((name, i) => ({ id: seedTagId(tagNameKey(name)), name, key: tagNameKey(name), active: true, sortOrder: i + 1 })),
+    assignments: {},
+  };
+}
+
+async function writeLocal(file: LocalFile): Promise<void> {
+  const p = localPath();
+  await mkdir(path.dirname(p), { recursive: true });
+  const tmp = `${p}.${process.pid}.tmp`;
+  await writeFile(tmp, JSON.stringify(file, null, 2));
+  await rename(tmp, p);
+}
+
+/* -------------------------------------------------------------------------- */
+/* reading                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Every product's storefront extras (details + its active label). Lenient by
+ * design: before 0018 / without a store -> an empty map and `ready: false`.
+ */
+export async function readStorefrontExtras(): Promise<{ map: Record<string, StorefrontExtra>; ready: boolean }> {
+  const mode = extrasMode();
+  if (mode === "none") return { map: {}, ready: false };
+  const map: Record<string, StorefrontExtra> = {};
+  if (mode === "local") {
+    const f = await readLocal();
+    const active = new Map(f.tags.filter((t) => t.active).map((t) => [t.id, t.name]));
+    for (const id of new Set([...Object.keys(f.details), ...Object.keys(f.assignments)])) {
+      const d = f.details[id];
+      map[id] = { label: active.get(f.assignments[id]) ?? null, ingredients: d?.ingredients ?? null, allergens: d ? allergensOf(d) : EMPTY_ALLERGENS };
+    }
+    return { map, ready: true };
+  }
+  try {
+    // one row per product, every row (paged past the row limit; an incomplete read throws)
+    const rows = await supabaseRestAll<StorefrontRow>(`/product_storefront_extras?select=${DETAIL_COLUMNS},tag_name`, {
+      order: "product_id.asc",
+      key: (r) => r.product_id,
+    });
+    for (const r of rows ?? []) map[r.product_id] = { label: r.tag_name ?? null, ingredients: r.ingredients ?? null, allergens: allergensOf(r) };
+    return { map, ready: true };
+  } catch (err) {
+    if (isMissing(err)) return { map: {}, ready: false };
+    throw err;
+  }
+}
+
+/** One product's extras for the panel (its label even when inactive). */
+export async function readProductExtras(productId: string): Promise<ProductExtras> {
+  const mode = extrasMode();
+  const empty: ProductExtras = { productId, productCode: null, ingredients: null, allergens: EMPTY_ALLERGENS, version: 0, tagId: null };
+  if (mode === "none") throw new ExtrasUnavailableError();
+  if (mode === "local") {
+    const f = await readLocal();
+    const d = f.details[productId];
+    return d ? { ...toExtras(d), tagId: f.assignments[productId] ?? null } : { ...empty, tagId: f.assignments[productId] ?? null };
+  }
+  const id = encodeURIComponent(productId);
+  const [details, assigned] = await db("product_details", () =>
+    Promise.all([
+      supabaseRest<DetailsRow[]>(`/product_details?select=${DETAIL_COLUMNS}&product_id=eq.${id}`),
+      supabaseRest<{ tag_id: string }[]>(`/product_tag_assignments?select=tag_id&product_id=eq.${id}`),
+    ]),
+  );
+  const d = details?.[0];
+  return { ...(d ? toExtras(d) : empty), tagId: assigned?.[0]?.tag_id ?? null };
+}
+
+function toExtras(d: DetailsRow): ProductExtras {
+  return {
+    productId: d.product_id,
+    productCode: d.product_code,
+    ingredients: d.ingredients,
+    allergens: allergensOf(d),
+    version: d.version,
+    tagId: null,
+  };
+}
+
+/** Every stored extras row (the Excel import matches codes and compares against them). */
+export async function listAllExtras(): Promise<ProductExtras[]> {
+  const mode = extrasMode();
+  if (mode === "none") throw new ExtrasUnavailableError();
+  if (mode === "local") {
+    const f = await readLocal();
+    const ids = new Set([...Object.keys(f.details), ...Object.keys(f.assignments)]);
+    return [...ids].map((id) => {
+      const d = f.details[id];
+      const base = d ? toExtras(d) : { productId: id, productCode: null, ingredients: null, allergens: EMPTY_ALLERGENS, version: 0, tagId: null };
+      return { ...base, tagId: f.assignments[id] ?? null };
+    });
+  }
+  const [details, assigned] = await db("product_details", () =>
+    Promise.all([
+      supabaseRestAll<DetailsRow>(`/product_details?select=${DETAIL_COLUMNS}`, { order: "product_id.asc", key: (r) => r.product_id }),
+      supabaseRestAll<{ product_id: string; tag_id: string }>("/product_tag_assignments?select=product_id,tag_id", {
+        order: "product_id.asc",
+        key: (r) => r.product_id,
+      }),
+    ]),
+  );
+  const tagOf = new Map((assigned ?? []).map((a) => [a.product_id, a.tag_id]));
+  const out = new Map<string, ProductExtras>();
+  for (const d of details ?? []) out.set(d.product_id, { ...toExtras(d), tagId: tagOf.get(d.product_id) ?? null });
+  for (const [id, tag] of tagOf) if (!out.has(id)) out.set(id, { productId: id, productCode: null, ingredients: null, allergens: EMPTY_ALLERGENS, version: 0, tagId: tag });
+  return [...out.values()];
+}
+
+/* -------------------------------------------------------------------------- */
+/* writing                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Saves a product's details and/or label in one step. `details` left out =
+ * details unchanged; `tagId` undefined = label unchanged, null = etiketsiz.
+ * `expectedVersion` is the details version the panel read (0 = none yet).
+ */
+export async function saveProductExtras(
+  actor: ExtrasActor,
+  productId: string,
+  input: { expectedVersion: number; details?: ProductDetailsFields; tagId?: string | null },
+): Promise<ProductExtras> {
+  const mode = extrasMode();
+  if (mode === "none") throw new ExtrasUnavailableError();
+  if (mode === "local") return saveLocal(actor, productId, input);
+  await db("save_product_extras", () =>
+    supabaseRest("/rpc/save_product_extras", {
+      method: "POST",
+      body: JSON.stringify({
+        p_payload: {
+          actor_account: actor.account,
+          actor: actor.name,
+          product_id: productId,
+          expected_version: input.expectedVersion,
+          ...(input.details ? { details: detailsPayload(input.details) } : {}),
+          ...(input.tagId !== undefined ? { tag: { tag_id: input.tagId } } : {}),
+        },
+      }),
+    }),
+  );
+  return readProductExtras(productId);
+}
+
+async function saveLocal(
+  actor: ExtrasActor,
+  productId: string,
+  input: { expectedVersion: number; details?: ProductDetailsFields; tagId?: string | null },
+): Promise<ProductExtras> {
+  if (actor.account !== "merkez") throw new ExtrasRefusedError("forbidden");
+  if (!/^(p[0-9]{1,3}|n[0-9a-f]{12})$/.test(productId)) throw new ExtrasRefusedError("invalid_product");
+  const f = await readLocal();
+  if (input.details) {
+    const cur = f.details[productId];
+    if ((cur?.version ?? 0) !== input.expectedVersion) throw new ExtrasRefusedError("version_conflict");
+    const code = input.details.productCode;
+    if (code && Object.values(f.details).some((d) => d.product_id !== productId && d.product_code === code)) throw new ExtrasRefusedError("code_taken");
+    const p = detailsPayload(input.details);
+    f.details[productId] = {
+      product_id: productId,
+      product_code: p.product_code,
+      ingredients: p.ingredients,
+      allergen_status: p.allergen_status,
+      allergens_contains: p.contains,
+      allergens_may_contain: p.may_contain,
+      nuts_contains: p.nuts_contains,
+      nuts_may_contain: p.nuts_may_contain,
+      lactose: p.lactose,
+      allergen_warning: p.warning,
+      version: (cur?.version ?? 0) + 1,
+    };
+  }
+  if (input.tagId !== undefined) {
+    if (input.tagId === null) delete f.assignments[productId];
+    else if (!f.tags.some((t) => t.id === input.tagId)) throw new ExtrasRefusedError("tag_not_found");
+    else f.assignments[productId] = input.tagId;
+  }
+  await writeLocal(f);
+  return readProductExtras(productId);
+}
+
+/* -------------------------------------------------------------------------- */
+/* labels                                                                      */
+/* -------------------------------------------------------------------------- */
+
+type TagRow = { id: string; name: string; is_active: boolean; sort_order: number; product_count: number };
+
+const byOrder = (a: ProductTag, b: ProductTag) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "tr");
+
+/** Every label (active or not) with how many products carry it. */
+export async function listTags(): Promise<ProductTag[]> {
+  const mode = extrasMode();
+  if (mode === "none") throw new ExtrasUnavailableError();
+  if (mode === "local") {
+    const f = await readLocal();
+    const counts = new Map<string, number>();
+    for (const t of Object.values(f.assignments)) counts.set(t, (counts.get(t) ?? 0) + 1);
+    return f.tags.map((t) => ({ id: t.id, name: t.name, active: t.active, sortOrder: t.sortOrder, productCount: counts.get(t.id) ?? 0 })).sort(byOrder);
+  }
+  const rows = await db("product_tags_admin", () => supabaseRest<TagRow[]>("/product_tags_admin?select=id,name,is_active,sort_order,product_count"));
+  return (rows ?? []).map((r) => ({ id: r.id, name: r.name, active: r.is_active, sortOrder: r.sort_order, productCount: r.product_count })).sort(byOrder);
+}
+
+/** Create (no id) or rename / (de)activate a label. */
+export async function saveTag(actor: ExtrasActor, input: { id?: string; name?: string; active?: boolean }): Promise<ProductTag> {
+  const mode = extrasMode();
+  if (mode === "none") throw new ExtrasUnavailableError();
+  if (mode === "local") {
+    if (actor.account !== "merkez") throw new ExtrasRefusedError("forbidden");
+    const f = await readLocal();
+    const key = input.name ? tagNameKey(input.name) : null;
+    if (key && f.tags.some((t) => t.key === key && t.id !== input.id)) throw new ExtrasRefusedError("name_taken");
+    let tag = input.id ? f.tags.find((t) => t.id === input.id) : undefined;
+    if (input.id && !tag) throw new ExtrasRefusedError("tag_not_found");
+    if (!tag) {
+      if (!input.name || !key) throw new ExtrasRefusedError("invalid_name");
+      tag = { id: crypto.randomUUID(), name: input.name, key, active: input.active ?? true, sortOrder: Math.max(0, ...f.tags.map((t) => t.sortOrder)) + 1 };
+      f.tags.push(tag);
+    } else {
+      if (input.name && key) Object.assign(tag, { name: input.name, key });
+      if (input.active !== undefined) tag.active = input.active;
+    }
+    await writeLocal(f);
+    const count = Object.values(f.assignments).filter((t) => t === tag!.id).length;
+    return { id: tag.id, name: tag.name, active: tag.active, sortOrder: tag.sortOrder, productCount: count };
+  }
+  const r = await db("save_product_tag", () =>
+    supabaseRest<TagRow>("/rpc/save_product_tag", {
+      method: "POST",
+      body: JSON.stringify({
+        p_payload: {
+          actor_account: actor.account,
+          actor: actor.name,
+          ...(input.id ? { id: input.id } : {}),
+          ...(input.name ? { name: input.name, name_key: tagNameKey(input.name) } : {}),
+          ...(input.active !== undefined ? { active: input.active } : {}),
+        },
+      }),
+    }),
+  );
+  return { id: r.id, name: r.name, active: r.is_active, sortOrder: r.sort_order, productCount: r.product_count };
+}
+
+/** Deletes a label and its assignments; products are not touched. Returns how many products lost it. */
+export async function deleteTag(actor: ExtrasActor, id: string): Promise<number> {
+  const mode = extrasMode();
+  if (mode === "none") throw new ExtrasUnavailableError();
+  if (mode === "local") {
+    if (actor.account !== "merkez") throw new ExtrasRefusedError("forbidden");
+    const f = await readLocal();
+    if (!f.tags.some((t) => t.id === id)) throw new ExtrasRefusedError("tag_not_found");
+    f.tags = f.tags.filter((t) => t.id !== id);
+    let n = 0;
+    for (const [pid, tid] of Object.entries(f.assignments)) {
+      if (tid !== id) continue;
+      delete f.assignments[pid];
+      n++;
+    }
+    await writeLocal(f);
+    return n;
+  }
+  const r = await db("delete_product_tag", () =>
+    supabaseRest<{ removed_assignments: number }>("/rpc/delete_product_tag", {
+      method: "POST",
+      body: JSON.stringify({ p_payload: { actor_account: actor.account, actor: actor.name, id } }),
+    }),
+  );
+  return r.removed_assignments;
+}
+
+/** Panel wording for a refusal. */
+export function extrasRefusalMessage(code: ExtrasRefusal): string {
+  switch (code) {
+    case "forbidden":
+      return "Bu işlem yalnızca Merkez yönetimine açık.";
+    case "invalid_product":
+      return "Ürün bulunamadı.";
+    case "version_conflict":
+      return "Bu ürünün bilgileri siz düzenlerken değişmiş. Sayfayı yenileyip tekrar deneyin.";
+    case "code_taken":
+      return "Bu ürün kodu başka bir üründe kullanılıyor.";
+    case "invalid_fields":
+      return "Alerjen bilgileri geçersiz; seçimleri kontrol edin.";
+    case "tag_not_found":
+      return "Etiket bulunamadı (silinmiş olabilir). Listeyi yenileyin.";
+    case "name_taken":
+      return "Bu adla bir etiket zaten var.";
+    case "invalid_name":
+      return "Etiket adı geçersiz.";
+  }
+}

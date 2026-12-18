@@ -18,6 +18,8 @@ import {
   type CardFormErrors,
 } from "./PaymentForm";
 import { PaymentSummary, type QuoteState } from "./PaymentSummary";
+import { EMPTY_ORDER_CONSENT, OrderConsents, type OrderConsentValue } from "@/components/legal/ConsentGroups";
+import { LEGAL_CONSENT_ACTIVE } from "@/lib/legal/consent";
 
 function PaymentSteps() {
   const steps = ["Sepet", "Teslimat", "Ödeme"];
@@ -120,6 +122,21 @@ export function PaymentPage({ demoOrdersEnabled }: { demoOrdersEnabled: boolean 
   // D11), so the order is simply re-validated when it is created.
   const [orderError, setOrderError] = useState<string | null>(null);
 
+  // Ön Bilgilendirme Formu + Mesafeli Satış Sözleşmesi — members and guests alike.
+  // Preview (LEGAL_CONSENT_ACTIVE false): shown, never blocks the order, nothing sent.
+  const [consent, setConsent] = useState<OrderConsentValue>(EMPTY_ORDER_CONSENT);
+  const [consentErrors, setConsentErrors] = useState<Partial<Record<keyof OrderConsentValue, string>>>({});
+  const consentsMissing = (): boolean => {
+    if (!LEGAL_CONSENT_ACTIVE) return false;
+    const e: Partial<Record<keyof OrderConsentValue, string>> = {};
+    if (!consent.preInfo) e.preInfo = "Devam etmek için Ön Bilgilendirme Formu’nu onaylayın.";
+    if (!consent.distanceSales) e.distanceSales = "Devam etmek için Mesafeli Satış Sözleşmesi’ni onaylayın.";
+    setConsentErrors(e);
+    const first = e.preInfo ? "order-preinfo" : e.distanceSales ? "order-distance-sales" : null;
+    if (first) document.getElementById(first)?.focus();
+    return first !== null;
+  };
+
   const patchCard = (patch: Partial<CardFormValue>) => {
     setCard((c) => ({ ...c, ...patch }));
     setErrors((e) => {
@@ -142,12 +159,14 @@ export function PaymentPage({ demoOrdersEnabled }: { demoOrdersEnabled: boolean 
       setPending(false);
       return;
     }
+    if (consentsMissing()) return;
     setPending(true);
   };
 
   // Local + Preview only: run the funnel end to end — no payment is taken, the order stays "pending" (D8).
   const demoComplete = async () => {
     if (!handoff || submitting || quote.status !== "ready") return;
+    if (consentsMissing()) return;
     setSubmitting(true);
     try {
       const res = await fetch("/api/orders", {
@@ -209,7 +228,22 @@ export function PaymentPage({ demoOrdersEnabled }: { demoOrdersEnabled: boolean 
                 <PaymentForm value={card} errors={errors} onChange={patchCard} onBlurField={blurField} />
               </div>
 
-              <div className="mt-7">
+              <div className="mt-7 rounded-xl border border-sand-light bg-white/50 px-4 py-4 sm:px-5">
+                <OrderConsents
+                  value={consent}
+                  onChange={(patch) => {
+                    setConsent((c) => ({ ...c, ...patch }));
+                    setConsentErrors((e) => {
+                      const next = { ...e };
+                      for (const k of Object.keys(patch)) delete next[k as keyof OrderConsentValue];
+                      return next;
+                    });
+                  }}
+                  errors={consentErrors}
+                />
+              </div>
+
+              <div className="mt-5">
                 <button
                   type="button"
                   onClick={completePayment}

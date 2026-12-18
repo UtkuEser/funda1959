@@ -52,7 +52,9 @@ function RecommendationCard({
 
       <div className="flex flex-1 flex-col p-5">
         <Heading className="font-serif text-[20px] font-semibold leading-snug text-burgundy">{product.name}</Heading>
-        <p className="mt-1.5 font-sans text-[13.5px] leading-relaxed text-warm-brown">{product.shortDescription}</p>
+        {product.shortDescription.trim() && (
+          <p className="mt-1.5 font-sans text-[13.5px] leading-relaxed text-warm-brown">{product.shortDescription}</p>
+        )}
 
         <div className="mt-4 rounded-lg bg-cream/70 px-4 py-3">
           <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.12em] text-burgundy/65">

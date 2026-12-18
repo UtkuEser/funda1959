@@ -21,6 +21,7 @@
  */
 
 import type { CatalogProduct } from "./data";
+import { isCelebrationCake } from "./data";
 import { normalize } from "./search";
 
 export type CelebrationAnswers = {
@@ -98,7 +99,7 @@ function scoreOccasion(p: CatalogProduct, answer: string | null): Part {
   }
   if (occ.includes("kutlama")) return { score: 24, reason: "Kutlamalar için hazırlanır" };
   if (p.isSpecialOccasion) return { score: 16, reason: "Özel gün pastası" };
-  if (p.categorySlug === "yas-pastalar") return { score: 10 };
+  if (isCelebrationCake(p)) return { score: 10 };
   return { score: 0 };
 }
 

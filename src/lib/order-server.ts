@@ -45,6 +45,7 @@ import {
 import { addDaysISO, istanbulDateISO } from "./time/istanbul";
 import { effectiveUnitPrice, priceRowsForCalculation } from "./pricing/prices";
 import { maxRedeemablePoints } from "./funda-points/rules";
+import { currentSizeKey, isRetiredSize } from "./catalog/weight";
 import {
   ANKARA_DISTRICTS,
   DELIVERY_TIME_SLOTS,
@@ -141,11 +142,14 @@ export function buildOrderPayload(
     }
 
     const detail = getProductDetail(slug);
-    const variantId = r.variantId == null ? null : str(r.variantId) || null;
+    // a line from before 2026-12-18 may carry a former key of the 1 kg price ("kg"): read as "1kg"
+    const variantId = r.variantId == null ? null : currentSizeKey(str(r.variantId)) || null;
     let variantLabel: string | null = null;
 
     if (variantId) {
       const variant = detail?.variants.find((v) => v.id === variantId);
+      // a size no longer sold (1.5 kg): the customer chooses again — never priced as another weight
+      if (!variant && isRetiredSize(variantId)) return fail(`${product.name}: seçtiğiniz gramaj artık sunulmuyor. Lütfen ürün sayfasından yeni bir gramaj seçin.`);
       if (!variant) return fail("Geçersiz ürün seçeneği.");
       variantLabel = variant.label;
     } else if ((detail?.variants.length ?? 0) > 0) {

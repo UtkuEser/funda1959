@@ -61,6 +61,8 @@ const shared = globalThis as unknown as {
   __fundaInventoryOverrides?: Map<string, InventoryOverride>;
   __fundaInventoryStore?: InventoryStore;
   __fundaInventorySyncedAt?: number;
+  /** the read in progress — customer reads arriving meanwhile wait for it instead of sending their own */
+  __fundaInventoryInflight?: Promise<void>;
 };
 shared.__fundaInventoryOverrides ??= new Map<string, InventoryOverride>();
 const map = shared.__fundaInventoryOverrides;
@@ -80,16 +82,26 @@ export function inventoryStoreKind(): InventoryStore["kind"] | null {
 
 /**
  * Pulls the saved overrides into memory. `maxAgeMs` lets hot customer paths
- * reuse a very recent read; the ops panel passes 0 (always fresh). A failed
- * read keeps the last known values and is rethrown for the caller to log.
+ * reuse a very recent read — and share a read already in progress; the ops
+ * panel passes 0 (always its own fresh read). A failed read keeps the last
+ * known values and is rethrown for the caller to log.
  */
 export async function syncInventoryOverrides({ maxAgeMs = 0 }: { maxAgeMs?: number } = {}): Promise<void> {
   const store = shared.__fundaInventoryStore;
   if (!store) return;
   if (maxAgeMs > 0 && Date.now() - (shared.__fundaInventorySyncedAt ?? 0) < maxAgeMs) return;
-  const saved = await store.loadAll();
-  for (const [k, v] of Object.entries(saved)) map.set(k, { ...map.get(k), ...v });
-  shared.__fundaInventorySyncedAt = Date.now();
+  if (maxAgeMs > 0 && shared.__fundaInventoryInflight) return shared.__fundaInventoryInflight;
+  const run = (async () => {
+    const saved = await store.loadAll();
+    for (const [k, v] of Object.entries(saved)) map.set(k, { ...map.get(k), ...v });
+    shared.__fundaInventorySyncedAt = Date.now();
+  })();
+  shared.__fundaInventoryInflight = run;
+  try {
+    await run;
+  } finally {
+    if (shared.__fundaInventoryInflight === run) delete shared.__fundaInventoryInflight;
+  }
 }
 
 /**

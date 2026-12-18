@@ -101,3 +101,6 @@ create trigger order_items_visibility_guard
 revoke all on function public.set_product_visibility(jsonb) from public, anon, authenticated;
 grant execute on function public.set_product_visibility(jsonb) to service_role;
 revoke all on function public.product_visibility_order_guard() from public, anon, authenticated;
+
+-- the API sees the new tables and functions right away
+notify pgrst, 'reload schema';

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { allCatalogProducts } from "@/lib/data";
 import { CelebrationQuiz } from "@/components/landing/CelebrationQuiz";
 import { celebrationPool } from "@/lib/celebration-finder";
@@ -10,7 +11,7 @@ import { EditorialSteps } from "@/components/landing/EditorialSteps";
 import { EditorialSplit } from "@/components/landing/EditorialSplit";
 import { BurgundyCTA } from "@/components/landing/BurgundyCTA";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Özel Gün Pastaları",
   description:
     "Doğum günü, nişan, düğün ve kurumsal kutlamalar için Funda 1959'un özenle hazırladığı özel gün pastaları. Kişi sayısından tasarıma kadar size göre.",
@@ -21,7 +22,8 @@ export const metadata: Metadata = {
     "Ankara düğün pastası",
     "özel tasarım pasta Ankara",
   ],
-};
+  path: "/ozel-gun",
+});
 
 const PERSONALIZATION = [
   { index: "01", title: "Kişi Sayısı", description: "Davetiniz için doğru ölçüyü birlikte belirleyelim." },
@@ -43,7 +45,7 @@ export const dynamic = "force-dynamic";
 
 export default async function OzelGunPage() {
   // prices and the published panel products (D45), read together
-  const { prices, products, hidden } = await getStorefrontData();
+  const { prices, products, hidden, extras } = await getStorefrontData();
   const all = allCatalogProducts();
   const celebrationProducts = [
     ...all.filter((p) => p.isSpecialOccasion),
@@ -51,7 +53,7 @@ export default async function OzelGunPage() {
   ].slice(0, 4);
   const quizPool = celebrationPool(all);
   return (
-    <CatalogProvider products={products} hidden={hidden}>
+    <CatalogProvider products={products} hidden={hidden} extras={extras}>
     <PricesProvider prices={prices}>
       {/* CelebrationQuiz is this page's hero and primary discovery mechanism */}
       <CelebrationQuiz products={quizPool} />

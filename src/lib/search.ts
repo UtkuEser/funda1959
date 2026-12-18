@@ -6,7 +6,8 @@
  * without touching the UI. The index is built once at module load.
  */
 
-import { allCatalogProducts, catalogVersion, categories, type CatalogProduct } from "./data";
+import { allCatalogProducts, catalogVersion, productMainCategory, type CatalogProduct } from "./data";
+import { listingsWithProducts, MAIN_CATEGORIES, SUB_CATEGORIES } from "./catalog/taxonomy";
 
 /* -------------------------------------------------------------------------- */
 /* Normalization                                                              */
@@ -113,7 +114,7 @@ function indexEntry(product: CatalogProduct, order: number): ProductIndexEntry {
     name,
     nameCompact: name.replace(/ /g, ""),
     nameWords: words(name),
-    attrWords: words(normalize(`${product.categoryName} ${keywords} ${occasions}`)),
+    attrWords: words(normalize(`${product.categoryName} ${productMainCategory(product.categorySlug)?.label ?? ""} ${keywords} ${occasions}`)),
     descWords: words(normalize(`${product.description ?? ""} ${product.shortDescription ?? ""}`)),
   };
 }
@@ -139,7 +140,11 @@ type CategoryIndexEntry = {
   descWords: string[];
 };
 
-const CATEGORY_INDEX: CategoryIndexEntry[] = categories.map((c, order) => {
+/** every listing of the shared taxonomy: main categories, then sub-categories */
+const CATEGORY_INDEX: CategoryIndexEntry[] = [
+  ...MAIN_CATEGORIES.map((c) => ({ slug: c.slug, name: c.label, description: c.description })),
+  ...SUB_CATEGORIES.map((c) => ({ slug: c.slug, name: c.label, description: c.description })),
+].map((c, order) => {
   const normName = normalize(c.name);
   return {
     slug: c.slug,
@@ -147,22 +152,15 @@ const CATEGORY_INDEX: CategoryIndexEntry[] = categories.map((c, order) => {
     order,
     normName,
     nameWords: words(normName),
-    descWords: words(normalize(`${c.shortDescription ?? ""} ${c.description ?? ""}`)),
+    descWords: words(normalize(c.description)),
   };
 });
 
-/** Small curated route-safe category list for the empty search state. */
-export const searchOverlayCategories: SearchCategoryResult[] = [
-  "yas-pastalar",
-  "adet-pastalar",
-  "sutlu-tatlilar",
-  "borekler-ve-mayalilar",
-  "cikolatalar",
-  "kuru-pastalar",
-]
-  .map((slug) => categories.find((c) => c.slug === slug))
-  .filter((c): c is (typeof categories)[number] => Boolean(c))
-  .map((c) => ({ slug: c.slug, name: c.name, href: `/lezzetlerimiz/${c.slug}` }));
+/** Small curated route-safe category list for the empty search state: main categories. */
+export const searchOverlayCategories: SearchCategoryResult[] = ["pastalar", "tatlilar", "baklava-ve-serbetli-tatlilar", "kuru-pastalar", "mayalilar-ve-ekmekler", "cikolatalar"]
+  .map((slug) => MAIN_CATEGORIES.find((c) => c.slug === slug))
+  .filter((c): c is (typeof MAIN_CATEGORIES)[number] => Boolean(c))
+  .map((c) => ({ slug: c.slug, name: c.label, href: `/lezzetlerimiz/${c.slug}` }));
 
 /* -------------------------------------------------------------------------- */
 /* Scoring                                                                    */
@@ -308,8 +306,11 @@ export function search(rawQuery: string): SearchResults {
   const parsed = parseQuery(q);
   const products = rankEntries(productIndexNow(), parsed);
 
+  // a category without products is never offered (with no catalog read: all are)
+  const catalog = allCatalogProducts();
+  const filled = catalog.length > 0 ? listingsWithProducts(catalog) : null;
   const cats = CATEGORY_INDEX.map((c) => ({ c, s: scoreCategory(c, parsed) }))
-    .filter((x) => x.s > 0)
+    .filter((x) => x.s > 0 && (!filled || filled.has(x.c.slug)))
     .sort((a, b) => b.s - a.s || a.c.order - b.c.order)
     .map((x) => ({ slug: x.c.slug, name: x.c.name, href: `/lezzetlerimiz/${x.c.slug}` }));
 

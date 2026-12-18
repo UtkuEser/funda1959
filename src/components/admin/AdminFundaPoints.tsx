@@ -254,6 +254,7 @@ export function AdminFundaPoints({ initialRows, total }: { initialRows: FundaPoi
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Üye ara (ad, telefon, e-posta)…"
+          enterKeyHint="search"
           aria-label="Üye ara"
           className="h-9 w-full max-w-xs rounded border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 focus:border-neutral-900 focus:outline-none"
         />
@@ -458,6 +459,7 @@ export function AdminFundaPoints({ initialRows, total }: { initialRows: FundaPoi
                       <input
                         id="fp-adjust-points"
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         step={1}
                         className={inputClass}

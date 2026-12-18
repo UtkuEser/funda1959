@@ -38,9 +38,11 @@ function crc32(data: Uint8Array): number {
 
 const MAX_PART_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 24 * 1024 * 1024;
+/** every picture of one file together (they are checked one by one afterwards) */
+const MAX_MEDIA_BYTES = 160 * 1024 * 1024;
 
 /** The named parts of a zip (only those `want` accepts), unzipped within the limits. */
-function unzip(buf: Buffer, want: (name: string) => boolean): Map<string, string> {
+function unzipBytes(buf: Buffer, want: (name: string) => boolean, maxTotal = MAX_TOTAL_BYTES): Map<string, Buffer> {
   // end of central directory: in the last 22 + 65535 bytes
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
@@ -54,7 +56,7 @@ function unzip(buf: Buffer, want: (name: string) => boolean): Map<string, string
   let p = buf.readUInt32LE(eocd + 16);
   if (count === 0xffff || p === 0xffffffff) throw new XlsxError("Bu Excel dosyası okunamıyor (çok büyük biçim).");
 
-  const out = new Map<string, string>();
+  const out = new Map<string, Buffer>();
   let total = 0;
   for (let n = 0; n < count; n++) {
     if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new XlsxError("Excel dosyası bozuk.");
@@ -70,7 +72,7 @@ function unzip(buf: Buffer, want: (name: string) => boolean): Map<string, string
     p += 46 + nameLen + extraLen + commentLen;
     if (!want(name)) continue;
     if (flags & 0x1) throw new XlsxError("Şifreli Excel dosyası yüklenemez.");
-    if (size > MAX_PART_BYTES || (total += size) > MAX_TOTAL_BYTES) throw new XlsxError("Excel dosyası çok büyük.");
+    if (size > MAX_PART_BYTES || (total += size) > maxTotal) throw new XlsxError("Excel dosyası çok büyük.");
     if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) throw new XlsxError("Excel dosyası bozuk.");
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const data = buf.subarray(start, start + compressed);
@@ -83,9 +85,14 @@ function unzip(buf: Buffer, want: (name: string) => boolean): Map<string, string
         throw new XlsxError("Excel dosyası açılamadı.");
       }
     } else throw new XlsxError("Excel dosyası desteklenmeyen biçimde sıkıştırılmış.");
-    out.set(name, raw.toString("utf8"));
+    out.set(name, raw);
   }
   return out;
+}
+
+/** Like unzipBytes, as UTF-8 text (the XML parts). */
+function unzip(buf: Buffer, want: (name: string) => boolean): Map<string, string> {
+  return new Map([...unzipBytes(buf, want)].map(([k, v]) => [k, v.toString("utf8")]));
 }
 
 function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
@@ -181,8 +188,12 @@ function numberText(v: string): string {
 
 export type XlsxSheet = {
   name: string;
+  /** the sheet's part in the zip (xl/worksheets/sheet1.xml) */
+  path: string;
   /** rows by their sheet row number (1-based); cells by column (0-based), as text */
   rows: Map<number, string[]>;
+  /** cells holding an in-cell picture ("Place in Cell"): "row:col" -> value-metadata index (1-based) */
+  cellPictures: Map<string, number>;
 };
 
 const MAX_ROWS = 2000;
@@ -209,6 +220,7 @@ export function readXlsx(bytes: Uint8Array, preferred: string): XlsxSheet {
   const strings = shared ? [...shared.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((m) => textOf(m[1])) : [];
 
   const rows = new Map<number, string[]>();
+  const cellPictures = new Map<string, number>();
   let rowCounter = 0;
   for (const rm of sheetXml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     rowCounter = Number(attr(rm[1], "r")) || rowCounter + 1;
@@ -221,6 +233,8 @@ export function readXlsx(bytes: Uint8Array, preferred: string): XlsxSheet {
       if (col < 0 || col > 200) continue;
       const type = attr(cm[1], "t");
       const inner = cm[2] ?? "";
+      const vm = Number(attr(cm[1], "vm"));
+      if (Number.isInteger(vm) && vm > 0) cellPictures.set(`${rowCounter}:${col}`, vm);
       const v = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(inner)?.[1];
       let text = "";
       if (type === "s") text = strings[Number(v)] ?? "";
@@ -232,7 +246,132 @@ export function readXlsx(bytes: Uint8Array, preferred: string): XlsxSheet {
     }
     rows.set(rowCounter, Array.from(cells, (c) => c ?? ""));
   }
-  return { name: sheet.name, rows };
+  return { name: sheet.name, path, rows, cellPictures };
+}
+
+/* -------------------------------------------------------------------------- */
+/* pictures                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export type XlsxPicture = {
+  /** the sheet row (1-based) and column (0-based) the picture's top-left corner is in */
+  row: number;
+  col: number;
+  /** "drawing": floating over the cells; "cell": Excel's "Place in Cell" picture */
+  source: "drawing" | "cell";
+  media: string;
+  bytes: Buffer;
+};
+
+const dirOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+const relsOf = (path: string) => `${dirOf(path)}_rels/${path.slice(path.lastIndexOf("/") + 1)}.rels`;
+
+/** A relationship target ("../media/image1.png") as a zip path, relative to the part it belongs to. */
+function resolvePart(from: string, target: string): string {
+  if (target.startsWith("/")) return target.slice(1);
+  const parts = dirOf(from).split("/").filter(Boolean);
+  for (const seg of target.split("/")) {
+    if (seg === "..") parts.pop();
+    else if (seg !== "." && seg !== "") parts.push(seg);
+  }
+  return parts.join("/");
+}
+
+function relationships(xml: string | undefined): { id: string; type: string; target: string; external: boolean }[] {
+  if (!xml) return [];
+  return [...xml.matchAll(/<Relationship\b([^>]*?)\/?>/g)].map((m) => ({
+    id: attr(m[1], "Id") ?? "",
+    type: attr(m[1], "Type") ?? "",
+    target: decode(attr(m[1], "Target") ?? ""),
+    external: attr(m[1], "TargetMode") === "External",
+  }));
+}
+
+/**
+ * The pictures of a sheet, with the cell each one sits in: pictures placed
+ * over the cells (drawing anchors) and pictures placed in a cell (Excel 365
+ * "Place in Cell", rich values). `problems` lists pictures that could not be
+ * placed in a cell (absolute anchors, links to files outside the workbook):
+ * they are reported, never silently dropped.
+ */
+export function readXlsxPictures(bytes: Uint8Array, sheet: XlsxSheet): { pictures: XlsxPicture[]; problems: string[] } {
+  const buf = Buffer.from(bytes);
+  const problems: string[] = [];
+  const found: { row: number; col: number; source: XlsxPicture["source"]; media: string }[] = [];
+
+  // 1) drawing anchors
+  const sheetRels = relationships(unzip(buf, (n) => n === relsOf(sheet.path)).get(relsOf(sheet.path)));
+  for (const rel of sheetRels.filter((r) => r.type.endsWith("/drawing") && !r.external)) {
+    const drawingPath = resolvePart(sheet.path, rel.target);
+    const parts = unzip(buf, (n) => n === drawingPath || n === relsOf(drawingPath));
+    const drawing = parts.get(drawingPath);
+    if (!drawing) continue;
+    const media = new Map(relationships(parts.get(relsOf(drawingPath))).map((r) => [r.id, r]));
+    for (const m of drawing.matchAll(/<(?:\w+:)?(twoCellAnchor|oneCellAnchor|absoluteAnchor)\b[^>]*>([\s\S]*?)<\/(?:\w+:)?\1>/g)) {
+      const body = m[2];
+      for (const blip of body.matchAll(/<(?:\w+:)?blip\b([^>]*?)\/?>/g)) {
+        const rid = attr(blip[1], "r:embed") ?? attr(blip[1], "r:link");
+        const target = rid ? media.get(rid) : undefined;
+        if (!target || target.external) {
+          problems.push("Dosyada Excel’e gömülmemiş (bağlantılı) bir görsel var; yalnızca gömülü görseller okunur.");
+          continue;
+        }
+        if (m[1] === "absoluteAnchor") {
+          problems.push("Bir görsel hiçbir hücreye bağlı değil; görseli ürün satırındaki hücrenin üstüne taşıyın.");
+          continue;
+        }
+        const from = /<(?:\w+:)?from>([\s\S]*?)<\/(?:\w+:)?from>/.exec(body)?.[1] ?? "";
+        const col = Number(/<(?:\w+:)?col>(\d+)</.exec(from)?.[1]);
+        const row = Number(/<(?:\w+:)?row>(\d+)</.exec(from)?.[1]);
+        if (!Number.isInteger(col) || !Number.isInteger(row)) continue;
+        found.push({ row: row + 1, col, source: "drawing", media: resolvePart(drawingPath, target.target) });
+      }
+    }
+  }
+
+  // 2) pictures in cells: vm -> valueMetadata -> rich value -> richValueRel -> media
+  if (sheet.cellPictures.size > 0) {
+    const names = ["xl/metadata.xml", "xl/richData/rdrichvalue.xml", "xl/richData/rdrichvaluestructure.xml", "xl/richData/richValueRel.xml", "xl/richData/_rels/richValueRel.xml.rels"];
+    const parts = unzip(buf, (n) => names.includes(n));
+    const metadata = parts.get("xl/metadata.xml") ?? "";
+    const valueBlocks = [...(/<valueMetadata\b[^>]*>([\s\S]*?)<\/valueMetadata>/.exec(metadata)?.[1] ?? "").matchAll(/<bk>([\s\S]*?)<\/bk>/g)].map(
+      (b) => Number(attr(/<rc\b([^>]*)\/>/.exec(b[1])?.[1] ?? "", "v")),
+    );
+    const future = /<futureMetadata\b[^>]*name="XLRICHVALUE"[^>]*>([\s\S]*?)<\/futureMetadata>/.exec(metadata)?.[1] ?? "";
+    const richIndex = [...future.matchAll(/<bk>([\s\S]*?)<\/bk>/g)].map((b) => Number(attr(/<(?:\w+:)?rvb\b([^>]*)\/>/.exec(b[1])?.[1] ?? "", "i")));
+    const structures = [...(parts.get("xl/richData/rdrichvaluestructure.xml") ?? "").matchAll(/<s\b[^>]*>([\s\S]*?)<\/s>/g)].map((s) =>
+      [...s[1].matchAll(/<k\b([^>]*?)\/?>/g)].map((k) => attr(k[1], "n")),
+    );
+    const values = [...(parts.get("xl/richData/rdrichvalue.xml") ?? "").matchAll(/<rv\b([^>]*)>([\s\S]*?)<\/rv>/g)].map((rv) => ({
+      s: Number(attr(rv[1], "s")),
+      v: [...rv[2].matchAll(/<v\b[^>]*>([\s\S]*?)<\/v>/g)].map((v) => decode(v[1])),
+    }));
+    const relIds = [...(parts.get("xl/richData/richValueRel.xml") ?? "").matchAll(/<rel\b([^>]*?)\/?>/g)].map((r) => attr(r[1], "r:id"));
+    const relTargets = new Map(relationships(parts.get("xl/richData/_rels/richValueRel.xml.rels")).map((r) => [r.id, r]));
+    for (const [key, vm] of sheet.cellPictures) {
+      const [row, col] = key.split(":").map(Number);
+      const rv = values[richIndex[valueBlocks[vm - 1]]];
+      const keys = rv ? (structures[rv.s] ?? []) : [];
+      const at = keys.indexOf("_rvRel:LocalImageIdentifier");
+      const relId = rv ? relIds[Number(rv.v[at >= 0 ? at : 0])] : undefined;
+      const target = relId ? relTargets.get(relId) : undefined;
+      if (!target || target.external) {
+        problems.push(`${row}. satırdaki hücre görseli okunamadı.`);
+        continue;
+      }
+      found.push({ row, col, source: "cell", media: resolvePart("xl/richData/richValueRel.xml", target.target) });
+    }
+  }
+
+  const wanted = new Set(found.map((f) => f.media));
+  const media = wanted.size > 0 ? unzipBytes(buf, (n) => wanted.has(n), MAX_MEDIA_BYTES) : new Map<string, Buffer>();
+  const pictures: XlsxPicture[] = [];
+  for (const f of found) {
+    const data = media.get(f.media);
+    if (!data) problems.push(`${f.row}. satırdaki görsel dosyada bulunamadı.`);
+    else pictures.push({ ...f, bytes: data });
+  }
+  return { pictures, problems: [...new Set(problems)] };
 }
 
 /* -------------------------------------------------------------------------- */

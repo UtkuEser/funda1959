@@ -672,7 +672,7 @@ export function CheckoutPage({ member = null }: { member?: CheckoutMember | null
           </div>
 
           {/* after the form, before the summary + payment button (below on phones) — checked with this page's address / store */}
-          <CartSuggestions context={slotContext} className="mt-8 border-t border-sand-light pt-7" />
+          <CartSuggestions context={slotContext} hydrated={isHydrated} className="mt-8 border-t border-sand-light pt-7" />
 
           <div className="mt-8">
             <Link

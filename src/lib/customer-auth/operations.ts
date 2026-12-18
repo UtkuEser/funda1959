@@ -449,18 +449,57 @@ export async function startSocialSignIn(jar: CookieJar, provider: string, origin
 }
 
 /**
+ * A social identity that Supabase just attached to an account first opened
+ * with a password (same e-mail, linked automatically — A25 / §8.2 "Google
+ * engeli"): with "Confirm email" off, anyone could have opened that password
+ * account with someone else's address. Such a sign-in is refused and its
+ * session dropped; the owner signs in with the password, or resets it
+ * through "Şifremi unuttum" (the link goes to the real mailbox).
+ */
+function linkedToEarlierPasswordAccount(user: { identities?: { provider: string; created_at?: string }[] }, provider: string): boolean {
+  const ids = user.identities ?? [];
+  const password = ids.find((i) => i.provider === "email");
+  const social = ids.find((i) => i.provider === provider);
+  if (!password || !social) return false;
+  const p = Date.parse(password.created_at ?? "");
+  const s = Date.parse(social.created_at ?? "");
+  return Number.isFinite(p) && Number.isFinite(s) && p < s;
+}
+
+/** The provider sent the customer back without a code: cancelled, no e-mail shared, or an error. */
+function oauthErrorTarget(params: URLSearchParams): string {
+  const error = params.get("error") ?? "";
+  const description = (params.get("error_description") ?? "").toLowerCase();
+  if (error === "access_denied" || description.includes("cancel") || description.includes("denied")) return "/giris?hata=iptal";
+  if (description.includes("email")) return "/giris?hata=eposta-yok";
+  return "/giris?hata=saglayici";
+}
+
+/**
  * `/auth/callback` — finishes a social sign-in. The provider is checked again
  * BEFORE the code is exchanged, so a provider that isn't allowed never yields
- * a session on this site.
+ * a session on this site. A first sign-in without a profile goes to
+ * /uyelik-tamamla (name, phone); the cart (this browser's storage) is kept.
  */
 export async function finishSocialSignIn(jar: CookieJar, params: URLSearchParams): Promise<string> {
   const provider = params.get("provider") ?? "";
   const code = params.get("code");
-  if (!code || !(await isSocialProviderAvailable(provider))) return "/giris?hata=saglayici";
+  if (!(await isSocialProviderAvailable(provider))) return "/giris?hata=saglayici";
+  if (!code) return oauthErrorTarget(params);
   try {
     const cfg = await authEnvironment();
-    const { data, error } = await createCustomerAuthClient(cfg, jar, { persist: true }).auth.exchangeCodeForSession(code);
+    const client = createCustomerAuthClient(cfg, jar, { persist: true });
+    const { data, error } = await client.auth.exchangeCodeForSession(code);
     if (error || !data.user) return "/giris?hata=saglayici";
+    if (linkedToEarlierPasswordAccount(data.user, provider)) {
+      await client.auth.signOut({ scope: "local" }).catch(() => undefined);
+      console.warn("[customer-auth] social sign-in refused: e-mail belongs to an earlier password account", { provider });
+      return "/giris?hata=hesap-var";
+    }
+    if (!data.user.email) {
+      await client.auth.signOut({ scope: "local" }).catch(() => undefined);
+      return "/giris?hata=eposta-yok";
+    }
     const m = persistMarker(true);
     jar.set(m.name, m.value, m.options);
     const next = safeNextPath(params.get("next"));

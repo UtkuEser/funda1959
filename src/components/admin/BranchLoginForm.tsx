@@ -97,6 +97,9 @@ export function BranchLoginForm() {
           </label>
           <input
             id="branch-username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
             type="text"
             autoComplete="username"
             required

@@ -339,6 +339,10 @@ export function AdminCampaigns({
                 <input
                   className={inputClass}
                   placeholder="/home/campaigns/funda-puan.webp"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={form.image}
                   onChange={(e) => setForm({ ...form, image: e.target.value })}
                 />
@@ -376,6 +380,10 @@ export function AdminCampaigns({
                   <input
                     className={inputClass}
                     placeholder="/lezzetlerimiz"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={form.ctaHref}
                     onChange={(e) => setForm({ ...form, ctaHref: e.target.value })}
                   />
@@ -413,6 +421,7 @@ export function AdminCampaigns({
                   <label className={labelClass}>Gösterim Sırası</label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     className={inputClass}
                     value={form.priority}
                     onChange={(e) => setForm({ ...form, priority: Math.floor(Number(e.target.value) || 0) })}

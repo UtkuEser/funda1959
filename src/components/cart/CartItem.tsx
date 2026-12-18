@@ -6,6 +6,7 @@ import { deliveryLabel, deliverySummary as deliveryLine } from "@/lib/delivery/l
 import type { CatalogAvailabilityVerdict } from "@/lib/availability";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
+import { isRetiredSize } from "@/lib/catalog/weight";
 
 function QtyControl({
   value,
@@ -118,6 +119,15 @@ export function CartItemRow({
             </Link>
             {item.variantLabel && (
               <p className="mt-0.5 font-sans text-[13px] text-warm-brown">{item.variantLabel}</p>
+            )}
+            {isRetiredSize(item.selectedVariant) && (
+              <p className="mt-1.5 font-sans text-[12.5px] leading-relaxed text-burgundy">
+                Bu gramaj artık sunulmuyor.{" "}
+                <Link href={`/urunler/${item.slug}`} className="font-semibold underline underline-offset-2">
+                  Gramajı yeniden seçin
+                </Link>
+                , ardından bu satırı kaldırın.
+              </p>
             )}
           </div>
 

@@ -20,6 +20,7 @@ import {
   type DataEnvironment,
   type MarkerState,
 } from "./supabase-server";
+import { isLocalProductPreview, LOCAL_PREVIEW_MESSAGE } from "./local-preview-mode";
 
 if (typeof window !== "undefined") {
   throw new Error("persistence.ts must never be imported on the client");
@@ -73,7 +74,8 @@ export type PersistenceFailureReason =
   | "NOT_DATABASE_BACKED"
   | "ENV_MISMATCH"
   | "ENV_MARKER_MISSING"
-  | "UNREACHABLE";
+  | "UNREACHABLE"
+  | "LOCAL_PREVIEW";
 
 export class PersistenceUnavailableError extends Error {
   constructor(
@@ -86,7 +88,7 @@ export class PersistenceUnavailableError extends Error {
   }
   /** what the customer / admin sees */
   get userMessage(): string {
-    return USER_MESSAGE[this.domain];
+    return this.reason === "LOCAL_PREVIEW" ? LOCAL_PREVIEW_MESSAGE : USER_MESSAGE[this.domain];
   }
 }
 
@@ -102,6 +104,8 @@ export type WriteTarget = "database" | "local";
  *   - Developer machine otherwise: the local in-memory / file store.
  */
 export async function assertPersistentWrite(domain: PersistentDomain): Promise<WriteTarget> {
+  // the local product preview (dev only) is look-only: nothing is saved anywhere
+  if (isLocalProductPreview()) throw new PersistenceUnavailableError(domain, "LOCAL_PREVIEW", "LOCAL_PRODUCT_PREVIEW is on; writes are refused");
   const configured = isSupabaseConfigured();
 
   if (configured && DATABASE_BACKED[domain]) {

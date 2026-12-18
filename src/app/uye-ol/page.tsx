@@ -6,7 +6,7 @@ import { RegisterForm, type RegisterStatus } from "@/components/auth/RegisterFor
 import { safeNextPath } from "@/lib/auth";
 import { isSignupOpen, membershipTerms } from "@/lib/customer-auth/config";
 import { getMemberState, membershipAvailable } from "@/lib/customer-auth/next";
-import { availableSocialProviders } from "@/lib/customer-auth/providers";
+import { availableSocialProviders, SOCIAL_PREVIEW_PROVIDERS, socialPreviewRequested } from "@/lib/customer-auth/providers";
 
 export const metadata: Metadata = {
   title: "Üye Ol",
@@ -18,7 +18,8 @@ export default async function UyeOlPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const next = safeNextPath((await searchParams).next);
+  const params = await searchParams;
+  const next = safeNextPath(params.next);
 
   const state = await getMemberState();
   if (state.kind === "member") redirect(next);
@@ -28,7 +29,10 @@ export default async function UyeOlPage({
   const open = isSignupOpen();
   const available = open && (await membershipAvailable());
   const status: RegisterStatus = !open ? "closed" : available ? "open" : "unavailable";
-  const providers = status === "open" ? await availableSocialProviders() : [];
+  const live = status === "open" ? await availableSocialProviders() : [];
+  // local design check only: inactive buttons when no provider is set up yet
+  const socialPreview = live.length === 0 && socialPreviewRequested(params["sosyal-onizleme"]);
+  const providers = socialPreview ? SOCIAL_PREVIEW_PROVIDERS : live;
 
   return (
     <AuthShell
@@ -43,7 +47,7 @@ export default async function UyeOlPage({
         </>
       }
     >
-      <RegisterForm status={status} terms={membershipTerms()} providers={providers} next={next} />
+      <RegisterForm status={status} terms={membershipTerms()} providers={providers} socialPreview={socialPreview} next={next} />
     </AuthShell>
   );
 }

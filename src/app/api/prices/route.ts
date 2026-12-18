@@ -17,8 +17,8 @@ const MAX_LINES = 50;
 export async function GET() {
   // the published panel products (D45) too: the search builds its list in the browser —
   // catalog and prices read together, not one after the other (as the pages do)
-  const { prices, products, hidden } = await getStorefrontData();
-  return NextResponse.json({ prices, products, hidden }, { headers: { "Cache-Control": "no-store" } });
+  const { prices, products, hidden, extras } = await getStorefrontData();
+  return NextResponse.json({ prices, products, hidden, extras }, { headers: { "Cache-Control": "no-store" } });
 }
 
 /**

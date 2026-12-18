@@ -6,6 +6,7 @@
  */
 
 import type { CatalogProduct } from "./data";
+import { isCelebrationCake } from "./data";
 import { CELEBRATION_OCCASIONS, type CelebrationAnswers } from "./recommendations";
 
 export type FinderOption = {
@@ -90,8 +91,7 @@ export function optionShortLabel(q: FinderQuestion, value: string | null): strin
 export function celebrationPool(products: CatalogProduct[]): CatalogProduct[] {
   return products.filter(
     (p) =>
-      p.categorySlug === "yas-pastalar" ||
-      p.categorySlug === "ozel-gun" ||
+      isCelebrationCake(p) ||
       p.isSpecialOccasion ||
       (p.occasions?.length ?? 0) > 0,
   );

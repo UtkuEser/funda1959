@@ -14,7 +14,7 @@
  * initial status) but no longer drive availability.
  */
 
-import { catalogProducts, allCatalogProducts, publishedProduct, type CatalogProduct } from "../data";
+import { catalogProducts, allCatalogProducts, isCelebrationCake, publishedProduct, type CatalogProduct } from "../data";
 import { listBranches } from "../branch";
 import { getInventoryOverride, type BranchStockStatus, type InventoryOverride } from "./overrides";
 
@@ -55,8 +55,6 @@ export type BranchProduct = {
 /* Derivation rules + demo overrides — SAMPLE DATA (see ./source.ts)            */
 /* -------------------------------------------------------------------------- */
 
-const SERVING_CATEGORIES = new Set(["yas-pastalar", "ozel-gun"]);
-
 const BRANCH_DAILY_CAPACITY: Record<string, number> = {
   gop: 26,
   panora: 18,
@@ -74,7 +72,8 @@ function hash(seed: string, max: number): number {
 
 function baseStockMode(p: CatalogProduct): StockMode {
   if (p.customizable) return "made_to_order";
-  if (SERVING_CATEGORIES.has(p.categorySlug)) return "daily_capacity";
+  // the cakes made per day (yaş, baton, whole cheesecake: "Yaş Pastalar" before 2026-12-18)
+  if (isCelebrationCake(p)) return "daily_capacity";
   return "quantity";
 }
 

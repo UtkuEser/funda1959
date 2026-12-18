@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { branches } from "@/lib/data";
 import { FadeIn } from "@/components/shared/FadeIn";
 import { ContactForm } from "@/components/contact/ContactForm";
 import { isContactFormOpen } from "@/lib/contact/config";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "İletişim",
   description:
     "Funda 1959 ile iletişime geçin. Özel gün sipariş, genel bilgi ve şube iletişim bilgileri. GOP, Panora ve İncek TONA şubelerimiz.",
@@ -14,7 +15,8 @@ export const metadata: Metadata = {
     "Ankara pastane sipariş",
     "özel pasta sipariş Ankara",
   ],
-};
+  path: "/iletisim",
+});
 
 export default function IletisimPage() {
   return (

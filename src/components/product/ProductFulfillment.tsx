@@ -174,7 +174,7 @@ export function ProductFulfillment({
   const topLabel = availability?.earliestAvailableDate ? earliestLabel(availability.earliestAvailableDate) : null;
 
   return (
-    <div className="rounded-lg border border-sand-light bg-cream-light p-4 md:p-5">
+    <div className="rounded-lg border border-sand-light bg-cream-light p-4">
       <p className="font-sans text-[13px] font-semibold text-espresso">Teslimat</p>
 
       {/* fulfilment type */}
@@ -274,7 +274,7 @@ export function ProductFulfillment({
           {topLabel && <DeliveryPill label={topLabel} className="mt-3" />}
 
           {/* day cards + calendar trigger */}
-          <div className="relative mt-4">
+          <div className="relative mt-3">
             <div className="flex items-center justify-between gap-3">
               <p id="delivery-day-label" className="font-sans text-[12px] font-semibold uppercase tracking-[0.08em] text-burgundy/60">
                 Teslimat günü
@@ -311,7 +311,7 @@ export function ProductFulfillment({
                     disabled={!d.available}
                     aria-label={`${longDateTR(d.date)}${rel ? `, ${rel.toLowerCase()}` : ""}${d.available ? "" : ", seçilemez"}`}
                     onClick={() => pickDate(d.date)}
-                    className={`flex min-h-[74px] w-[62px] shrink-0 flex-col sm:w-auto sm:min-w-[58px] sm:flex-1 items-center justify-center rounded-lg border px-1 py-2 font-sans transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 ${
+                    className={`flex min-h-[64px] w-[58px] shrink-0 flex-col sm:w-auto sm:min-w-[52px] sm:flex-1 items-center justify-center rounded-lg border px-1 py-1.5 font-sans transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 ${
                       on
                         ? "border-burgundy bg-burgundy text-cream-light"
                         : d.available
@@ -348,7 +348,7 @@ export function ProductFulfillment({
           </div>
 
           {/* one-hour slots */}
-          <div className="mt-4">
+          <div className="mt-3">
             <p id="delivery-slot-label" className="font-sans text-[12px] font-semibold uppercase tracking-[0.08em] text-burgundy/60">
               Teslimat saati
             </p>
@@ -399,7 +399,7 @@ export function ProductFulfillment({
 
           {/* summary */}
           {current && chosenSlot && (
-            <p className="mt-4 rounded-md bg-cream px-3 py-2 font-sans text-[13.5px] font-semibold text-burgundy" aria-live="polite">
+            <p className="mt-3 rounded-md bg-cream px-3 py-2 font-sans text-[13.5px] font-semibold text-burgundy" aria-live="polite">
               {deliverySummary(current.requestedDate, chosenSlot.label)}
             </p>
           )}

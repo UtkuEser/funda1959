@@ -7,6 +7,7 @@ import { listBranches } from "@/lib/branch";
 import type { AdminUser } from "@/lib/admin/access";
 import { isSectionAllowed } from "@/lib/admin/section-access";
 import { BrandLogo } from "@/components/shared/BrandLogo";
+import { NotificationBell, OrderNotifierProvider, usePendingOrders } from "./OrderNotifier";
 
 const NAV = [
   { key: "overview", label: "Genel Bakış" },
@@ -27,7 +28,26 @@ const TITLES: Record<string, string> = { ...Object.fromEntries(NAV.map((n) => [n
 /** a screen opened from a menu section keeps that section highlighted */
 const PARENT: Record<string, string> = { "product-new": "prices", "product-edit": "prices" };
 
+/** the number of orders waiting for confirmation, next to "Siparişler" */
+function PendingCount() {
+  const n = usePendingOrders();
+  if (!n?.pending) return null;
+  return (
+    <span aria-label={`${n.pending} onay bekleyen sipariş`} className="ml-1.5 inline-block min-w-[20px] rounded-full bg-neutral-900 px-1.5 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums">
+      {n.pending}
+    </span>
+  );
+}
+
 function Chrome({ children, user }: { children: React.ReactNode; user: AdminUser }) {
+  return (
+    <OrderNotifierProvider user={user}>
+      <ChromeInner user={user}>{children}</ChromeInner>
+    </OrderNotifierProvider>
+  );
+}
+
+function ChromeInner({ children, user }: { children: React.ReactNode; user: AdminUser }) {
   const router = useRouter();
   const params = useSearchParams();
   const section = params.get("section") ?? "overview";
@@ -82,13 +102,14 @@ function Chrome({ children, user }: { children: React.ReactNode; user: AdminUser
                     key={item.key}
                     href={hrefFor(item.key)}
                     aria-current={active ? "page" : undefined}
-                    className={`block rounded-md px-3 py-2 text-[13.5px] transition-colors ${
+                    className={`flex items-center rounded-md px-3 py-2 text-[13.5px] transition-colors ${
                       active
                         ? "bg-neutral-100 font-semibold text-neutral-900"
                         : "font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900"
                     }`}
                   >
                     {item.label}
+                    {item.key === "orders" && <PendingCount />}
                   </Link>
                 );
               })}
@@ -140,6 +161,7 @@ function Chrome({ children, user }: { children: React.ReactNode; user: AdminUser
                 </label>
               ) : null}
 
+              <NotificationBell />
               <span className="flex items-center gap-1.5 text-[12px] text-neutral-500">
                 <span className="hidden sm:inline">{isSuper ? "" : "Şube"}</span>
                 <span className="rounded-md border border-neutral-200 bg-neutral-50 px-2 py-1 text-[12.5px] font-semibold text-neutral-900">
@@ -155,13 +177,14 @@ function Chrome({ children, user }: { children: React.ReactNode; user: AdminUser
               <Link
                 key={item.key}
                 href={hrefFor(item.key)}
-                className={`shrink-0 rounded-md px-2.5 py-1 text-[12.5px] ${
+                className={`flex shrink-0 items-center rounded-md px-2.5 py-1 text-[12.5px] ${
                   (PARENT[section] ?? section) === item.key
                     ? "bg-neutral-100 font-semibold"
                     : "text-neutral-600"
                 }`}
               >
                 {item.label}
+                {item.key === "orders" && <PendingCount />}
               </Link>
             ))}
             <button

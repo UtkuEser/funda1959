@@ -40,6 +40,7 @@ export function ContactStep({
               value={value.phone}
               onChange={(v) => onChange({ phone: v })}
               placeholder="05XX XXX XX XX"
+              type="tel"
               inputMode="tel"
               autoComplete="tel"
             />

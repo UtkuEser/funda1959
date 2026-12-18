@@ -6,6 +6,7 @@ import { Container } from "@/components/shared/Container";
 import { ProductCardGrid } from "@/components/catalog/ProductCardGrid";
 import type { SearchResults } from "@/lib/search";
 import { usePricedProducts } from "@/lib/pricing/prices-context";
+import { productMainCategory } from "@/lib/data";
 
 type SortKey = "relevance" | "bestsellers" | "price-asc" | "price-desc";
 
@@ -32,7 +33,11 @@ export function SearchResultsView({
 
   const categoryChips = useMemo(() => {
     const map = new Map<string, string>();
-    for (const p of baseProducts) map.set(p.categorySlug, p.categoryName);
+    // one chip per main category of the shared taxonomy
+    for (const p of baseProducts) {
+      const main = productMainCategory(p.categorySlug);
+      if (main) map.set(main.slug, main.label);
+    }
     return [...map.entries()].map(([slug, name]) => ({ slug, name }));
   }, [baseProducts]);
 
@@ -40,7 +45,7 @@ export function SearchResultsView({
     let out =
       category === "all"
         ? baseProducts
-        : baseProducts.filter((p) => p.categorySlug === category);
+        : baseProducts.filter((p) => productMainCategory(p.categorySlug)?.slug === category);
     out = [...out];
     if (sort === "price-asc") out.sort((a, b) => a.cardPrice - b.cardPrice);
     else if (sort === "price-desc") out.sort((a, b) => b.cardPrice - a.cardPrice);
