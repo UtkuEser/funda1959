@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { InlineLabel } from "@/components/catalog/InlineLabel";
+import { InlineMarks } from "@/components/catalog/ProductMarks";
 import type { CatalogProduct } from "@/lib/data";
 
 /** Compact autocomplete row — image, name, category, price. */
@@ -35,6 +36,7 @@ export function SearchResultItem({
         <p className="truncate font-sans text-[14px] font-medium text-espresso">{product.name}</p>
         <p className="flex min-w-0 items-center gap-1.5 font-sans text-[12px] text-taupe">
           <span className="shrink-0">{product.categoryName}</span>
+          <InlineMarks marks={product.marks} />
           {product.label && <InlineLabel label={product.label} />}
         </p>
       </div>

@@ -5,7 +5,6 @@ import { useState } from "react";
 import { Container } from "@/components/shared/Container";
 import { useDelivery } from "@/lib/delivery/context";
 import { AddressPicker, AreasUnavailableNotice, NotServedNotice } from "@/components/delivery/AddressPicker";
-import { SampleDataNote } from "@/components/delivery/SampleDataNote";
 
 function PinIcon({ className = "h-6 w-6" }: { className?: string }) {
   return (
@@ -113,7 +112,6 @@ export function AddressBar() {
                           Bölgenizdeki ürünleri görün
                         </Link>
                       </p>
-                      <SampleDataNote about="teslimat bölgeleri ve teslimat bilgileri" />
                     </>
                   )}
                 </div>

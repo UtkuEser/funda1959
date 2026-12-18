@@ -67,7 +67,7 @@ export function Footer() {
   return (
     <footer className="bg-burgundy text-cream/75">
       <Container className="py-14 md:py-16">
-        <div className="grid grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.1fr] gap-x-8 gap-y-9">
+        <div className="grid grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-8 gap-y-9">
           {/* Brand */}
           <div className="col-span-2 lg:col-span-1">
             {/* burgundy background: the cream copy of the logo */}

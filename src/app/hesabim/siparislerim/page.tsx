@@ -4,6 +4,7 @@ import { AccountUnavailable } from "@/components/account/AccountUnavailable";
 import { OrdersList } from "@/components/account/OrdersList";
 import { requireMemberPageWith } from "@/lib/customer-auth/next";
 import { getCustomerRepository } from "@/lib/customers/repository";
+import { withCurrentImages } from "@/lib/reorder-server";
 
 export const metadata: Metadata = {
   title: "Siparişlerim",
@@ -21,13 +22,13 @@ export default async function SiparislerimPage() {
     console.error("[hesabim] orders could not be read", { error: (read.error as Error).message });
     return <AccountUnavailable current="orders" title="Siparişlerim" />;
   }
-  const orders = read.value;
+  const orders = await withCurrentImages(read.value);
 
   return (
     <AccountShell
       current="orders"
       title="Siparişlerim"
-      subtitle="Bu hesapla giriş yapmışken verdiğiniz siparişler."
+      subtitle="Bu hesapla giriş yapmışken verdiğiniz siparişler, en yeniden en eskiye."
     >
       <OrdersList orders={orders} />
     </AccountShell>

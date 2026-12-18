@@ -6,7 +6,6 @@ import { useDelivery } from "@/lib/delivery/context";
 import { isDeliveryFeeReason, reasonMessage, type AvailabilityResult, type SlotAvailability } from "@/lib/availability";
 import { slotHasStarted } from "@/lib/delivery/slots";
 import { useNow } from "@/lib/time/use-now";
-import { SampleDataNote } from "@/components/delivery/SampleDataNote";
 import { AreasUnavailableNotice, NotServedNotice } from "@/components/delivery/AddressPicker";
 import { PickupStorePicker } from "@/components/delivery/PickupStorePicker";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
@@ -455,7 +454,6 @@ export function ProductFulfillment({
           {availability.deliveryFeeState === "free" && (
             <p className="mt-3 font-sans text-[12px] text-taupe">Teslimat ücretsiz</p>
           )}
-          <SampleDataNote className="mt-2" />
         </>
       )}
     </div>

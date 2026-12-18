@@ -76,6 +76,7 @@ export async function POST(request: Request) {
       name: p.name,
       categoryName: p.categoryName,
       ...(p.label ? { label: p.label } : {}),
+      ...(p.marks?.length ? { marks: p.marks } : {}),
       image: p.image,
       gradient: p.gradient,
       price: p.priceValue,

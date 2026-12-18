@@ -63,6 +63,28 @@ export type OrderInvoice =
   | { type: "individual" }
   | { type: "corporate"; companyName: string; taxOffice: string; taxNumber: string; address?: string };
 
+/**
+ * How the customer pays (orders.payment_method, 0022) — kept apart from the
+ * payment status: a demo order is never "paid", whatever the method.
+ * Cash on delivery is for address orders, pay at store for pickup.
+ */
+export type PaymentMethod = "online" | "cash_on_delivery" | "pay_at_store";
+
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  online: "Online Ödeme",
+  cash_on_delivery: "Kapıda Ödeme",
+  pay_at_store: "Mağazada Ödeme",
+};
+
+export function isPaymentMethod(v: unknown): v is PaymentMethod {
+  return v === "online" || v === "cash_on_delivery" || v === "pay_at_store";
+}
+
+/** the method suits the fulfilment (same rule as orders_payment_method_fits_delivery, 0022) */
+export function paymentMethodFits(m: PaymentMethod, type: "delivery" | "pickup"): boolean {
+  return m === "online" || (m === "cash_on_delivery" && type === "delivery") || (m === "pay_at_store" && type === "pickup");
+}
+
 /** Pre-submit form assembly (client-side only, not persisted). */
 export type OrderDraft = {
   customer: OrderCustomer;
@@ -91,6 +113,14 @@ export type OrderStatus =
   | "cancelled";
 
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
+
+/**
+ * An order number as customers see it: the branch code (0021, GOP-48291 —
+ * 5 digits, 6 once a branch's 5-digit codes run low) or an older FND code.
+ */
+export function isOrderNumber(v: unknown): v is string {
+  return typeof v === "string" && /^(?:FND-[0-9A-Z-]{6,24}|[A-Z]{3}-\d{5,8})$/.test(v);
+}
 
 /** Non-sensitive order info — safe to render on the confirmation page. */
 export type OrderSummary = {
@@ -139,6 +169,8 @@ export type CreateOrderRequest = {
   recipient?: OrderRecipient;
   /** invoice details (optional; individual when left out) */
   invoice?: OrderInvoice;
+  /** how the customer will pay — required, the customer chooses it */
+  paymentMethod: PaymentMethod;
   /**
    * Funda Puan the member wants to use (whole points, 1 = 1 TL, products
    * only). Advisory: the server checks the session, the product amount and

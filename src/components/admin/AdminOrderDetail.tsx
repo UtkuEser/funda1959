@@ -8,6 +8,7 @@ import { dayTime } from "@/lib/admin/format";
 import { Badge, Panel } from "./ui";
 import { OrderStatusActions } from "./OrderStatusActions";
 import { PrintSlipButton } from "./PrintSlipButton";
+import { PAYMENT_METHOD_LABEL } from "@/lib/order";
 
 /**
  * One order as the branch prepares and hands it over: who ordered, who
@@ -198,7 +199,11 @@ export function AdminOrderDetail({ order: o, backHref }: { order: StoredOrder; b
                 <div className="flex justify-between"><dt className="text-neutral-600">İndirim</dt><dd className="tabular-nums">− {formatTL(o.discount)}</dd></div>
               )}
               <div className="mt-1 flex justify-between border-t border-neutral-200 pt-1.5 font-semibold"><dt>Toplam</dt><dd className="tabular-nums">{formatTL(o.total)}</dd></div>
-              <p className="mt-1 text-[12px] text-neutral-500">{PAYMENT_LABEL[o.paymentStatus]}</p>
+              <div className="mt-1 flex justify-between gap-3 text-[12.5px]">
+                <dt className="text-neutral-600">Ödeme yöntemi</dt>
+                <dd className="text-right font-medium">{o.paymentMethod ? PAYMENT_METHOD_LABEL[o.paymentMethod] : <span className="font-normal text-neutral-500">Kayıtlı değil</span>}</dd>
+              </div>
+              <p className="text-[12px] text-neutral-500">{PAYMENT_LABEL[o.paymentStatus]}</p>
             </dl>
           </Panel>
 
@@ -304,6 +309,7 @@ function DeliverySlip({
       <p className="fnd-slip-label">Paket</p>
       <p className="fnd-slip-item">
         {o.items.length} kalem · {units} adet · Toplam {formatTL(o.total)}
+        {o.paymentMethod ? ` · ${PAYMENT_METHOD_LABEL[o.paymentMethod]}` : ""}
         {o.paymentStatus !== "paid" ? " · ödeme: bekleniyor" : ""}
       </p>
       <p className="fnd-slip-foot">Teslim eden: ____________ · Teslim alan imza: ____________</p>

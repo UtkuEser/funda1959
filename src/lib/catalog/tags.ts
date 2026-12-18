@@ -4,7 +4,10 @@
  * Client-safe.
  *
  *   - optional: a product has no label unless Merkez gives it one;
- *   - at most one label per product (the assignment table's key is the product);
+ *   - several labels per product once migration 0023 is applied (before it the
+ *     assignment table's key is the product: one label at most);
+ *   - three labels are icons on the product photo (TagMark): Şefin Seçimi,
+ *     Dünya Lezzetleri, Çok Satanlar; any other label is a small text mark;
  *   - an inactive label stays assigned but is shown nowhere;
  *   - deleting a label removes its assignments, never a product;
  *   - only Merkez manages labels (the APIs check the session's role).
@@ -17,17 +20,51 @@ export type ProductTag = {
   sortOrder: number;
   /** how many products carry it (the panel's list) */
   productCount: number;
+  /** shown as this icon on the product photo; null: a text label */
+  mark: TagMark | null;
 };
 
-/** The labels the migration creates (definitions only — no product gets one). */
+/** The labels the migrations create (definitions only — no product gets one). */
 export const INITIAL_TAG_NAMES = [
-  "Şefin İmza Ürünü",
+  "Şefin Seçimi",
   "Dünya Lezzetleri",
   "Funda Klasiği",
   "Mevsime Özel",
   "Yeni Lezzet",
   "Sınırlı Üretim",
+  "Çok Satanlar",
 ] as const;
+
+/** The labels shown as an icon on the product photo (components/catalog/ProductMarks). */
+export type TagMark = "chef" | "world" | "bestseller";
+
+export const TAG_MARKS: readonly TagMark[] = ["chef", "world", "bestseller"];
+
+export const TAG_MARK_INFO: Record<TagMark, { name: string; seedKey: string }> = {
+  chef: { name: "Şefin Seçimi", seedKey: "chef-signature" },
+  world: { name: "Dünya Lezzetleri", seedKey: "world-flavours" },
+  bestseller: { name: "Çok Satanlar", seedKey: "best-seller" },
+};
+
+// by seed key (0018/0023) or by name (a label renamed back, the local file);
+// "Şefin İmza Ürünü" is the 0018 name of Şefin Seçimi
+const MARK_BY_SEED = new Map<string, TagMark>(TAG_MARKS.map((m) => [TAG_MARK_INFO[m].seedKey, m]));
+const MARK_BY_NAME = new Map<string, TagMark>([
+  ...TAG_MARKS.map((m) => [tagNameKey(TAG_MARK_INFO[m].name), m] as const),
+  [tagNameKey("Şefin İmza Ürünü"), "chef"],
+  [tagNameKey("Çok Satan"), "bestseller"],
+]);
+
+/** Which icon a label is, if any. */
+export function markOfTag(t: { name: string; seedKey?: string | null }): TagMark | null {
+  return (t.seedKey ? MARK_BY_SEED.get(t.seedKey) : undefined) ?? MARK_BY_NAME.get(tagNameKey(t.name)) ?? null;
+}
+
+/** Marks in their fixed order, each once. */
+export const sortMarks = (marks: Iterable<TagMark>): TagMark[] => {
+  const set = new Set(marks);
+  return TAG_MARKS.filter((m) => set.has(m));
+};
 
 export const TAG_LIMITS = { nameMin: 2, nameMax: 28 } as const;
 
@@ -50,3 +87,10 @@ export const isTagId = (v: unknown): v is string => typeof v === "string" && UUI
 
 /** A product id the details/labels tables accept: a code product (p1…) or a panel product (n + 12 hex). */
 export const isDetailProductId = (v: unknown): v is string => typeof v === "string" && /^(p[0-9]{1,3}|n[0-9a-f]{12})$/.test(v);
+
+/**
+ * The former "Dünya Lezzetleri" sub-category (removed 2026-12): a product still
+ * stored with it lists in Tatlı Kuru Pastalar (taxonomy LEGACY_PRODUCT_CATEGORY)
+ * and shows the Dünya Lezzetleri mark until its label is assigned.
+ */
+export const LEGACY_WORLD_CATEGORY = "dunya-lezzetleri";

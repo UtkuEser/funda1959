@@ -12,11 +12,11 @@ import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { usePricedProduct } from "@/lib/pricing/prices-context";
 import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
 import { CardCartButton } from "./CardCartButton";
+import { ProductMarks } from "./ProductMarks";
 
-/** Merchandising label (one at most). Delivery timing lives in the delivery pill. */
+/** Merchandising label (one at most; Çok Satanlar is an icon mark). Delivery timing lives in the delivery pill. */
 function badgesFor(p: CatalogProduct): string[] {
   const out: string[] = [];
-  if (p.isBestSeller) out.push("Çok Satan");
   if (p.isNew) out.push("Yeni");
   if (p.customizable) out.push("Kişiye Özel");
   return out.slice(0, 1); // one label at most — the card stays quiet
@@ -43,6 +43,9 @@ export function ProductGridCard({
   const href = `/urunler/${product.slug}`;
   const quickAdd = canQuickAddToCart(product);
   const badges = showBadges ? badgesFor(product) : [];
+  // marks: always (they are the product's own labels); Çok Satanlar only where the section isn't already "Çok Satanlar"
+  const marks = (product.marks ?? []).filter((m) => showBadges || m !== "bestseller");
+  const textLabel = product.label ?? badges[0] ?? null;
   const delivery = isResolved ? deliveryLabel(verdict) : null;
 
   const handleQuickAdd = async (e: React.MouseEvent) => {
@@ -100,24 +103,6 @@ export function ProductGridCard({
             </div>
           )}
 
-          {/* top-right: the premium label (0018) if the product has one, else the
-              older merchandising label — one mark at most; the cart mark is top-left */}
-          {product.label ? (
-            <ProductLabel label={product.label} />
-          ) : (
-            badges.length > 0 && (
-              <div className="absolute right-2.5 top-2.5 flex max-w-[calc(100%-3.5rem)] flex-col items-end gap-1">
-                {badges.map((b) => (
-                  <span
-                    key={b}
-                    className="truncate rounded-sm bg-cream-light/95 px-2 py-0.5 font-sans text-[11px] font-semibold tracking-wide text-burgundy"
-                  >
-                    {b}
-                  </span>
-                ))}
-              </div>
-            )
-          )}
         </div>
 
         <div className="pt-3">
@@ -142,7 +127,22 @@ export function ProductGridCard({
         </div>
       </Link>
 
-      {/* top-left of the photo: add to cart (sizes: a quick picker) — the label is top-right */}
+      {/* top-left of the photo: the icon marks, then the premium label (0018) or the
+          older merchandising label as text; top-right: add to cart (sizes: a quick picker) */}
+      {(marks.length > 0 || textLabel) && (
+        <div className="pointer-events-none absolute left-2.5 right-11 top-2.5 z-[2] flex min-w-0 items-start gap-1.5 sm:left-3 sm:top-3">
+          <ProductMarks marks={marks} className="pointer-events-auto relative shrink-0" />
+          {textLabel && (
+            <span
+              className={`min-w-0 truncate rounded-[3px] border border-burgundy/20 bg-cream-light/90 px-[7px] py-[3px] font-sans text-[10.5px] font-medium leading-[1.25] tracking-[0.02em] text-burgundy backdrop-blur-[2px] sm:text-[11px] ${
+                marks.length > 0 ? "mt-[5px] sm:mt-1.5" : ""
+              }`}
+            >
+              {textLabel}
+            </span>
+          )}
+        </div>
+      )}
       <CardCartButton product={product} onError={setError} />
 
       {/* Single action */}

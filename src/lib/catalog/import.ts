@@ -49,6 +49,7 @@ import {
   extrasRefusalMessage,
   listAllExtras,
   listTags,
+  multiTagsSupported,
   readProductExtras,
   saveProductExtras,
   type ProductExtras,
@@ -283,7 +284,7 @@ function columns(): Column[] {
       key: "tag",
       header: "Ürün Etiketi",
       required: "Hayır",
-      help: "Paneldeki etiketlerden biri (Şefin İmza Ürünü, Dünya Lezzetleri …) veya “Etiketsiz”. Yeni etiket Excel’den oluşturulmaz.",
+      help: "Paneldeki etiketler (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar …), birden fazlaysa virgülle ayrılır; ya da “Etiketsiz”. Hücre ürünün tüm etiketlerini yazar. Yeni etiket Excel’den oluşturulmaz.",
       width: 20,
       aliases: ["Etiket"],
     },
@@ -878,7 +879,7 @@ function readVariantRows(bytes: Uint8Array, xlsx: XlsxSheet, headerNo: number, l
 /* planning                                                                    */
 /* -------------------------------------------------------------------------- */
 
-type ExtrasOp = { details?: ProductDetailsFields; tagId?: string | null; expectedVersion: number };
+type ExtrasOp = { details?: ProductDetailsFields; tagIds?: string[]; expectedVersion: number };
 type PictureOp = { bytes: Uint8Array; uploadId: string };
 
 type Op =
@@ -911,6 +912,8 @@ type Planned = { view: ImportRowView; op: Op | null };
 type PlanContext = {
   extras: Map<string, ProductExtras> | null;
   tags: ProductTag[];
+  /** several labels per product (migration 0023) */
+  multiTags: boolean;
   imageShas: Map<string, string>;
   options: ImportOptions;
 };
@@ -959,7 +962,7 @@ function diff(a: AdminProduct, b: ProductFields): string[] {
 const EMPTY_EXTRAS = (productId: string): ProductExtras => ({
   productId,
   version: 0,
-  tagId: null,
+  tagIds: [],
   productCode: null,
   ingredients: null,
   allergens: { status: "unknown", contains: [], mayContain: [], nutsContain: [], nutsMayContain: [], lactose: null, warning: null },
@@ -1019,23 +1022,29 @@ function planExtras(
   }
 
   if (r.tag !== null) {
-    let tagId: string | null = null;
+    // the cell lists every label of the product ("Şefin Seçimi, Dünya Lezzetleri"); "" = Etiketsiz
+    const tagIds: string[] = [];
     let tagOk = true;
-    if (r.tag !== "") {
-      const tag = ctx.tags.find((t) => tagNameKey(t.name) === tagNameKey(r.tag!));
-      tagOk = Boolean(tag?.active);
-      if (!tag) errors.push(`“${r.tag}” adlı ürün etiketi yok; önce panelde oluşturun (Excel’den etiket oluşturulmaz).`);
+    for (const written of r.tag === "" ? [] : r.tag.split(/[,;]/).map((t) => t.trim()).filter(Boolean)) {
+      const tag = ctx.tags.find((t) => tagNameKey(t.name) === tagNameKey(written));
+      if (!tag) errors.push(`“${written}” adlı ürün etiketi yok; önce panelde oluşturun (Excel’den etiket oluşturulmaz).`);
       else if (!tag.active) errors.push(`“${tag.name}” etiketi pasif; önce panelde etkinleştirin.`);
-      else tagId = tag.id;
+      if (!tag?.active) tagOk = false;
+      else if (!tagIds.includes(tag.id)) tagIds.push(tag.id);
     }
-    if (tagOk && tagId !== current.tagId) {
-      const name = (id: string | null) => (id ? (ctx.tags.find((t) => t.id === id)?.name ?? "—") : "Etiketsiz");
-      changes.push(`Ürün etiketi: ${name(current.tagId)} → ${name(tagId)}`);
-      op.tagId = tagId;
+    if (tagIds.length > 1 && !ctx.multiTags) {
+      errors.push("Bir ürüne birden fazla etiket için veritabanı güncellemesi (migration 0023) gerekiyor; şimdilik tek etiket yazın.");
+      tagOk = false;
+    }
+    const same = tagIds.length === current.tagIds.length && tagIds.every((id) => current.tagIds.includes(id));
+    if (tagOk && !same) {
+      const names = (ids: string[]) => (ids.length ? ids.map((id) => ctx.tags.find((t) => t.id === id)?.name ?? "—").join(", ") : "Etiketsiz");
+      changes.push(`Ürün etiketi: ${names(current.tagIds)} → ${names(tagIds)}`);
+      op.tagIds = tagIds;
     }
   }
   const code = op.details ? op.details.productCode : current.productCode;
-  return { op: op.details !== undefined || op.tagId !== undefined ? op : null, changes, code: r.code ?? code };
+  return { op: op.details !== undefined || op.tagIds !== undefined ? op : null, changes, code: r.code ?? code };
 }
 
 /** The row's picture: checked like a photo picked in the product form. */
@@ -1271,10 +1280,12 @@ async function planContext(existing: AdminProduct[], sheet: Sheet, options: Impo
   const warnings: string[] = [];
   let extras: Map<string, ProductExtras> | null = null;
   let tags: ProductTag[] = [];
+  let multiTags = false;
   try {
-    const [list, t] = await Promise.all([listAllExtras(), listTags()]);
+    const [list, t, multi] = await Promise.all([listAllExtras(), listTags(), multiTagsSupported()]);
     extras = new Map(list.map((e) => [e.productId, e]));
     tags = t;
+    multiTags = multi;
   } catch (err) {
     if (!(err instanceof ExtrasNotReadyError || err instanceof ExtrasUnavailableError)) throw err;
   }
@@ -1287,7 +1298,7 @@ async function planContext(existing: AdminProduct[], sheet: Sheet, options: Impo
       warnings.push("Mevcut ürün görselleri karşılaştırılamadı; dosyadaki görseller yeni görsel olarak gösterilir.");
     }
   }
-  return { ctx: { extras, tags, imageShas, options }, warnings };
+  return { ctx: { extras, tags, multiTags, imageShas, options }, warnings };
 }
 
 /** Nothing is written. Without the product tables (0013) the rows are still checked; "ready" is false. */
@@ -1346,7 +1357,7 @@ function failureMessage(err: unknown): string | null {
 async function saveRowExtras(scope: AdminScope, productId: string, op: ExtrasOp, freshVersion: boolean): Promise<string | null> {
   try {
     const expectedVersion = freshVersion ? (await readProductExtras(productId)).version : op.expectedVersion;
-    await saveProductExtras({ account: "merkez", name: scope.user.name }, productId, { expectedVersion, details: op.details, tagId: op.tagId });
+    await saveProductExtras({ account: "merkez", name: scope.user.name }, productId, { expectedVersion, details: op.details, tagIds: op.tagIds });
     return null;
   } catch (err) {
     if (err instanceof ExtrasRefusedError) return extrasRefusalMessage(err.code);

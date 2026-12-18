@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { InlineLabel } from "@/components/catalog/InlineLabel";
+import { ProductMarks } from "@/components/catalog/ProductMarks";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { addToCart } from "@/lib/cart";
@@ -128,6 +129,7 @@ function SuggestionCard({
             {product.name.charAt(0)}
           </span>
         )}
+        <ProductMarks marks={product.marks} size="small" className="absolute left-2 top-2" />
         <button
           type="button"
           onClick={onPlus}
@@ -290,6 +292,47 @@ function SkeletonCard() {
  * shipping check follow the cart. Hidden when nothing fits, before an address
  * / store is known, or while the cart's time itself isn't valid.
  */
+/** Desktop arrows for the row: shown only when the row is wider than its box. */
+function useRowScroll(deps: unknown[]) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [edge, setEdge] = useState({ prev: false, next: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => setEdge({ prev: el.scrollLeft > 4, next: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  const step = (dir: 1 | -1) => {
+    const el = ref.current;
+    if (el) el.scrollBy({ left: dir * Math.max(160, el.clientWidth * 0.8), behavior: "smooth" });
+  };
+  return { ref, edge, step };
+}
+
+function RowArrow({ dir, disabled, onClick }: { dir: 1 | -1; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={dir === 1 ? "Sonraki öneriler" : "Önceki öneriler"}
+      className="flex h-8 w-8 items-center justify-center rounded-full border border-sand text-burgundy transition-colors hover:border-burgundy/50 disabled:cursor-default disabled:opacity-35 disabled:hover:border-sand"
+    >
+      <svg aria-hidden className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <path d={dir === 1 ? "M9 6l6 6-6 6" : "M15 6l-6 6 6 6"} />
+      </svg>
+    </button>
+  );
+}
+
 export function CartSuggestions({
   context,
   hydrated,
@@ -393,6 +436,7 @@ export function CartSuggestions({
   const shown = (suggestions ?? []).slice(0, SUGGESTION_LIMIT);
   // the answer is on its way (or the clock is about to let it go) and this cart has pairings: hold the place
   const loading = suggestions === undefined && planKnown && (now === null || timeOk) && cartHasSuggestionRule(items);
+  const { ref: rowRef, edge: rowEdge, step: rowStep } = useRowScroll([shown.length, loading]);
 
   const status = (
     <>
@@ -410,17 +454,30 @@ export function CartSuggestions({
   if (!place || (shown.length === 0 && !loading)) return notice ? <div className={className}>{status}</div> : null;
 
   return (
-    <section aria-labelledby={titleId} aria-busy={loading || locked || undefined} className={className}>
-      <h2
-        id={titleId}
-        className={
-          compact
-            ? "font-serif text-[17px] font-semibold leading-tight text-burgundy"
-            : "font-serif text-[20px] font-semibold leading-tight text-burgundy md:text-[22px]"
-        }
-      >
-        Siparişinizi Tamamlayın
-      </h2>
+    // contain: inline-size — the row's cards never widen the page / grid column around it; only the row scrolls
+    <section
+      aria-labelledby={titleId}
+      aria-busy={loading || locked || undefined}
+      className={`min-w-0 max-w-full [contain:inline-size] ${className ?? ""}`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2
+          id={titleId}
+          className={
+            compact
+              ? "font-serif text-[17px] font-semibold leading-tight text-burgundy"
+              : "font-serif text-[20px] font-semibold leading-tight text-burgundy md:text-[22px]"
+          }
+        >
+          Siparişinizi Tamamlayın
+        </h2>
+        {(rowEdge.prev || rowEdge.next) && (
+          <div className="hidden shrink-0 gap-1.5 [@media(hover:hover)]:flex">
+            <RowArrow dir={-1} disabled={!rowEdge.prev} onClick={() => rowStep(-1)} />
+            <RowArrow dir={1} disabled={!rowEdge.next} onClick={() => rowStep(1)} />
+          </div>
+        )}
+      </div>
       {!compact && (
         <p className="mt-1 font-sans text-[12.5px] leading-relaxed text-warm-brown">
           Siparişinizle aynı gönderim zamanında hazırlanabilecek lezzetler.
@@ -429,6 +486,7 @@ export function CartSuggestions({
       {status}
       {/* a horizontal row — swiped, never moving by itself; the next card peeks in at the edge */}
       <ul
+        ref={rowRef}
         className={`mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
           compact ? "-mx-5 scroll-px-5 px-5" : "-mx-1 px-1"
         }`}

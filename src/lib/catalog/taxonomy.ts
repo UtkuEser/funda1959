@@ -106,7 +106,6 @@ export const SUB_CATEGORIES: SubCategory[] = [
 
   sub("tatli-kuru-pastalar", "Tatlı Kuru Pastalar", "kuru-pastalar", "weight", G.dry, "Çayın yanına kurabiyeler, kukiler ve tatlı kuru pastalar."),
   sub("tuzlu-kuru-pastalar", "Tuzlu Kuru Pastalar", "kuru-pastalar", "weight", G.dry, "Tuzlu kurabiyeler, galetaler, grissiniler ve tuzlu kuru pastalar."),
-  sub("dunya-lezzetleri", "Dünya Lezzetleri", "kuru-pastalar", "weight", G.dry, "Dünya mutfaklarından ilham alan kurabiyeler."),
 
   sub("su-borekleri", "Su Börekleri", "borekler", "none", G.dough, "Kat kat açılan su börekleri."),
   sub("ev-borekleri", "Ev Börekleri", "borekler", "none", G.dough, "Ev usulü börekler."),
@@ -160,6 +159,8 @@ export const LEGACY_PRODUCT_CATEGORY: Record<string, string> = {
   "kuru-pastalar": "tatli-kuru-pastalar",
   cikolatalar: "spesiyal-cikolatalar",
   kekler: "dilim-kekler",
+  // removed 2026-12: Dünya Lezzetleri is a label (an icon on the photo), its products are Tatlı Kuru Pastalar
+  "dunya-lezzetleri": "tatli-kuru-pastalar",
 };
 
 /** A product's category value -> its sub-category id (an old value through LEGACY_PRODUCT_CATEGORY), or null. */
@@ -180,6 +181,7 @@ export const LEGACY_LISTING_REDIRECTS: Record<string, string> = {
   atistirmaliklar: "kuru-pastalar",
   "borekler-ve-mayalilar": "mayalilar-ve-ekmekler",
   "ozel-gun": "yas-pastalar",
+  "dunya-lezzetleri": "kuru-pastalar",
 };
 
 /** The Hediyelikler sub-category a gift-marked product shows in: by its own main category. */

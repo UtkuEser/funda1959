@@ -50,10 +50,11 @@ export function ShippingTimeCard({
       </span>
       <div className="min-w-0 flex-1">
         <h2 className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-burgundy/75">Gönderim Zamanı</h2>
+        {/* date and time wrap as two pieces on the narrowest phones, never past the card */}
         {date && slotLabel && (
-          <p className="mt-1 font-sans text-[17px] font-semibold leading-snug text-burgundy sm:text-[19px]">
+          <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-sans text-[17px] font-semibold leading-snug text-burgundy sm:text-[19px]">
             <span className="whitespace-nowrap">{longDateTR(date)}</span>
-            <span aria-hidden className="mx-1.5 text-burgundy/40">
+            <span aria-hidden className="text-burgundy/40">
               ·
             </span>
             <span className="whitespace-nowrap tabular-nums">{compactSlot(slotLabel)}</span>

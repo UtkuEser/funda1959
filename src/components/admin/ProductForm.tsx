@@ -549,7 +549,9 @@ export function ProductForm({
                 {(
                   [
                     ["Yeni", isNew, setIsNew],
-                    ["Çok Satan", isBestSeller, setIsBestSeller],
+                    // Çok Satanlar is now a product label (Ürün Etiketleri below); the old flag is shown only
+                    // on a product that still has it, so it can be taken off
+                    ...(initial?.isBestSeller ? ([["Çok Satan (eski işaret)", isBestSeller, setIsBestSeller]] as const) : []),
                     ["Hediyelik", isGift, setIsGift],
                   ] as const
                 ).map(([label, value, set]) => (

@@ -33,6 +33,7 @@ import type { AdminScope } from "@/lib/admin/access";
 import { DataEnvironmentError } from "@/lib/supabase-server";
 import { requireTestEnvironmentForWrites } from "./test-environment-guard";
 import { installMemoryFeeStore } from "./test-fee-store";
+import { installTestCatalog } from "./test-catalog";
 import { installMemoryPriceStore } from "./test-price-store";
 
 let failures = 0;
@@ -50,11 +51,12 @@ const customer = { fullName: "Puan Test Üye", phone: "0555 123 45 67", email: "
 const MEMBER = "22222222-2222-4222-8222-222222222222";
 const OTHER = "33333333-3333-4333-8333-333333333333";
 const incek = { district: "Gölbaşı", neighborhood: "İncek", addressLine: "TONA Residence B blok 12" };
-const macaron = (quantity: number) => ({ productSlug: "cikolatali-macaron", quantity });
+const macaron = (quantity: number) => ({ productSlug: "test-macaron", quantity });
 const pickup = (extra: Record<string, unknown> = {}) => ({
   customer,
   items: [macaron(2)],
   delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" },
+  paymentMethod: "online",
   ...extra,
 });
 const ON = (available: number | null) => ({ active: true, available });
@@ -111,7 +113,7 @@ async function partOrders() {
   // D35: the 500 TL delivery minimum is on products − discount BEFORE points
   const delivery = (quantity: number, pointsToRedeem: number) =>
     buildOrderPayload(
-      { customer, items: [macaron(quantity)], delivery: { type: "delivery", date: TODAY, timeSlot: "16:00 – 17:00", address: incek }, pointsToRedeem },
+      { customer, paymentMethod: "online", items: [macaron(quantity)], delivery: { type: "delivery", date: TODAY, timeSlot: "16:00 – 17:00", address: incek }, pointsToRedeem },
       { now: NOW, customerUserId: MEMBER, points: ON(1000) },
     );
   const d1 = delivery(12, 100); // 540 TL products, 100 points -> 440 TL paid for products
@@ -269,6 +271,8 @@ async function partStore() {
 
 async function main() {
   await requireTestEnvironmentForWrites("verify-funda-points");
+  // the products to order (test fixtures in this process; the real catalogue is in the database)
+  installTestCatalog();
   await partRules();
   await partOrders();
   await partStore();

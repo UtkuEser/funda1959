@@ -13,7 +13,7 @@ import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
 import { getQuickOrderMode } from "@/lib/quick-order-utils";
 
 /**
- * The cart mark on a product card (top-left of the photo). Same rules as the
+ * The cart mark on a product card (top-right of the photo; the icon labels are top-left). Same rules as the
  * quick-order row — nothing is skipped:
  *   single price    -> added through the cart flow (CartFlowProvider: the
  *                      cart's / the remembered time, or the customer picks
@@ -103,7 +103,7 @@ export function CardCartButton({ product, onError }: { product: CatalogProduct; 
         aria-label={label}
         aria-haspopup={mode.kind === "variant" ? "dialog" : undefined}
         disabled={busy}
-        className="group/cart absolute left-0 top-0 z-[1] flex h-11 w-11 items-center justify-center disabled:cursor-wait"
+        className="group/cart absolute right-0 top-0 z-[1] flex h-11 w-11 items-center justify-center disabled:cursor-wait"
       >
         <span
           className={`flex h-[34px] w-[34px] items-center justify-center rounded-full backdrop-blur-[2px] transition-colors duration-[180ms] ${

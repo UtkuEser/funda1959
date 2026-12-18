@@ -8,7 +8,7 @@
  */
 
 import { accountRequest, type AuthActionResult } from "./auth";
-import type { CheckoutAddress, OrderStatus } from "./order";
+import type { CheckoutAddress, OrderInvoice, OrderStatus, PaymentMethod, PaymentStatus } from "./order";
 
 /** D24: a member keeps at most this many addresses; one of them is the default. */
 export const MAX_SAVED_ADDRESSES = 10;
@@ -35,10 +35,18 @@ export type AccountAddressInput = {
 export type AccountAddress = AccountAddressInput & { id: string; isDefault: boolean };
 
 export type AccountOrderItem = {
+  /** the product as ordered (0024; the memory store always) — Tekrar Sipariş Ver finds it by these */
+  productId?: string | null;
+  productSlug?: string | null;
+  variantId?: string | null;
   productName: string;
   variantLabel: string | null;
   quantity: number;
+  /** the price at the time of the order (never today's price) */
+  unitPrice?: number | null;
   lineTotal: number;
+  /** today's photo of the product, if it is still in the catalogue (display only) */
+  image?: string | null;
   cakeMessage?: string;
   extras?: string[];
   note?: string;
@@ -48,10 +56,13 @@ export type AccountOrder = {
   orderNumber: string;
   status: OrderStatus;
   createdAt: string; // ISO yyyy-mm-dd, Istanbul day
+  /** the full time it was placed (ISO timestamp) */
+  placedAt: string;
   deliveryType: "delivery" | "pickup";
   deliveryDate: string;
   deliveryTimeSlot: string;
   branchName: string | null;
+  branchSlug?: string | null;
   address: CheckoutAddress | null;
   items: AccountOrderItem[];
   subtotal: number;
@@ -61,6 +72,16 @@ export type AccountOrder = {
   orderNote?: string;
   /** "Başkasına gönderiyorum" (0021) — the member's own order, so shown to them */
   recipient?: { fullName: string; phone: string; giftNote?: string; deliveryNote?: string } | null;
+  /** how they chose to pay (0022); null = not recorded */
+  paymentMethod?: PaymentMethod | null;
+  /** 0024; undefined = not known */
+  paymentStatus?: PaymentStatus | null;
+  /** Funda Puan used on this order (0024) */
+  pointsRedeemed?: number | null;
+  /** the member's own invoice details (0024); null = individual / not given */
+  invoice?: OrderInvoice | null;
+  /** the statuses the order really went through, oldest first (0024); null = history not available */
+  statusEvents?: { status: OrderStatus; at: string }[] | null;
   /** the member may see why their order was cancelled; not who cancelled it */
   cancelReason: string | null;
   /** every order is a demo until a payment provider exists (D8) */

@@ -166,7 +166,7 @@ export async function getStorefrontData(): Promise<{ prices: PriceMap; products:
  * What a product listing (/lezzetlerimiz, /lezzetlerimiz/[kategori],
  * /hediyelikler…) hands to the browser: only the products of that listing,
  * only the fields a card reads, only their prices, and of the details (0018)
- * only the label. Ingredients, allergens, descriptions and branch stock stay
+ * only the labels. Ingredients, allergens, descriptions and branch stock stay
  * on the server — the product page sends them for its one product.
  * `listingSlug` as `resolveCatalogListing` takes it; the order is the
  * catalog's own, unchanged.
@@ -181,8 +181,8 @@ export async function getListingData(listingSlug: string): Promise<{ prices: Pri
   const all = storefrontExtras();
   const extras: StorefrontExtras = {};
   for (const id of ids) {
-    const label = all[id]?.label;
-    if (label) extras[id] = { label, ingredients: null, allergens: EMPTY_ALLERGENS };
+    const x = all[id];
+    if (x?.label || x?.marks?.length) extras[id] = { label: x.label, ...(x.marks?.length ? { marks: x.marks } : {}), ingredients: null, allergens: EMPTY_ALLERGENS };
   }
   return {
     prices: displayPriceMap(listed, priceRowsForDisplay()),

@@ -9,6 +9,9 @@ import { resolveZone } from "@/lib/delivery/zones";
 import { placeOrder, getPublicOrder } from "@/lib/orders";
 import { istanbulDateISO, istanbulInstant } from "@/lib/time/istanbul";
 import { requireTestEnvironmentForWrites } from "./test-environment-guard";
+import { installTestCatalog, TEST_PRODUCTS } from "./test-catalog";
+
+const TP = { macaron: TEST_PRODUCTS[0].id, kurabiye: TEST_PRODUCTS[2].id, pasta: TEST_PRODUCTS[3].id };
 import { installMemoryFeeStore } from "./test-fee-store";
 import { installMemoryPriceStore } from "./test-price-store";
 
@@ -24,6 +27,9 @@ function check(label: string, cond: boolean) {
 async function main() {
   // places an order — only in memory or on the test project
   await requireTestEnvironmentForWrites("verify-fulfillment");
+  // the products (test fixtures in this process; the real catalogue is in the database):
+  // a cake by servings, a weight product passive at GOP, a single-price product
+  installTestCatalog();
   // test fixtures, not approved prices (D15); İncek-Çankaya güney stays unset
   const fees = installMemoryFeeStore();
   // catalog prices (nothing stored) — orders are priced only from a successful price read
@@ -37,7 +43,7 @@ async function main() {
   check("İncek -> incek branch", zone?.branchId === "incek");
   check("unknown neighbourhood -> null", resolveZone("Çankaya", "Nowhere") === null);
 
-  console.log("\n── product availability: Çikolatalı Çilekli Pasta @ İncek, today ──");
+  console.log("\n── product availability: Test Pasta @ İncek, today ──");
   const ctx = {
     fulfillmentType: "delivery" as const,
     district: "Gölbaşı",
@@ -45,7 +51,7 @@ async function main() {
     deliveryZoneId: null,
     branchId: null,
   };
-  const a = getProductAvailability({ productId: "p1", quantity: 1, context: ctx, now: NOW });
+  const a = getProductAvailability({ productId: TP.pasta, quantity: 1, context: ctx, now: NOW });
   console.log(
     "  branch:", a.branchName,
     "| available:", a.available,
@@ -69,7 +75,7 @@ async function main() {
 
   console.log("\n── same product, no location ──");
   const noLoc = getProductAvailability({
-    productId: "p1",
+    productId: TP.pasta,
     quantity: 1,
     context: { ...ctx, district: null, neighborhood: null },
     now: NOW,
@@ -81,7 +87,7 @@ async function main() {
   const noVerdict = (r: ReturnType<typeof getProductAvailability>) =>
     !r.available && r.branchId === null && r.deliveryZoneId === null && r.availableDates.length === 0 && r.earliestAvailableSlot === null;
   const at = (context: Parameters<typeof getProductAvailability>[0]["context"]) =>
-    getProductAvailability({ productId: "p1", quantity: 1, context, now: NOW });
+    getProductAvailability({ productId: TP.pasta, quantity: 1, context, now: NOW });
 
   const branchNoAddress = at({ ...ctx, district: null, neighborhood: null, branchId: "incek" });
   check("branchId sent, no address -> LOCATION_REQUIRED", branchNoAddress.reason === "LOCATION_REQUIRED");
@@ -94,7 +100,7 @@ async function main() {
 
   const cartNoAddress = getCartAvailability({
     context: { ...ctx, district: null, neighborhood: null, branchId: "incek" },
-    items: [{ productId: "p1", quantity: 1 }],
+    items: [{ productId: TP.pasta, quantity: 1 }],
     now: NOW,
   });
   check(
@@ -138,7 +144,7 @@ async function main() {
 
   console.log("\n── pickup @ GOP, product set passive at the branch (p8) ──");
   const oos = getProductAvailability({
-    productId: "p8",
+    productId: TP.kurabiye,
     quantity: 1,
     context: {
       fulfillmentType: "pickup",
@@ -149,11 +155,11 @@ async function main() {
     },
     now: NOW,
   });
-  check("p8 @ gop passive -> next day only", oos.reason === "NEXT_DAY_ONLY" && oos.slots.every((s) => !s.available));
+  check("weight product @ gop passive -> next day only", oos.reason === "NEXT_DAY_ONLY" && oos.slots.every((s) => !s.available));
 
   console.log("\n── branch switch: p1 @ Panora (its windows start 12:00) ──");
   const panora = getProductAvailability({
-    productId: "p1",
+    productId: TP.pasta,
     quantity: 1,
     context: {
       fulfillmentType: "delivery",
@@ -165,16 +171,16 @@ async function main() {
     now: NOW,
   });
   // D44: the same rule for every product — an active cake can go out today at Panora too
-  check("p1 @ panora: today, 12:00 open", panora.available && panora.slots.find((s) => s.startTime === "12:00")?.available === true);
-  check("p1 @ panora: no 10:00 / 11:00 window at all", !panora.slots.some((s) => s.startTime === "10:00" || s.startTime === "11:00"));
-  check("p1 @ panora: earliest = today 12:00", panora.earliestAvailableDate === a.requestedDate && panora.earliestAvailableSlot?.startTime === "12:00");
+  check("cake @ panora: today, 12:00 open", panora.available && panora.slots.find((s) => s.startTime === "12:00")?.available === true);
+  check("cake @ panora: no 10:00 / 11:00 window at all", !panora.slots.some((s) => s.startTime === "10:00" || s.startTime === "11:00"));
+  check("cake @ panora: earliest = today 12:00", panora.earliestAvailableDate === a.requestedDate && panora.earliestAvailableSlot?.startTime === "12:00");
 
   console.log("\n── cart availability ──");
   const cart = getCartAvailability({
     context: ctx,
     items: [
-      { productId: "p1", quantity: 1 },
-      { productId: "p10", quantity: 2 },
+      { productId: TP.pasta, quantity: 1 },
+      { productId: TP.macaron, quantity: 2 },
     ],
     now: NOW,
   });
@@ -203,9 +209,9 @@ async function main() {
     },
     items: [
       {
-        product_id: "p1",
-        product_slug: "cikolatali-cilekli-pasta",
-        product_name: "Çikolatalı Çilekli Pasta",
+        product_id: TP.pasta,
+        product_slug: "test-pasta",
+        product_name: "Test Pasta",
         quantity: 1,
         unit_price: 1050,
         total_price: 1050,

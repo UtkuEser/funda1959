@@ -8,11 +8,13 @@
  */
 import { buildOrderPayload, quoteFromPayload } from "@/lib/order-server";
 import { findOrderByRequestId, memoryOrders, placeOrder, type NewOrderInput, type StatusChangeRequest } from "@/lib/orders";
+import type { StoredOrder } from "@/lib/orders/repository";
 import { deliveryMinimumShortfall } from "@/lib/order-rules";
 import { formatTL } from "@/lib/cart-utils";
 import { getBranch } from "@/lib/branch";
 import { resolveZone } from "@/lib/delivery/zones";
-import { catalogProducts, getProductDetail } from "@/lib/data";
+import { allCatalogProducts, getProductDetail } from "@/lib/data";
+import { installTestCatalog } from "./test-catalog";
 import { requireTestEnvironmentForWrites } from "./test-environment-guard";
 import { installMemoryFeeStore } from "./test-fee-store";
 import { installMemoryPriceStore } from "./test-price-store";
@@ -28,7 +30,7 @@ const NOW = at("2026-10-12T11:00:00"); // Monday 11:00 Istanbul
 const TODAY = "2026-10-12";
 const customer = { fullName: "Test Kullanıcı", phone: "0555 123 45 67", email: "test@example.com" };
 const incekAddress = { district: "Gölbaşı", neighborhood: "İncek", addressLine: "TONA Residence B blok 12" };
-const macaron = (extra: Record<string, unknown> = {}) => ({ productSlug: "cikolatali-macaron", quantity: 2, ...extra });
+const macaron = (extra: Record<string, unknown> = {}) => ({ productSlug: "test-macaron", quantity: 2, ...extra });
 
 type Built = ReturnType<typeof buildOrderPayload>;
 const delivery = (b: Built) => (b.ok ? (b.payload.delivery as Record<string, unknown>) : {});
@@ -36,6 +38,8 @@ const reasonOf = (b: Built) => (b.ok ? "OK" : `${b.status} ${b.reason ?? ""} ${b
 
 async function main() {
   await requireTestEnvironmentForWrites("verify-orders");
+  // the products to order (test fixtures in this process; the real catalogue is in the database)
+  installTestCatalog();
   // test fixtures, not approved prices (D15); İncek-Çankaya güney stays unset
   const fees = installMemoryFeeStore();
   // catalog prices (nothing stored) — orders are priced only from a successful price read
@@ -45,7 +49,7 @@ async function main() {
 
   console.log("\n── order-time availability (Monday 11:00 Istanbul) ──");
   const pickupOk = buildOrderPayload(
-    { customer, items: [macaron({ unitPrice: 1 })], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" } },
+    { customer, paymentMethod: "online", items: [macaron({ unitPrice: 1 })], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" } },
     { now: NOW },
   );
   check("pickup GOP, macaron today 16:00 -> accepted", pickupOk.ok, reasonOf(pickupOk));
@@ -53,28 +57,28 @@ async function main() {
   check("…unit price from the catalog (browser sent 1)", pickupOk.ok && (pickupOk.payload.items as { unit_price: number }[])[0].unit_price === 45);
   check("…total = 2 × 45", pickupOk.ok && pickupOk.payload.total === 90 && pickupOk.payload.subtotal === 90);
 
-  const past = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "10:00 – 11:00" } }, { now: NOW });
+  const past = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "10:00 – 11:00" } }, { now: NOW });
   check("slot already over (10:00–11:00 at 11:00) -> 409 SLOT_STARTED", !past.ok && past.status === 409 && past.reason === "SLOT_STARTED", reasonOf(past));
-  const startsNow = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "11:00 – 12:00" } }, { now: NOW });
+  const startsNow = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "11:00 – 12:00" } }, { now: NOW });
   check("slot starting right now (11:00 at 11:00) -> 409 SLOT_STARTED", !startsNow.ok && startsNow.status === 409 && startsNow.reason === "SLOT_STARTED", reasonOf(startsNow));
-  const nextHour = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "12:00 – 13:00" } }, { now: NOW });
+  const nextHour = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "12:00 – 13:00" } }, { now: NOW });
   check("next window today (12:00 at 11:00), no lead time (D44) -> accepted", nextHour.ok, reasonOf(nextHour));
 
   const passiveToday = buildOrderPayload(
-    { customer, items: [{ productSlug: catalogProducts.find((p) => p.id === "p8")!.slug, variantId: "500g", quantity: 1 }], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "17:00 – 18:00" } },
+    { customer, paymentMethod: "online", items: [{ productSlug: "test-kurabiye", variantId: "500g", quantity: 1 }], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "17:00 – 18:00" } },
     { now: NOW },
   );
   check("product passive at GOP today -> 409 NEXT_DAY_ONLY", !passiveToday.ok && passiveToday.status === 409 && passiveToday.reason === "NEXT_DAY_ONLY", reasonOf(passiveToday));
 
-  const panora10 = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "panora", date: "2026-10-14", timeSlot: "10:00 – 11:00" } }, { now: NOW });
+  const panora10 = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "panora", date: "2026-10-14", timeSlot: "10:00 – 11:00" } }, { now: NOW });
   check("Panora 10:00 (its windows start 12:00) -> 409", !panora10.ok && panora10.status === 409, reasonOf(panora10));
 
-  const yesterday = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: "2026-10-11", timeSlot: "16:00 – 17:00" } }, { now: NOW });
+  const yesterday = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: "2026-10-11", timeSlot: "16:00 – 17:00" } }, { now: NOW });
   check("date in the past -> 409 DATE_UNAVAILABLE", !yesterday.ok && yesterday.status === 409 && yesterday.reason === "DATE_UNAVAILABLE", reasonOf(yesterday));
-  const tooFar = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: "2026-12-11", timeSlot: "16:00 – 17:00" } }, { now: NOW });
+  const tooFar = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: "2026-12-11", timeSlot: "16:00 – 17:00" } }, { now: NOW });
   check("date beyond the 60-day horizon -> 409", !tooFar.ok && tooFar.status === 409, reasonOf(tooFar));
 
-  const badSlot = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:30" } }, { now: NOW });
+  const badSlot = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:30" } }, { now: NOW });
   check("malformed slot -> 400", !badSlot.ok && badSlot.status === 400, reasonOf(badSlot));
 
   console.log("\n── delivery: branch, zone and fee come from the address ──");
@@ -82,6 +86,7 @@ async function main() {
   const spoof = buildOrderPayload(
     {
       customer,
+      paymentMethod: "online",
       items: [macaron({ quantity: 12 })],
       delivery: { type: "delivery", branchSlug: "gop", zoneId: "zone-gop-cankaya", date: TODAY, timeSlot: "16:00 – 17:00", address: incekAddress },
       deliveryFee: 0,
@@ -93,26 +98,26 @@ async function main() {
   check("…branch incek, zone from the address", delivery(spoof).branch_slug === "incek" && delivery(spoof).zone_id === zone?.id, JSON.stringify(delivery(spoof)));
   check("…delivery fee = İncek's stored fee (70, not GOP's 60), total = 540 + 70", spoof.ok && spoof.payload.delivery_fee === 70 && spoof.payload.total === 610 && spoof.deliveryFeeState === "paid");
   const outside = buildOrderPayload(
-    { customer, items: [macaron()], delivery: { type: "delivery", date: TODAY, timeSlot: "16:00 – 17:00", address: { district: "Keçiören", neighborhood: "Bilinmeyen", addressLine: "Test sokak no 1 daire 2" } } },
+    { customer, paymentMethod: "online", items: [macaron()], delivery: { type: "delivery", date: TODAY, timeSlot: "16:00 – 17:00", address: { district: "Keçiören", neighborhood: "Bilinmeyen", addressLine: "Test sokak no 1 daire 2" } } },
     { now: NOW },
   );
   check("address outside every zone -> 409 DELIVERY_ZONE_NOT_FOUND", !outside.ok && outside.status === 409 && outside.reason === "DELIVERY_ZONE_NOT_FOUND", reasonOf(outside));
 
   console.log("\n── Europe/Istanbul, not the server's clock ──");
   const midnight = at("2026-10-12T00:30:00"); // still 2026-10-11 in UTC
-  const utcToday = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: "2026-10-11", timeSlot: "18:00 – 19:00" } }, { now: midnight });
+  const utcToday = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: "2026-10-11", timeSlot: "18:00 – 19:00" } }, { now: midnight });
   check("00:30 Istanbul: yesterday's date (UTC 'today') -> 409", !utcToday.ok && utcToday.status === 409, reasonOf(utcToday));
-  const istToday = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: "2026-10-12", timeSlot: "10:00 – 11:00" } }, { now: midnight });
+  const istToday = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: "2026-10-12", timeSlot: "10:00 – 11:00" } }, { now: midnight });
   check("00:30 Istanbul: the Istanbul day's 10:00 slot -> accepted", istToday.ok, reasonOf(istToday));
 
   console.log("\n── variant price is the catalog's ──");
-  const withVariants = catalogProducts.find((p) => (getProductDetail(p.slug)?.variants.length ?? 0) > 1);
+  const withVariants = allCatalogProducts().find((p) => (getProductDetail(p.slug)?.variants.length ?? 0) > 1);
   const variant = withVariants ? getProductDetail(withVariants.slug)!.variants[1] : null;
   if (withVariants && variant) {
     let accepted: Built | null = null;
     for (const branchSlug of ["gop", "panora", "incek"]) {
       const r = buildOrderPayload(
-        { customer, items: [{ productSlug: withVariants.slug, variantId: variant.id, quantity: 1, unitPrice: 1 }], delivery: { type: "pickup", branchSlug, date: "2026-10-20", timeSlot: "14:00 – 15:00" } },
+        { customer, paymentMethod: "online", items: [{ productSlug: withVariants.slug, variantId: variant.id, quantity: 1, unitPrice: 1 }], delivery: { type: "pickup", branchSlug, date: "2026-10-20", timeSlot: "14:00 – 15:00" } },
         { now: NOW },
       );
       if (r.ok) {
@@ -144,7 +149,7 @@ async function main() {
   check("stored: branch incek, zone from the address, demo, pending", stored?.branchId === "incek" && stored?.deliveryZoneId === zone?.id && stored?.isDemo === true && stored?.paymentStatus === "pending");
   check("stored total = the quote's total (fee included)", stored?.total === dq.total && stored?.deliveryFee === dq.deliveryFee);
   check("demo order carries no Funda Puan (points_redeemed 0, no ledger in memory)", (requestPayload as Record<string, unknown>).points_redeemed === 0);
-  const withPoints = buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" }, pointsToRedeem: 50 }, { now: NOW, customerUserId: "11111111-1111-4111-8111-111111111111" });
+  const withPoints = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" }, pointsToRedeem: 50 }, { now: NOW, customerUserId: "11111111-1111-4111-8111-111111111111" });
   check("points requested while Funda Puan is off -> 409 POINTS_DISABLED", !withPoints.ok && withPoints.status === 409 && withPoints.code === "POINTS_DISABLED");
   let memoryRefused = false;
   try {
@@ -162,13 +167,13 @@ async function main() {
   check("rule: pickup is exempt", deliveryMinimumShortfall("pickup", 45) === 0);
   check("rule: kuruş-safe sum (0.1 + 0.2 + 499.7 = 500)", deliveryMinimumShortfall("delivery", 0.1 + 0.2 + 499.7) === 0);
   const deliver = (items: Record<string, unknown>[], address: Record<string, string> = incekAddress, date = TODAY, timeSlot = "16:00 – 17:00") =>
-    buildOrderPayload({ customer, items, delivery: { type: "delivery", date, timeSlot, address } }, { now: NOW });
+    buildOrderPayload({ customer, paymentMethod: "online", items, delivery: { type: "delivery", date, timeSlot, address } }, { now: NOW });
   const d495 = deliver([macaron({ quantity: 11 })]);
   check("delivery 11 × 45 = 495 -> 409 BELOW_MINIMUM, says ₺5 is missing", !d495.ok && d495.status === 409 && d495.reason === "BELOW_MINIMUM" && d495.error.includes("₺5 daha"), reasonOf(d495));
-  const pick45 = buildOrderPayload({ customer, items: [macaron({ quantity: 1 })], delivery: { type: "pickup", branchSlug: "incek", date: TODAY, timeSlot: "16:00 – 17:00" } }, { now: NOW });
+  const pick45 = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron({ quantity: 1 })], delivery: { type: "pickup", branchSlug: "incek", date: TODAY, timeSlot: "16:00 – 17:00" } }, { now: NOW });
   check("pickup 1 × 45 = 45 -> accepted (no minimum)", pick45.ok, reasonOf(pick45));
   // exactly 500 from catalog prices, if the catalog allows it
-  const priced = catalogProducts.filter((p) => p.priceValue > 0);
+  const priced = allCatalogProducts().filter((p) => p.priceValue > 0);
   let exact: Built | null = null;
   let exactLabel = "";
   outer: for (const a of priced) {
@@ -197,7 +202,7 @@ async function main() {
   const cayyolu = { district: "Çankaya", neighborhood: "Çayyolu", addressLine: "Test sokak no 1 daire 2" };
   const unsetFee = deliver([macaron({ quantity: 12 })], cayyolu);
   check("zone without a fee -> 409 DELIVERY_FEE_NOT_SET (never 0 TL)", !unsetFee.ok && unsetFee.status === 409 && unsetFee.reason === "DELIVERY_FEE_NOT_SET", reasonOf(unsetFee));
-  const pickupSameBranch = buildOrderPayload({ customer, items: [macaron({ quantity: 12 })], delivery: { type: "pickup", branchSlug: "incek", date: TODAY, timeSlot: "16:00 – 17:00" } }, { now: NOW });
+  const pickupSameBranch = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron({ quantity: 12 })], delivery: { type: "pickup", branchSlug: "incek", date: TODAY, timeSlot: "16:00 – 17:00" } }, { now: NOW });
   check("…pickup from that branch still works", pickupSameBranch.ok, reasonOf(pickupSameBranch));
   await fees.set("zone-incek-cankaya-south", "free", 0);
   const freeFee = deliver([macaron({ quantity: 12 })], cayyolu);
@@ -212,7 +217,7 @@ async function main() {
   await fees.fail(true);
   const down = deliver([macaron({ quantity: 12 })]);
   check("fees unreadable -> 503 DELIVERY_INFO_UNAVAILABLE (no older value used)", !down.ok && down.status === 503 && down.reason === "DELIVERY_INFO_UNAVAILABLE", reasonOf(down));
-  const pickupDown = buildOrderPayload({ customer, items: [macaron({ quantity: 1 })], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" } }, { now: NOW });
+  const pickupDown = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron({ quantity: 1 })], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" } }, { now: NOW });
   check("…pickup keeps working", pickupDown.ok, reasonOf(pickupDown));
   await fees.fail(false);
   await fees.set("zone-incek-golbasi", "paid", 70);
@@ -251,7 +256,13 @@ async function main() {
   for (let i = 0; i < 28; i += 1) memoryOrders.create(base("gop", i < 10 ? "2026-10-15" : "2026-10-16"));
   const panoraOrder = memoryOrders.create(base("panora", "2026-10-15"));
   const incekDelivery = memoryOrders.create(base("incek", "2026-10-15", "delivery"));
-  const legacy = memoryOrders.create(base(null, "2026-10-15", "delivery"));
+  // an order from before 0007 has no branch (an FND code); since 0021 a new order always gets its
+  // branch's code, so the old row is put in this process's store as it exists in the database
+  const legacySeed = memoryOrders.create(base("gop", "2026-10-15", "delivery"));
+  const orderRows = (globalThis as unknown as { __fundaOrders: Map<string, StoredOrder> }).__fundaOrders;
+  orderRows.delete(legacySeed.orderNumber);
+  const legacy: StoredOrder = { ...legacySeed, branchId: null, orderNumber: "FND-20261012-LEGACY", id: "ord_FND-20261012-LEGACY" };
+  orderRows.set(legacy.orderNumber, legacy);
 
   const gopPage1 = await memoryOrders.list({ branchIds: ["gop"], limit: 25, offset: 0 });
   const gopPage2 = await memoryOrders.list({ branchIds: ["gop"], limit: 25, offset: 25 });

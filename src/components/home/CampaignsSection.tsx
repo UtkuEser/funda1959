@@ -1,7 +1,6 @@
 import "@/lib/campaigns/server-init";
 import { getHomepageCampaignPool, type Campaign } from "@/lib/campaigns";
 import { publicImageSize, resolvePublicAsset } from "@/lib/public-asset";
-import { isSupabaseConfigured } from "@/lib/supabase-server";
 import { CampaignShowcase, type CampaignWithImage } from "@/components/home/CampaignShowcase";
 
 /**
@@ -69,6 +68,5 @@ export function CampaignsSection({ active, nowMs }: { active: Campaign[] | null;
   });
   if (pool.length === 0) return null;
 
-  // no Supabase store -> the in-memory seed (campaigns/mock.ts) is serving
-  return <CampaignShowcase pool={pool} nowMs={nowMs} isSample={!isSupabaseConfigured()} />;
+  return <CampaignShowcase pool={pool} nowMs={nowMs} />;
 }

@@ -61,9 +61,9 @@ export function CartPage() {
         </p>
       )}
 
-      <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_360px] lg:gap-14">
+      <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
         {/* Items */}
-        <div>
+        <div className="min-w-0">
           <div className="border-t border-sand-light">
             {items.map((item) => (
               <CartItemRow
@@ -90,7 +90,7 @@ export function CartPage() {
         </div>
 
         {/* Summary */}
-        <div>
+        <div className="min-w-0">
           <div className="lg:sticky lg:top-24">
             <CartSummary items={items} />
           </div>

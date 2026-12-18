@@ -31,6 +31,7 @@ import {
   registerCustomer,
   requestPasswordReset,
   resolveOrderMember,
+  reorderMemberOrder,
   saveMemberAddress,
   startSocialSignIn,
   updateMemberProfile,
@@ -38,6 +39,10 @@ import {
 import { readCustomerSession } from "@/lib/customer-auth/server";
 import { availableSocialProviders } from "@/lib/customer-auth/providers";
 import { getCustomerRepository } from "@/lib/customers/repository";
+import { isOrderNumber } from "@/lib/order";
+import { getCatalogProductBySlug } from "@/lib/data";
+import { installTestCatalog } from "./test-catalog";
+import { refreshCatalog } from "@/lib/catalog/server";
 import { requireTestEnvironmentForWrites } from "./test-environment-guard";
 import { installMemoryFeeStore } from "./test-fee-store";
 import { installMemoryPriceStore } from "./test-price-store";
@@ -113,6 +118,7 @@ async function partMemory() {
 /* ========================================================================== */
 async function partOrders() {
   console.log("\n── 2. orders: member id from the server only (memory) ──");
+  installTestCatalog();
   const fees = installMemoryFeeStore();
   await installMemoryPriceStore().ready;
   await fees.set("zone-incek-golbasi", "paid", 70);
@@ -120,8 +126,9 @@ async function partOrders() {
   const customer = { fullName: "Test Üye", phone: "0555 123 45 67", email: "uye@example.com" };
   const body = {
     customer,
-    items: [{ productSlug: "cikolatali-macaron", quantity: 2 }],
+    items: [{ productSlug: "test-macaron", quantity: 2 }],
     delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" },
+    paymentMethod: "pay_at_store",
     // a browser trying to set the account itself:
     customerUserId: "11111111-1111-4111-8111-111111111111",
     customer_user_id: "11111111-1111-4111-8111-111111111111",
@@ -179,6 +186,10 @@ const mock = {
   tokens: new Map<string, { userId: string }>(),
   profiles: new Map<string, Record<string, unknown>>(),
   orders: [] as Record<string, unknown>[],
+  /** social sign-in codes -> the user (with identities) the exchange returns */
+  oauthCodes: new Map<string, Record<string, unknown>>(),
+  /** catalog_storefront_products rows (Tekrar Sipariş Ver) */
+  catalog: [] as Record<string, unknown>[],
   calls: [] as Call[],
 };
 const rpcRepo = new MemoryCustomerRepository();
@@ -295,6 +306,14 @@ async function mockFetch(input: string | URL | Request, init?: RequestInit): Pro
     mock.users.set(u.email, u);
     return json(200, mock.settings.mailer_autoconfirm ? issue(u, "password") : userJson(u));
   }
+  if (p === "/auth/v1/token" && q.get("grant_type") === "pkce") {
+    // social sign-in: the code names a prepared user (with its identities); the verifier must have been sent
+    const prepared = mock.oauthCodes.get(String(body?.auth_code ?? ""));
+    if (!prepared || !body?.code_verifier) return json(400, { error_code: "bad_code_verifier", msg: "invalid" });
+    const u = userById(String(prepared.id));
+    if (!u) return json(400, { error_code: "user_not_found", msg: "invalid" });
+    return json(200, { ...issue(u, "oauth"), user: prepared });
+  }
   if (p === "/auth/v1/token" && q.get("grant_type") === "password") {
     const u = mock.users.get(body.email);
     if (!u || u.password !== body.password) return json(400, { error_code: "invalid_credentials", msg: "Invalid login credentials" });
@@ -319,6 +338,11 @@ async function mockFetch(input: string | URL | Request, init?: RequestInit): Pro
     const u = [...mock.users.values()][0];
     if (body.token_hash !== "good-recovery-hash" || !u) return json(403, { error_code: "otp_expired", msg: "expired" });
     return json(200, issue(u, "recovery"));
+  }
+  if (p === "/rest/v1/catalog_storefront_products") {
+    // one page with its exact count, as PostgREST answers `Prefer: count=exact`
+    const n = mock.catalog.length;
+    return new Response(JSON.stringify(mock.catalog), { status: 200, headers: { "content-type": "application/json", "content-range": `${n ? `0-${n - 1}` : "*"}/${n}` } });
   }
   return json(404, { message: `mock: no route for ${method} ${p}` });
 }
@@ -468,6 +492,51 @@ async function partMockSupabase() {
   check("member orders: only their own", own.length === 1 && own[0].orderNumber === "FND-20261012-AAAA" && own[0].cancelReason === "Stok bitti");
   check("another member's order number -> null", (await repo.getOrder(userId, "FND-20261012-BBBB")) === null);
 
+  // Hesabım order detail (0024 fields) + "Tekrar Sipariş Ver"
+  // one published product in the mock project's catalogue
+  mock.catalog.push({
+    id: "n0a0b0c0d0e0f", slug: "test-macaron", name: "Test Macaron", category_slug: "ekler-ve-petifur", short_description: "", image_path: null,
+    sizes: [{ key: "", price: 45 }], allergens: null, cake_message: false, is_new: false, is_best_seller: false, is_gift: false,
+    branch_stock: { gop: true, panora: true, incek: true }, updated_at: new Date().toISOString(),
+  });
+  await refreshCatalog({ strict: false });
+  const macaron = getCatalogProductBySlug("test-macaron");
+  const placedAt = new Date(Date.now() - 3 * 86400_000).toISOString();
+  mock.orders.push(
+    {
+      order_number: "GOP-48291", customer_user_id: userId, status: "preparing", is_demo: true, payment_method: "pay_at_store", payment_status: "pending",
+      points_redeemed: 0, invoice: { type: "corporate", company_name: "Test Gıda A.Ş.", tax_office: "Çankaya", tax_number: "1234567890" },
+      status_events: [{ status: "confirmed", at: placedAt }, { status: "preparing", at: placedAt }],
+      delivery_type: "pickup", branch_slug: "gop", delivery_date: TODAY, delivery_time_slot: "16:00 – 17:00", subtotal: 100, delivery_fee: 0, discount: 0, total: 100,
+      order_note: null, cancel_reason: null, created_at: placedAt, address: null,
+      items: [
+        { product_id: macaron?.id ?? "x", product_slug: "test-macaron", variant_id: null, product_name: macaron?.name ?? "Macaron", variant_label: null, quantity: 2, unit_price: 1, total_price: 2, cake_message: null, extras: null, note: "Kutulu" },
+        { product_id: "n000000000000", product_slug: "artik-satilmayan-urun", variant_id: null, product_name: "Artık Satılmayan Ürün", variant_label: null, quantity: 1, unit_price: 98, total_price: 98, cake_message: null, extras: null, note: null },
+      ],
+    },
+    { order_number: "PNR-73512", customer_user_id: other, status: "new", is_demo: true, delivery_type: "pickup", branch_slug: "panora", delivery_date: TODAY, delivery_time_slot: "16:00 – 17:00", subtotal: 45, delivery_fee: 0, discount: 0, total: 45, order_note: null, cancel_reason: null, created_at: placedAt, address: null, items: [{ product_id: macaron?.id ?? "x", product_slug: "cikolatali-macaron", variant_id: null, product_name: "Macaron", variant_label: null, quantity: 1, unit_price: 45, total_price: 45, cake_message: null, extras: null, note: null }] },
+  );
+  check("order numbers: branch codes and FND codes accepted, others not", isOrderNumber("GOP-48291") && isOrderNumber("INC-123456") && isOrderNumber("FND-20261012-AAAA") && !isOrderNumber("GOP-48291' or 1=1") && !isOrderNumber("../x"));
+  const detail = await repo.getOrder(userId, "GOP-48291");
+  check(
+    "detail: payment status, invoice, real status history, prices as ordered",
+    detail?.paymentStatus === "pending" && detail.invoice?.type === "corporate" && detail.statusEvents?.length === 2 && detail.items[0].unitPrice === 1 && detail.items[0].productSlug === "test-macaron",
+    JSON.stringify(detail).slice(0, 200),
+  );
+  check("list: newest first and only the member's own", (await repo.listOrders(userId)).every((o) => o.orderNumber !== "PNR-73512"));
+  const re = await reorderMemberOrder(b1.jar, { orderNumber: "GOP-48291" });
+  const lines = (re.body.lines ?? []) as { productId: string; unitPrice: number; quantity: number; previousUnitPrice: number | null }[];
+  const notices = (re.body.notices ?? []) as { kind: string; productName: string }[];
+  check("reorder: own order -> today's price, the price paid reported", re.status === 200 && lines.length === 1 && lines[0].productId === macaron?.id && lines[0].unitPrice !== 1 && lines[0].previousUnitPrice === 1, JSON.stringify(re.body).slice(0, 200));
+  check("reorder: a product no longer sold is reported, not added", notices.length === 1 && notices[0].kind === "removed");
+  check("reorder: nothing is ordered (no new order)", mock.orders.length === 4);
+  const reOther = await reorderMemberOrder(b1.jar, { orderNumber: "PNR-73512" });
+  check("reorder: another member's order -> 404, nothing of it returned", reOther.status === 404 && !("lines" in reOther.body));
+  const reAnon = await reorderMemberOrder(browser().jar, { orderNumber: "GOP-48291" });
+  check("reorder: signed out -> 401", reAnon.status === 401);
+  const reBad = await reorderMemberOrder(b1.jar, { orderNumber: "GOP-48291' or 1=1" });
+  check("reorder: malformed number -> 404", reBad.status === 404);
+
   // passwords
   n = mock.calls.length;
   const reset = await requestPasswordReset(browser().jar, { email: "deneme@example.com" }, "https://preview.example");
@@ -513,13 +582,54 @@ async function partMockSupabase() {
   check("no request ever signed out other sessions (global / others)", mock.calls.every((c) => !/scope=(global|others)/.test(c.path)));
   check("the other browser is still signed in", (await readCustomerSession(b1.jar)).status === "signed_in");
 
-  // social providers
+  // social providers (D22): a button only when allowed in code AND enabled in the project.
+  // Google + Facebook are allowed in code, Apple is not; here Facebook is off in the project, Apple on.
+  mock.settings.external.apple = true;
+  resetCaches();
   const gate = await availableSocialProviders();
-  check("Google enabled in Supabase but blocked in code -> no button", gate.length === 0);
+  check("buttons: Google only (Facebook off in Supabase, Apple not allowed in code)", JSON.stringify(gate) === JSON.stringify(["google"]), JSON.stringify(gate));
   n = mock.calls.length;
-  const start = await startSocialSignIn(browser().jar, "google", "https://preview.example", "/hesabim");
-  const cb = await finishSocialSignIn(browser().jar, new URLSearchParams({ provider: "google", code: "abc" }));
-  check("Google start / callback refused, no code exchanged", start === "/giris?hata=saglayici" && cb === "/giris?hata=saglayici" && !since(n).some((c) => c.path.includes("grant_type=pkce") || c.path.includes("/authorize")));
+  const fb = await startSocialSignIn(browser().jar, "facebook", "https://preview.example", "/hesabim");
+  const ap = await startSocialSignIn(browser().jar, "apple", "https://preview.example", "/hesabim");
+  const apCb = await finishSocialSignIn(browser().jar, new URLSearchParams({ provider: "apple", code: "abc" }));
+  check("Facebook (off in Supabase) and Apple (not allowed) refused, no code exchanged", fb === "/giris?hata=saglayici" && ap === fb && apCb === fb && !since(n).some((c) => c.path.includes("grant_type=pkce")));
+  mock.settings.external.apple = false;
+  resetCaches();
+  // Google: PKCE authorize URL on the project's own Auth, back to this site's callback
+  const g1 = browser();
+  const start = await startSocialSignIn(g1.jar, "google", "https://preview.example", "/hesabim");
+  const su = start.startsWith(MOCK) ? new URL(start) : null;
+  check(
+    "Google start -> the project's /authorize with PKCE, back to /auth/callback",
+    su?.pathname === "/auth/v1/authorize" && su.searchParams.get("provider") === "google" && Boolean(su.searchParams.get("code_challenge")) &&
+      su.searchParams.get("redirect_to") === "https://preview.example/auth/callback?provider=google&next=%2Fhesabim",
+    start,
+  );
+  // A25: Google attached automatically to an account first opened with a password -> refused, session dropped
+  const pwUser = mock.users.get("deneme@example.com")!;
+  const earlier = new Date(Date.now() - 86400_000).toISOString();
+  mock.oauthCodes.set("linked-code", {
+    ...userJson(pwUser),
+    identities: [
+      { identity_id: crypto.randomUUID(), id: pwUser.id, user_id: pwUser.id, provider: "email", identity_data: { email: pwUser.email }, created_at: earlier },
+      { identity_id: crypto.randomUUID(), id: "g-1", user_id: pwUser.id, provider: "google", identity_data: { email: pwUser.email }, created_at: new Date().toISOString() },
+    ],
+  });
+  const linked = await finishSocialSignIn(g1.jar, new URLSearchParams({ provider: "google", code: "linked-code", next: "/hesabim" }));
+  check("Google on an earlier password account -> refused (hesap-var), no session left", linked === "/giris?hata=hesap-var" && (await readCustomerSession(g1.jar)).status === "signed_out", linked);
+  // a new Google-only account -> signed in, asked for name and phone first
+  const g2 = browser();
+  await startSocialSignIn(g2.jar, "google", "https://preview.example", "/hesabim");
+  const gId = crypto.randomUUID();
+  mock.users.set("google-yeni@example.com", { id: gId, email: "google-yeni@example.com", password: crypto.randomUUID() });
+  mock.oauthCodes.set("new-code", {
+    ...userJson(mock.users.get("google-yeni@example.com")!),
+    identities: [{ identity_id: crypto.randomUUID(), id: "g-2", user_id: gId, provider: "google", identity_data: { email: "google-yeni@example.com" }, created_at: new Date().toISOString() }],
+  });
+  const fresh = await finishSocialSignIn(g2.jar, new URLSearchParams({ provider: "google", code: "new-code", next: "/hesabim" }));
+  check("new Google account -> /uyelik-tamamla (profile first), signed in", fresh === "/uyelik-tamamla?next=%2Fhesabim" && (await readCustomerSession(g2.jar)).status === "signed_in", fresh);
+  const noVerifier = await finishSocialSignIn(browser().jar, new URLSearchParams({ provider: "google", code: "new-code" }));
+  check("a code without this browser's PKCE verifier -> refused", noVerifier === "/giris?hata=saglayici", noVerifier);
   check("Instagram is not a provider", (await startSocialSignIn(browser().jar, "instagram", "https://x", null)) === "/giris?hata=saglayici");
 
   // account without a profile

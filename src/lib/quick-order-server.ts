@@ -120,6 +120,7 @@ function rowProduct(p: CatalogProduct): CatalogProduct {
     displayPrice: p.displayPrice,
     ...(p.cardUnit ? { cardUnit: p.cardUnit } : {}),
     ...(p.customizable ? { customizable: true } : {}),
+    ...(p.marks?.length ? { marks: p.marks } : {}),
   };
 }
 

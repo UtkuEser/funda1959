@@ -13,7 +13,8 @@
 
 import type { AccountAddress, AccountOrder, AccountProfile } from "../account-service";
 import { MAX_SAVED_ADDRESSES } from "../account-service";
-import type { OrderStatus } from "../order";
+import { isPaymentMethod, type OrderStatus, type PaymentStatus } from "../order";
+import { toInvoice } from "../orders/supabase-repository";
 import { getBranch } from "../branch";
 import { istanbulDateISO } from "../time/istanbul";
 import { isSupabaseConfigured, SupabaseRestError, supabaseRest } from "../supabase-server";
@@ -92,10 +93,20 @@ type OrderRow = {
   recipient_phone?: string | null;
   gift_note?: string | null;
   delivery_note?: string | null;
+  payment_method?: string | null;
+  /* 0024 */
+  payment_status?: string | null;
+  points_redeemed?: number | null;
+  invoice?: Record<string, unknown> | null;
+  status_events?: { status: string; at: string }[] | null;
   cancel_reason: string | null;
   created_at: string;
   address: Omit<AddressRow, "id" | "label" | "is_default"> | null;
   items: {
+    product_id?: string | null;
+    product_slug?: string | null;
+    variant_id?: string | null;
+    unit_price?: number | string | null;
     product_name: string;
     variant_label: string | null;
     quantity: number;
@@ -128,10 +139,12 @@ function toOrder(r: OrderRow): AccountOrder {
     orderNumber: r.order_number,
     status: r.status,
     createdAt: istanbulDateISO(new Date(r.created_at)),
+    placedAt: new Date(r.created_at).toISOString(),
     deliveryType: r.delivery_type,
     deliveryDate: r.delivery_date,
     deliveryTimeSlot: r.delivery_time_slot,
     branchName: getBranch(r.branch_slug)?.name ?? null,
+    branchSlug: r.branch_slug,
     address: r.address
       ? {
           district: r.address.district,
@@ -144,9 +157,13 @@ function toOrder(r: OrderRow): AccountOrder {
         }
       : null,
     items: r.items.map((i) => ({
+      productId: i.product_id ?? null,
+      productSlug: i.product_slug ?? null,
+      variantId: i.variant_id ?? null,
       productName: i.product_name,
       variantLabel: i.variant_label,
       quantity: i.quantity,
+      unitPrice: i.unit_price === undefined || i.unit_price === null ? null : Number(i.unit_price),
       lineTotal: Number(i.total_price),
       cakeMessage: opt(i.cake_message),
       extras: i.extras ?? undefined,
@@ -161,10 +178,21 @@ function toOrder(r: OrderRow): AccountOrder {
       r.recipient_name && r.recipient_phone
         ? { fullName: r.recipient_name, phone: r.recipient_phone, giftNote: opt(r.gift_note), deliveryNote: opt(r.delivery_note) }
         : null,
+    paymentMethod: isPaymentMethod(r.payment_method) ? r.payment_method : null,
+    paymentStatus: isPaymentStatus(r.payment_status) ? r.payment_status : null,
+    pointsRedeemed: typeof r.points_redeemed === "number" ? r.points_redeemed : null,
+    invoice: r.invoice === undefined ? undefined : toInvoice(r.invoice),
+    // without 0024 the history isn't read: null (the page then shows the current status only)
+    statusEvents: Array.isArray(r.status_events)
+      ? r.status_events.filter((e) => STATUSES.has(e.status)).map((e) => ({ status: e.status as OrderStatus, at: e.at }))
+      : null,
     cancelReason: r.status === "cancelled" ? r.cancel_reason : null,
     isDemo: r.is_demo !== false,
   };
 }
+
+const STATUSES = new Set<string>(["new", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"]);
+const isPaymentStatus = (v: unknown): v is PaymentStatus => v === "pending" || v === "paid" || v === "failed" || v === "refunded";
 
 /** missing table / column / function -> 0010 not applied */
 function notReady(err: unknown): boolean {
@@ -333,15 +361,21 @@ function storedToAccountOrder(o: StoredOrder): AccountOrder {
     orderNumber: o.orderNumber,
     status: o.orderStatus,
     createdAt: istanbulDateISO(new Date(o.createdAt)),
+    placedAt: new Date(o.createdAt).toISOString(),
     deliveryType: o.fulfillmentType,
     deliveryDate: o.deliveryDate,
     deliveryTimeSlot: o.deliverySlot,
     branchName: getBranch(o.branchId)?.name ?? null,
+    branchSlug: o.branchId,
     address: o.address,
     items: o.items.map((i) => ({
+      productId: i.productId,
+      productSlug: i.productSlug,
+      variantId: i.variantId,
       productName: i.productName,
       variantLabel: i.variantLabel,
       quantity: i.quantity,
+      unitPrice: i.unitPrice,
       lineTotal: i.lineTotal,
       cakeMessage: i.cakeMessage ?? undefined,
       extras: i.extras ?? undefined,
@@ -355,6 +389,11 @@ function storedToAccountOrder(o: StoredOrder): AccountOrder {
     recipient: o.recipient
       ? { ...o.recipient, giftNote: o.giftNote ?? undefined, deliveryNote: o.deliveryNote ?? undefined }
       : null,
+    paymentMethod: o.paymentMethod ?? null,
+    paymentStatus: o.paymentStatus,
+    pointsRedeemed: null,
+    invoice: o.invoice ?? null,
+    statusEvents: [{ status: "new" as OrderStatus, at: o.createdAt }, ...o.statusHistory.map((e) => ({ status: e.toStatus, at: e.at }))],
     cancelReason: o.orderStatus === "cancelled" ? o.cancellation?.reason ?? null : null,
     isDemo: o.isDemo,
   };

@@ -5,6 +5,8 @@ import { AccountUnavailable } from "@/components/account/AccountUnavailable";
 import { OrderDetail } from "@/components/account/OrderDetail";
 import { requireMemberPageWith } from "@/lib/customer-auth/next";
 import { getCustomerRepository } from "@/lib/customers/repository";
+import { isOrderNumber } from "@/lib/order";
+import { withCurrentImages } from "@/lib/reorder-server";
 
 export const metadata: Metadata = {
   title: "Sipariş Detayı",
@@ -21,14 +23,15 @@ export default async function SiparisDetayPage({
   const number = decodeURIComponent(orderNumber);
   // the order is read together with the profile (only this member's own order is ever returned)
   const [member, read] = await requireMemberPageWith(`/hesabim/siparislerim/${encodeURIComponent(number)}`, (userId) =>
-    /^FND-[0-9A-Z-]{6,24}$/.test(number) ? getCustomerRepository().getOrder(userId, number) : Promise.resolve(null),
+    // a branch code (GOP-48291) or an older FND code; the repository answers only this member's own order
+    isOrderNumber(number) ? getCustomerRepository().getOrder(userId, number) : Promise.resolve(null),
   );
   if (member.kind !== "member" || !read) return <AccountUnavailable current="orders" title="Sipariş Detayı" />;
   if (!read.ok) {
     console.error("[hesabim] order could not be read", { error: (read.error as Error).message });
     return <AccountUnavailable current="orders" title="Sipariş Detayı" />;
   }
-  const order = read.value;
+  const order = read.value ? (await withCurrentImages([read.value]))[0] : null;
 
   if (!order) {
     return (

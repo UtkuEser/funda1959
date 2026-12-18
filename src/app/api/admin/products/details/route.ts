@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkDetails } from "@/lib/catalog/allergens";
 import { extrasErrorResponse, extrasGate, extrasJson, productKnown } from "@/lib/catalog/extras-admin";
-import { ExtrasNotReadyError, listTags, readProductExtras, saveProductExtras } from "@/lib/catalog/extras";
+import { ExtrasNotReadyError, listTags, multiTagsSupported, readProductExtras, saveProductExtras } from "@/lib/catalog/extras";
 import { invalidateCatalog } from "@/lib/catalog/server";
 import { isTagId } from "@/lib/catalog/tags";
 
@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 /**
  * GET ?id=… — a product's ingredients, allergens, product code and label
  * (migration 0018), with the label list. `ready: false` = 0018 isn't applied
- * (the panel then disables saving and says why).
+ * (the panel then disables saving and says why); `multi: false` = 0023 isn't
+ * applied (one label per product at most).
  * Merkez only; closed on Production like product management.
  */
 export async function GET(request: Request) {
@@ -19,8 +20,8 @@ export async function GET(request: Request) {
   const id = new URL(request.url).searchParams.get("id");
   try {
     if (!(await productKnown(gate.scope, id))) return extrasJson({ error: "Ürün bulunamadı." }, 404);
-    const [extras, tags] = await Promise.all([readProductExtras(id!), listTags()]);
-    return extrasJson({ ready: true, extras, tags });
+    const [extras, tags, multi] = await Promise.all([readProductExtras(id!), listTags(), multiTagsSupported()]);
+    return extrasJson({ ready: true, multi, extras, tags });
   } catch (err) {
     if (err instanceof ExtrasNotReadyError) return extrasJson({ ready: false, extras: null, tags: [] });
     return extrasErrorResponse(err, "api/admin/products/details");
@@ -28,8 +29,8 @@ export async function GET(request: Request) {
 }
 
 /**
- * PUT { productId, expectedVersion, details?, tagId? } — saves them in one
- * step. `details` left out = unchanged; `tagId` left out = unchanged, null =
+ * PUT { productId, expectedVersion, details?, tagIds? } — saves them in one
+ * step. `details` left out = unchanged; `tagIds` left out = unchanged, [] =
  * etiketsiz. A stale `expectedVersion` -> 409 (nothing saved).
  */
 export async function PUT(request: Request) {
@@ -50,13 +51,14 @@ export async function PUT(request: Request) {
     if (!checked.ok) return extrasJson({ error: "Lütfen işaretli alanları düzeltin.", fields: checked.errors }, 400);
     details = checked.value;
   }
-  const tagId = body.tagId === undefined ? undefined : body.tagId === null ? null : isTagId(body.tagId) ? body.tagId : false;
-  if (tagId === false) return extrasJson({ error: "Etiket geçersiz." }, 400);
-  if (details === undefined && tagId === undefined) return extrasJson({ error: "Kaydedilecek bir değişiklik yok." }, 400);
+  const tagIds =
+    body.tagIds === undefined ? undefined : Array.isArray(body.tagIds) && body.tagIds.length <= 20 && body.tagIds.every(isTagId) ? (body.tagIds as string[]) : false;
+  if (tagIds === false) return extrasJson({ error: "Etiket geçersiz." }, 400);
+  if (details === undefined && tagIds === undefined) return extrasJson({ error: "Kaydedilecek bir değişiklik yok." }, 400);
 
   try {
     if (!(await productKnown(gate.scope, body.productId))) return extrasJson({ error: "Ürün bulunamadı." }, 404);
-    const extras = await saveProductExtras(gate.actor, body.productId as string, { expectedVersion, details, tagId });
+    const extras = await saveProductExtras(gate.actor, body.productId as string, { expectedVersion, details, tagIds });
     invalidateCatalog();
     return extrasJson({ ok: true, extras });
   } catch (err) {

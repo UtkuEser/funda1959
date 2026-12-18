@@ -8,7 +8,6 @@ import { useCatalogVerdicts } from "@/lib/delivery/use-catalog-verdicts";
 import { ProductGridCard } from "@/components/catalog/ProductGridCard";
 import { Container } from "@/components/shared/Container";
 import { SectionHeader } from "@/components/shared/SectionHeader";
-import { SampleDataNote } from "@/components/delivery/SampleDataNote";
 
 const LIMIT = 4;
 
@@ -58,7 +57,6 @@ export function BestSellers() {
           ))}
         </div>
 
-        <SampleDataNote about="satış sıralaması, fiyat ve teslimat bilgileri" className="mt-8" />
       </Container>
     </section>
   );

@@ -241,15 +241,16 @@ export function AddressSection({
             error={errors.addressLine}
           />
         </Field>
+        {/* letters allowed (12A, 5/B, Zemin): a text keyboard, not a numeric one */}
         <div className="grid grid-cols-3 gap-3 sm:gap-5">
           <Field label="Bina No" htmlFor="building" optional>
-            <TextField id="building" value={value.building} onChange={(v) => onChange({ building: v })} inputMode="numeric" autoComplete="address-line2" />
+            <TextField id="building" value={value.building} onChange={(v) => onChange({ building: v })} placeholder="Örn. 12A" autoComplete="address-line2" />
           </Field>
           <Field label="Kat" htmlFor="floor" optional>
-            <TextField id="floor" value={value.floor} onChange={(v) => onChange({ floor: v })} inputMode="numeric" autoComplete="off" />
+            <TextField id="floor" value={value.floor} onChange={(v) => onChange({ floor: v })} placeholder="Örn. 3" autoComplete="off" />
           </Field>
           <Field label="Daire No" htmlFor="apartment" optional>
-            <TextField id="apartment" value={value.apartment} onChange={(v) => onChange({ apartment: v })} inputMode="numeric" autoComplete="address-line3" />
+            <TextField id="apartment" value={value.apartment} onChange={(v) => onChange({ apartment: v })} placeholder="Örn. 5B" autoComplete="address-line3" />
           </Field>
         </div>
         <Field label="Adres Tarifi" htmlFor="addressNote" optional>
@@ -363,6 +364,118 @@ export function InvoiceSection({ value, errors, onChange }: { value: InvoiceValu
           </Field>
         </div>
       )}
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Ödeme Yöntemi — the customer's own choice (0022)                           */
+/* -------------------------------------------------------------------------- */
+
+export type PaymentChoice = "online" | "cash";
+
+function CardIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0">
+      <rect x="2.5" y="5" width="19" height="14" rx="2" />
+      <path d="M2.5 10h19M6.5 15h3" />
+    </svg>
+  );
+}
+
+function BanknoteIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0">
+      <rect x="2.5" y="6" width="19" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6 12h.01M18 12h.01" />
+    </svg>
+  );
+}
+
+function PaymentOption({
+  value,
+  checked,
+  onChange,
+  icon,
+  title,
+  note,
+}: {
+  value: PaymentChoice;
+  checked: boolean;
+  onChange: (v: PaymentChoice) => void;
+  icon: ReactNode;
+  title: string;
+  note: string;
+}) {
+  return (
+    <label className="block min-w-0 cursor-pointer">
+      <input type="radio" name="paymentMethod" value={value} checked={checked} onChange={() => onChange(value)} className="peer sr-only" />
+      <div
+        className={`flex h-full flex-col rounded-md border px-3 py-3 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-burgundy/40 sm:px-4 ${
+          checked ? "border-burgundy bg-burgundy/[0.05]" : "border-sand bg-cream-light hover:border-burgundy/40"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className={checked ? "text-burgundy" : "text-warm-brown"}>{icon}</span>
+          <span
+            aria-hidden
+            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${checked ? "border-burgundy" : "border-taupe/60"}`}
+          >
+            {checked && <span className="h-2 w-2 rounded-full bg-burgundy" />}
+          </span>
+        </div>
+        <p className="mt-2 font-sans text-[14px] font-semibold leading-snug text-espresso">{title}</p>
+        <p className="mt-0.5 font-sans text-[12px] leading-snug text-taupe">{note}</p>
+      </div>
+    </label>
+  );
+}
+
+export function PaymentMethodSection({
+  value,
+  pickup,
+  error,
+  onChange,
+  children,
+}: {
+  value: PaymentChoice | null;
+  /** store pickup: "Mağazada Ödeme" instead of "Kapıda Ödeme" */
+  pickup: boolean;
+  error?: string;
+  onChange: (v: PaymentChoice) => void;
+  /** the card fields, shown under the choice when "Online Ödeme" is picked */
+  children?: ReactNode;
+}) {
+  return (
+    <section aria-labelledby="sec-payment">
+      <SectionHeading>
+        <span id="sec-payment">Ödeme Yöntemi</span>
+      </SectionHeading>
+      <div
+        id="paymentMethod"
+        tabIndex={-1}
+        role="radiogroup"
+        aria-labelledby="sec-payment"
+        aria-describedby={error ? "paymentMethod-error" : undefined}
+        className="mt-4 grid grid-cols-2 gap-2 outline-none"
+      >
+        <PaymentOption value="online" checked={value === "online"} onChange={onChange} icon={<CardIcon />} title="Online Ödeme" note="Kredi veya banka kartı ile ödeme." />
+        <PaymentOption
+          value="cash"
+          checked={value === "cash"}
+          onChange={onChange}
+          icon={<BanknoteIcon />}
+          title={pickup ? "Mağazada Ödeme" : "Kapıda Ödeme"}
+          note={pickup ? "Siparişi teslim alırken mağazada ödeme." : "Teslimat sırasında nakit ödeme."}
+        />
+      </div>
+      {error && (
+        <p id="paymentMethod-error" role="alert" className="mt-2 font-sans text-[12.5px] text-chocolate-light">
+          {error}
+        </p>
+      )}
+      {value === "online" && children && <div className="mt-6">{children}</div>}
     </section>
   );
 }

@@ -11,13 +11,15 @@ import {
   type AllergenInfo,
   type LactoseInfo,
 } from "@/lib/catalog/allergens";
-import { TAG_LIMITS, type ProductTag } from "@/lib/catalog/tags";
+import { sortMarks, TAG_LIMITS, type ProductTag, type TagMark } from "@/lib/catalog/tags";
 import { ProductAllergenSection } from "@/components/product/ProductAllergenSection";
 import { ProductLabel } from "@/components/catalog/ProductGridCard";
+import { MarkIcon, ProductMarks } from "@/components/catalog/ProductMarks";
 import { AllergenIcon } from "@/components/product/AllergenIcon";
 
 /**
- * İçindekiler, alerjenler, ürün kodu ve "Ürün Etiketi" (migration 0018) —
+ * İçindekiler, alerjenler, ürün kodu ve "Ürün Etiketleri" (migration 0018;
+ * several per product from 0023 on) —
  * Merkez only. Saved on its own (PUT /api/admin/products/details) with its own
  * version, so it never touches the product's other fields, prices or stock.
  * Nothing is guessed from the ingredients: only what is ticked here is shown
@@ -27,7 +29,7 @@ import { AllergenIcon } from "@/components/product/AllergenIcon";
 type Extras = {
   productId: string;
   version: number;
-  tagId: string | null;
+  tagIds: string[];
   productCode: string | null;
   ingredients: string | null;
   allergens: AllergenInfo;
@@ -86,7 +88,9 @@ export function ProductExtrasEditor({
   const [load, setLoad] = useState<"idle" | "loading" | "ready" | "not-ready" | "failed">(productId ? "loading" : "idle");
   const [version, setVersion] = useState(0);
   const [tags, setTags] = useState<ProductTag[]>([]);
-  const [tagId, setTagId] = useState<string | null>(null);
+  const [tagIds, setTagIds] = useState<string[]>([]);
+  // several labels per product (0023); before it one at most
+  const [multi, setMulti] = useState(true);
   const [productCode, setProductCode] = useState("");
   const [ingredients, setIngredients] = useState("");
   const [declared, setDeclared] = useState(false);
@@ -103,7 +107,7 @@ export function ProductExtrasEditor({
 
   const apply = (e: Extras) => {
     setVersion(e.version);
-    setTagId(e.tagId);
+    setTagIds(e.tagIds ?? []);
     setProductCode(e.productCode ?? "");
     setIngredients(e.ingredients ?? "");
     setDeclared(e.allergens.status === "declared");
@@ -132,6 +136,7 @@ export function ProductExtrasEditor({
           return;
         }
         setTags((data.tags as ProductTag[]) ?? []);
+        if (typeof data.multi === "boolean") setMulti(data.multi);
         if (data.extras) apply(data.extras as Extras);
         setLoad(productId ? "ready" : "idle");
       })
@@ -166,9 +171,16 @@ export function ProductExtrasEditor({
       : { status: "unknown", contains: [], mayContain: [], nutsContain: [], nutsMayContain: [], lactose: null, warning: warning.trim() || null };
   }, [declared, levels, nutLevels, lactose, warning]);
 
-  const activeTags = tags.filter((t) => t.active);
-  const currentTag = tags.find((t) => t.id === tagId) ?? null;
-  const previewLabel = currentTag?.active ? currentTag.name : null;
+  // the icon labels first (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar), then the others in their order
+  const markOrder = (t: ProductTag) => (t.mark ? ["chef", "world", "bestseller"].indexOf(t.mark) : 9);
+  const shownTags = tags.filter((t) => t.active || tagIds.includes(t.id)).sort((a, b) => markOrder(a) - markOrder(b) || a.sortOrder - b.sortOrder);
+  const chosen = tags.filter((t) => tagIds.includes(t.id) && t.active).sort((a, b) => a.sortOrder - b.sortOrder);
+  const previewMarks: TagMark[] = sortMarks(chosen.flatMap((t) => (t.mark ? [t.mark] : [])));
+  const previewLabel = chosen.find((t) => !t.mark)?.name ?? null;
+  const toggleTag = (id: string) => {
+    touch();
+    setTagIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : multi ? [...cur, id] : [id]));
+  };
   const disabled = !canSave || load === "not-ready";
   const savable = !disabled && productId !== null && load === "ready";
 
@@ -185,7 +197,7 @@ export function ProductExtrasEditor({
         body: JSON.stringify({
           productId,
           expectedVersion: version,
-          tagId,
+          tagIds,
           details: {
             productCode: productCode.trim() || null,
             ingredients: ingredients.trim() || null,
@@ -250,25 +262,40 @@ export function ProductExtrasEditor({
 
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
             <div>
-              <label htmlFor="px-tag" className={labelClass}>Ürün Etiketi</label>
-              <select
-                id="px-tag"
-                className={inputClass}
-                value={tagId ?? ""}
-                disabled={disabled}
-                onChange={(e) => {
-                  touch();
-                  setTagId(e.target.value || null);
-                }}
-              >
-                <option value="">Etiketsiz</option>
-                {activeTags.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-                {currentTag && !currentTag.active && <option value={currentTag.id}>{currentTag.name} (pasif — sitede görünmez)</option>}
-              </select>
+              <p id="px-tags" className={labelClass}>Ürün Etiketleri</p>
+              <div role="group" aria-labelledby="px-tags" className="flex flex-wrap gap-2">
+                {shownTags.length === 0 && <span className="text-[12.5px] text-neutral-500">Etiket yok.</span>}
+                {shownTags.map((t) => {
+                  const on = tagIds.includes(t.id);
+                  return (
+                    <label
+                      key={t.id}
+                      className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                        on ? "border-[#6E2230] bg-[#6E2230]/[0.06] text-[#6E2230]" : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400"
+                      } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
+                    >
+                      <input type="checkbox" className="sr-only" checked={on} disabled={disabled} onChange={() => toggleTag(t.id)} />
+                      <span
+                        aria-hidden
+                        className={`flex h-3.5 w-3.5 items-center justify-center rounded-[3px] border ${on ? "border-[#6E2230] bg-[#6E2230] text-white" : "border-neutral-400 bg-white"}`}
+                      >
+                        {on && (
+                          <svg className="h-2.5 w-2.5" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M2.5 6.2l2.3 2.3 4.7-5" />
+                          </svg>
+                        )}
+                      </span>
+                      {t.mark && <MarkIcon mark={t.mark} className="h-[17px] w-[17px] text-[#6E2230]" />}
+                      {t.name}
+                      {!t.active && <span className="text-[11px] font-normal text-neutral-500">(pasif — sitede görünmez)</span>}
+                    </label>
+                  );
+                })}
+              </div>
               <p className={hintClass}>
-                Kategoriden bağımsızdır; bir üründe en fazla bir etiket olur. Kart görselinin sağ üstünde ve ürün sayfasında görünür.{" "}
+                Kategoriden bağımsızdır. Şefin Seçimi, Dünya Lezzetleri ve Çok Satanlar ürün görselinin sol üstünde simge olarak, diğer
+                etiketler yazı olarak görünür.{" "}
+                {multi ? "Bir üründe birden fazla etiket olabilir. " : "Bu veritabanında şimdilik bir ürüne tek etiket verilebilir (migration 0023 bekleniyor). "}
                 <button type="button" className="font-semibold text-neutral-700 underline underline-offset-2" onClick={() => setManageOpen((v) => !v)}>
                   {manageOpen ? "Etiket yönetimini kapat" : "Etiketleri yönet"}
                 </button>
@@ -302,7 +329,7 @@ export function ProductExtrasEditor({
               disabled={disabled}
               onTags={(next) => {
                 setTags(next);
-                if (tagId && !next.some((t) => t.id === tagId)) setTagId(null);
+                setTagIds((cur) => cur.filter((id) => next.some((t) => t.id === id)));
               }}
             />
           )}
@@ -464,6 +491,7 @@ export function ProductExtrasEditor({
               ) : (
                 <div className="flex h-full items-center justify-center text-[12px] text-taupe">Kart görseli</div>
               )}
+              <ProductMarks marks={previewMarks} className="absolute left-2.5 top-2.5" />
               {previewLabel && <ProductLabel label={previewLabel} />}
             </div>
             {previewLabel && (

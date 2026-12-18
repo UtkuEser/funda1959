@@ -14,7 +14,7 @@ import { earliestLabel } from "@/lib/delivery/labels";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { ProductFulfillment, type FulfillmentSelection } from "./ProductFulfillment";
 import { ProductAllergenSection } from "./ProductAllergenSection";
-import { SampleDataNote } from "@/components/delivery/SampleDataNote";
+import { ProductMarks } from "@/components/catalog/ProductMarks";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
 
@@ -28,11 +28,10 @@ const VARIANT_TITLE: Record<string, string> = {
 // same format as the cart and checkout: "₺1.050", kuruş whenever there is any ("₺525,50")
 const tl = formatTL;
 
-/** Merchandising labels only — delivery timing comes from the engine (see the pill below). */
+/** Merchandising labels only (Çok Satanlar is an icon on the photo) — delivery timing comes from the engine (see the pill below). */
 function badgesFor(p: ProductDetailType): string[] {
   const out: string[] = [];
-  if (p.isBestSeller) out.push("Çok Satan");
-  if (out.length < 2 && p.customizable) out.push("Kişiye Özel");
+  if (p.customizable) out.push("Kişiye Özel");
   if (out.length < 2 && p.isNew) out.push("Yeni");
   return out.slice(0, 2);
 }
@@ -233,7 +232,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
       </nav>
 
       {/* Hero */}
-      <div ref={heroRef} className="grid grid-cols-1 gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12 xl:gap-14 [&>*]:min-w-0">
+      <div ref={heroRef} className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-12 xl:gap-14 [&>*]:min-w-0">
         {/* Gallery — stays in view on desktop while the purchase column scrolls */}
         <div className="lg:sticky lg:top-28 lg:self-start">
           <div className="lg:mx-auto lg:max-w-[calc((100svh-12rem)*0.8)]">
@@ -271,6 +270,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                       </span>
                     </>
                   )}
+                  <ProductMarks marks={product.marks} size="detail" className="absolute left-3 top-3" />
                 </div>
               );
             })()}
@@ -346,7 +346,6 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
             <p className="font-sans text-[24px] font-semibold text-burgundy">{tl(unitPrice)}</p>
             {oldPrice && <span className="font-sans text-[15px] text-taupe line-through">{oldPrice}</span>}
           </div>
-          <SampleDataNote className="mt-1" />
 
           <div ref={optionsRef} className="mt-6 scroll-mt-28 space-y-5">
             {/* 06 variants */}
@@ -511,7 +510,6 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
             {infoSections.map((section) => (
               <Disclosure key={section.title} title={section.title}>
                 <p className="font-sans text-[14px] leading-relaxed text-warm-brown">{section.body}</p>
-                {section.title === "Teslimat Bilgileri" && <SampleDataNote className="mt-2" />}
               </Disclosure>
             ))}
           </div>

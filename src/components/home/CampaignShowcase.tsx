@@ -21,7 +21,6 @@ import { campaignBranchLabel, campaignDurationLabel, selectHomepageCampaigns, ty
 import { useDelivery } from "@/lib/delivery/context";
 import { Container } from "@/components/shared/Container";
 import { SectionHeader } from "@/components/shared/SectionHeader";
-import { SampleDataNote } from "@/components/delivery/SampleDataNote";
 
 export type CampaignWithImage = Campaign & {
   resolvedImage: string;
@@ -151,12 +150,9 @@ function CampaignCard({ campaign, now, ratio }: { campaign: CampaignWithImage; n
 export function CampaignShowcase({
   pool,
   nowMs,
-  isSample,
 }: {
   pool: CampaignWithImage[];
   nowMs: number;
-  /** content comes from the design-phase seed, not a real campaign store */
-  isSample: boolean;
 }) {
   const { context, isResolved } = useDelivery();
   const branchId = isResolved ? context.branchId : null;
@@ -363,7 +359,6 @@ export function CampaignShowcase({
               ))}
           </div>
         </div>
-        <SampleDataNote show={isSample} about="kampanya süreleri ve bağlantıları" className="mt-3" />
       </Container>
     </section>
   );

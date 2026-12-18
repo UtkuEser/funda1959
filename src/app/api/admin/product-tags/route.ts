@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { extrasErrorResponse, extrasGate, extrasJson } from "@/lib/catalog/extras-admin";
-import { deleteTag, ExtrasNotReadyError, listTags, saveTag } from "@/lib/catalog/extras";
+import { deleteTag, ExtrasNotReadyError, listTags, multiTagsSupported, saveTag } from "@/lib/catalog/extras";
 import { invalidateCatalog } from "@/lib/catalog/server";
 import { checkTagName, isTagId } from "@/lib/catalog/tags";
 
@@ -17,7 +17,8 @@ export async function GET(request: Request) {
   const gate = await extrasGate(request, { write: false });
   if (gate instanceof NextResponse) return gate;
   try {
-    return extrasJson({ ready: true, tags: await listTags() });
+    const [tags, multi] = await Promise.all([listTags(), multiTagsSupported()]);
+    return extrasJson({ ready: true, multi, tags });
   } catch (err) {
     if (err instanceof ExtrasNotReadyError) return extrasJson({ ready: false, tags: [] });
     return extrasErrorResponse(err, "api/admin/product-tags");

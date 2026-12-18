@@ -1,5 +1,6 @@
 import { imageFromFolders, PRODUCT_PLACEHOLDER_IMAGE, productImage } from "./product-images";
 import type { AllergenInfo } from "./catalog/allergens";
+import { LEGACY_WORLD_CATEGORY, sortMarks, type TagMark } from "./catalog/tags";
 import { currentSizeKey, KG_KEY, sellsByWeight, withWeightOptions } from "./catalog/weight";
 import {
   ALL_LISTING_SLUGS,
@@ -65,6 +66,8 @@ export type CatalogProduct = Product &
     image: string | null;
     /** premium label ("Ürün Etiketi", 0018) — only an active one Merkez assigned; never generated */
     label?: string;
+    /** icon labels on the photo (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar), in their fixed order */
+    marks?: TagMark[];
     /** a product sold by weight: the option the card's price is for ("500 g", or "Porsiyon" when it comes first) */
     cardUnit?: string;
   };
@@ -492,7 +495,7 @@ export type PublishedProduct = {
 };
 
 /** Per product: its active label, ingredients and allergen information (0018), as the storefront shows them. */
-export type StorefrontExtras = Record<string, { label: string | null; ingredients: string | null; allergens: AllergenInfo }>;
+export type StorefrontExtras = Record<string, { label: string | null; marks?: TagMark[]; ingredients: string | null; allergens: AllergenInfo }>;
 
 type AddedCatalog = {
   /** published products + hidden code products + extras: changes when any does */
@@ -555,18 +558,40 @@ function extrasKey(extras: StorefrontExtras): string {
   return `${text.length}:${(h >>> 0).toString(36)}`;
 }
 
+/** The product's own marks: Çok Satanlar from its flag, Dünya Lezzetleri from the former sub-category. */
+function baseMarks(p: { id: string; isBestSeller?: boolean }, legacyWorld: boolean): TagMark[] {
+  const out: TagMark[] = [];
+  if (p.isBestSeller) out.push("bestseller");
+  if (legacyWorld || legacyWorldIds.has(p.id)) out.push("world");
+  return out;
+}
+
+// products still stored under the removed "Dünya Lezzetleri" sub-category (until the 2026-12 data
+// step moves them): they list in Tatlı Kuru Pastalar and carry the Dünya Lezzetleri mark
+const legacyWorldIds = new Set<string>();
+
 function withLabel(p: CatalogProduct, extras: StorefrontExtras): CatalogProduct {
-  const label = extras[p.id]?.label ?? undefined;
-  if (label === p.label) return p;
+  const x = extras[p.id];
+  const label = x?.label ?? undefined;
+  const marks = sortMarks([...baseMarks(p, false), ...(x?.marks ?? [])]);
+  const sameMarks = marks.join() === (p.marks ?? []).join();
+  if (label === p.label && sameMarks) return p;
   const next = { ...p };
   if (label) next.label = label;
   else delete next.label;
+  if (marks.length > 0) next.marks = marks;
+  else delete next.marks;
+  // the Çok Satanlar label counts as the flag (home section, sorting, Hızlı Sipariş filter)
+  if (marks.includes("bestseller")) next.isBestSeller = true;
   return next;
 }
 
 function toCatalogProduct(p: PublishedProduct): CatalogProduct {
   // an older category value (before the 2026-12-18 taxonomy) reads as its new sub-category
   const categorySlug = productCategoryId(p.categorySlug) ?? p.categorySlug;
+  if (p.categorySlug === LEGACY_WORLD_CATEGORY) legacyWorldIds.add(p.id);
+  else legacyWorldIds.delete(p.id);
+  const marks = sortMarks(baseMarks(p, p.categorySlug === LEGACY_WORLD_CATEGORY));
   const category = categories.find((c) => c.slug === categorySlug);
   const sizes = addedSizesOf(p);
   const smallest = sizes[0];
@@ -591,6 +616,7 @@ function toCatalogProduct(p: PublishedProduct): CatalogProduct {
     displayPrice: tl(priceValue),
     ...(smallest && sellsByWeight(sizes) ? { cardUnit: smallest.label } : {}),
     image: p.imageUrl ?? PRODUCT_PLACEHOLDER_IMAGE,
+    ...(marks.length > 0 ? { marks } : {}),
   };
 }
 

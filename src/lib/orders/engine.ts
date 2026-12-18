@@ -18,7 +18,7 @@
  * create_order itself; a demo order can't carry any.
  */
 
-import type { OrderSummary } from "../order";
+import { isPaymentMethod, type OrderSummary } from "../order";
 import {
   createOrder as createOrderViaSupabase,
   expectedDataEnvironment,
@@ -71,6 +71,7 @@ type OrderPayload = {
   order_note?: unknown;
   recipient?: { full_name?: unknown; phone?: unknown; gift_note?: unknown; delivery_note?: unknown } | null;
   invoice?: Record<string, unknown> | null;
+  payment_method?: unknown;
 };
 
 /**
@@ -181,6 +182,7 @@ export async function placeOrder(payload: unknown): Promise<OrderSummary> {
         : inv?.type === "individual"
           ? { type: "individual" }
           : null,
+    paymentMethod: isPaymentMethod(p.payment_method) ? p.payment_method : null,
     orderNote: s(p.order_note) || null,
     items,
     deliveryDate: s(d.date),

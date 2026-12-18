@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Container } from "@/components/shared/Container";
-import { SampleDataNote } from "@/components/delivery/SampleDataNote";
 import type { CatalogProduct } from "@/lib/data";
 import type { CelebrationRecommendation } from "@/lib/recommendations";
 import { CELEBRATION_QUESTIONS, RESULTS_STEP } from "@/lib/celebration-finder";
@@ -445,7 +444,6 @@ export function CelebrationQuiz({
                     >
                       Tüm Özel Gün Pastalarını Gör <span aria-hidden>→</span>
                     </Link>
-                    <SampleDataNote about="öneriler, teslimat ve kişiselleştirme bilgileri" />
                   </div>
                 </>
               ) : (

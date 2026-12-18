@@ -22,6 +22,8 @@ import { checkAddressInput, checkProfileInput } from "../customers/validation";
 import { AREAS_DISPLAY_MAX_AGE_MS, refreshDeliveryAreas } from "../delivery/areas-server";
 import { areasState } from "../delivery/zones";
 import { getCustomerRepository, membershipReady, MembershipNotReadyError } from "../customers/repository";
+import { isOrderNumber } from "../order";
+import { planReorder } from "../reorder-server";
 import { isSignupOpen, membershipTerms, type CustomerAuthConfig } from "./config";
 import { PERSIST_COOKIE, authCookieOptions, isAuthCookieName, persistMarker, type CookieJar } from "./cookies";
 import {
@@ -597,5 +599,27 @@ export async function deleteMemberAddress(jar: CookieJar, id: string | null): Pr
     return ok({ addresses: await repo.listAddresses(member.userId) });
   } catch (err) {
     return serviceFailure("address-delete", err);
+  }
+}
+
+/**
+ * "Tekrar Sipariş Ver": the signed-in member's own past order as today's cart
+ * lines (current prices) plus what can't be added. Only this member's order is
+ * read (the repository filters by the session's user id; another member's
+ * number answers "not found"). Nothing is ordered, charged or put in a cart
+ * here — the browser adds the lines through the cart flow.
+ */
+export async function reorderMemberOrder(jar: CookieJar, raw: unknown): Promise<OpResult> {
+  const member = await memberOrRefusal(jar);
+  if (isOp(member)) return member;
+  const number = (raw && typeof raw === "object" ? (raw as Record<string, unknown>).orderNumber : null) ?? null;
+  if (!isOrderNumber(number)) return fail(404, "Sipariş bulunamadı.", { code: "NOT_FOUND" });
+  try {
+    const order = await getCustomerRepository().getOrder(member.userId, number);
+    if (!order) return fail(404, "Sipariş bulunamadı.", { code: "NOT_FOUND" });
+    const plan = await planReorder(order);
+    return ok({ lines: plan.lines, notices: plan.notices });
+  } catch (err) {
+    return serviceFailure("reorder", err);
   }
 }

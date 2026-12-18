@@ -31,7 +31,7 @@
 import { allCatalogProducts, catalogWithHidden, getProductDetail } from "./data";
 import { getBranch, listBranches } from "./branch";
 import { findArea } from "./delivery/zones";
-import type { OrderQuote } from "./order";
+import { isPaymentMethod, paymentMethodFits, type OrderQuote } from "./order";
 import { deliveryMinimumShortfall, MIN_DELIVERY_ORDER_TL, roundMoney } from "./order-rules";
 import { formatTL } from "./cart-utils";
 import {
@@ -116,6 +116,10 @@ export function buildOrderPayload(
   const extra = readRecipientAndInvoice(b);
   if (!extra.ok) return fail(extra.error);
 
+  /* ---- payment method (0022): chosen by the customer, must suit the delivery type ---- */
+  if (!isPaymentMethod(b.paymentMethod)) return fail("Lütfen bir ödeme yöntemi seçin.");
+  const paymentMethod = b.paymentMethod;
+
   /* ---- items (re-priced) ---- */
   const rawItems = Array.isArray(b.items) ? b.items : [];
   if (rawItems.length === 0) return fail("Sepetinizde ürün bulunmuyor.");
@@ -198,6 +202,9 @@ export function buildOrderPayload(
   const d = (b.delivery ?? {}) as Record<string, unknown>;
   const type = str(d.type);
   if (type !== "delivery" && type !== "pickup") return fail("Teslimat türü geçersiz.");
+  if (!paymentMethodFits(paymentMethod, type)) {
+    return fail(type === "pickup" ? "Mağazadan teslimde kapıda ödeme seçilemez." : "Adrese teslimde mağazada ödeme seçilemez.");
+  }
 
   const date = str(d.date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail("Teslimat tarihi geçersiz.");
@@ -325,6 +332,7 @@ export function buildOrderPayload(
       order_note: str(b.orderNote).trim() || null,
       recipient: extra.recipient,
       invoice: extra.invoice,
+      payment_method: paymentMethod,
     },
     deliveryFeeState: resolved.deliveryFeeState,
   };

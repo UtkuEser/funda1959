@@ -1,5 +1,6 @@
 "use client";
 
+import { isServiceArea } from "@/lib/customers/validation";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -35,6 +36,7 @@ import {
   DeliveryOverview,
   InvoiceSection,
   NOTE_MAX,
+  PaymentMethodSection,
   RecipientSection,
   type AddressErrors,
   type AddressFields,
@@ -42,6 +44,7 @@ import {
   type ContactInfo,
   type InvoiceErrors,
   type InvoiceValue,
+  type PaymentChoice,
   type RecipientErrors,
   type RecipientValue,
 } from "./sections";
@@ -90,6 +93,7 @@ const FIELD_ORDER = [
   "taxOffice",
   "taxNumber",
   "invoiceAddress",
+  "paymentMethod",
   "cc-name",
   "cc-number",
   "cc-exp",
@@ -136,7 +140,7 @@ export function CheckoutPage({
 }) {
   const router = useRouter();
   const items = useCart();
-  const { context, isHydrated, setDeliveryAddress, rememberTime } = useDelivery();
+  const { context, isHydrated, setDeliveryAddress, rememberTime, areasReady } = useDelivery();
   const { changeDeliveryTime } = useCartFlow();
 
   const [contact, setContact] = useState<ContactInfo>({ fullName: "", phone: "", email: "" });
@@ -146,6 +150,9 @@ export function CheckoutPage({
   const [recipient, setRecipient] = useState<RecipientValue>(EMPTY_RECIPIENT);
   const [invoice, setInvoice] = useState<InvoiceValue>(EMPTY_INVOICE);
   const [card, setCard] = useState<CardFormValue>(EMPTY_CARD);
+  // no default: the customer picks the payment method themselves
+  const [payChoice, setPayChoice] = useState<PaymentChoice | null>(null);
+  const [payChoiceError, setPayChoiceError] = useState<string | undefined>(undefined);
   const [consent, setConsent] = useState<OrderConsentValue>(EMPTY_ORDER_CONSENT);
   const [orderNote, setOrderNote] = useState("");
   const [showNote, setShowNote] = useState(false);
@@ -183,6 +190,27 @@ export function CheckoutPage({
     setSavedAddressId(a.id);
     setSavedOpen(false);
     setAddressErrors({});
+  };
+
+  /**
+   * "Kayıtlı Bilgilerimle Doldur" (members only): the profile's name, phone
+   * and e-mail, and for delivery a saved address — the one in the area already
+   * chosen, else the default, else the first one delivered to. Everything stays
+   * editable; nothing is saved back to the account.
+   */
+  const [filled, setFilled] = useState(false);
+  const fillFromAccount = () => {
+    if (!member) return;
+    const p = member.profile;
+    setContact((c) => ({ ...c, fullName: p.fullName, phone: p.phone, email: p.email }));
+    setContactErrors((e) => without(e, ["fullName", "phone", "email"]));
+    if (!pickup) {
+      const served = member.addresses.filter((a) => !areasReady || isServiceArea(a.district, a.neighborhood));
+      const pick =
+        served.find((a) => a.district === district && a.neighborhood === neighborhood) ?? served.find((a) => a.isDefault) ?? served[0];
+      if (pick) pickSaved(pick);
+    }
+    setFilled(true);
   };
 
   // a changed address / method -> the cart is checked for it: serving branch, delivery fee and products offered there
@@ -351,7 +379,9 @@ export function CheckoutPage({
       if (!/^\d{10,11}$/.test(invoice.taxNumber.replace(/\s/g, ""))) inv.taxNumber = "Vergi numarası 10, T.C. kimlik numarası 11 haneli olmalıdır.";
     }
 
-    const k: CardFormErrors = withCard ? validateCard(card) : {};
+    const payErr = payChoice ? undefined : "Lütfen bir ödeme yöntemi seçin.";
+    setPayChoiceError(payErr);
+    const k: CardFormErrors = withCard && payChoice === "online" ? validateCard(card) : {};
     const cons: Partial<Record<keyof OrderConsentValue, string>> = {};
     if (LEGAL_CONSENT_ACTIVE) {
       if (!consent.preInfo) cons.preInfo = "Devam etmek için Ön Bilgilendirme Formu’nu onaylayın.";
@@ -370,6 +400,7 @@ export function CheckoutPage({
       ...Object.keys(a),
       ...Object.keys(r),
       ...Object.keys(inv),
+      ...(payErr ? ["paymentMethod"] : []),
       ...Object.keys(k).map((f) => CARD_FIELD_ID[f as keyof CardFormValue]),
       ...(cons.preInfo ? ["order-preinfo"] : []),
       ...(cons.distanceSales ? ["order-distance-sales"] : []),
@@ -444,16 +475,26 @@ export function CheckoutPage({
               address: invoice.address.trim() || undefined,
             }
           : { type: "individual" },
+      paymentMethod: payChoice === "online" ? "online" : pickup ? "pay_at_store" : "cash_on_delivery",
       ...(pointsInfo && pointsToRedeem > 0 ? { pointsToRedeem } : {}),
     };
   };
 
   const blockedBy = minimumError || feeBlocked || shipping.status === "checking";
 
-  /** "Siparişi Tamamla": everything checked; the card is not charged until a payment provider is integrated */
+  /**
+   * "Siparişi Tamamla": everything checked. Paying at the door or in the store
+   * needs no payment provider, so where orders are taken (local + Preview) the
+   * order is placed; a card can't be charged until a provider is integrated —
+   * the customer is pointed to "Demo Ödeme".
+   */
   const completeOrder = () => {
     if (submitting || blockedBy) return;
     setOrderError(null);
+    if (demoOrdersEnabled && payChoice !== null && payChoice !== "online") {
+      void demoComplete();
+      return;
+    }
     if (!validateAll(true)) {
       setShowErrorHint(true);
       setPaymentPending(false);
@@ -529,7 +570,9 @@ export function CheckoutPage({
       )}
       {paymentPending && (
         <p role="status" className="mt-3 rounded-md border border-burgundy/15 bg-burgundy/[0.03] px-4 py-3 font-sans text-[13px] leading-relaxed text-warm-brown">
-          Ödeme altyapısı entegrasyon aşamasında. Bu ekran şu an yalnızca önizleme amaçlıdır; kartınızdan herhangi bir çekim yapılmaz ve sipariş oluşturulmaz.
+          {demoOrdersEnabled
+            ? "Kartla ödeme henüz kullanıma açılmadı; kartınızdan çekim yapılmadı. Siparişinizi aşağıdaki “Demo Ödeme” ile tamamlayabilirsiniz."
+            : "Online sipariş alımı çok yakında başlıyor; kartınızdan çekim yapılmadı ve sipariş oluşturulmadı. Siparişleriniz için mağazalarımızı arayabilirsiniz."}
         </p>
       )}
       {demoOrdersEnabled && (
@@ -539,7 +582,7 @@ export function CheckoutPage({
           disabled={submitting}
           className="mt-3 font-sans text-[12.5px] font-semibold text-taupe underline decoration-taupe/40 underline-offset-4 transition-colors hover:text-burgundy disabled:opacity-50"
         >
-          {submitting ? "Demo sipariş oluşturuluyor…" : "Demo Akışı Tamamla (test siparişi, ödeme alınmaz)"}
+          {submitting ? "Sipariş oluşturuluyor…" : "Demo Ödeme ile Tamamla (ödeme alınmaz)"}
         </button>
       )}
     </div>
@@ -561,8 +604,24 @@ export function CheckoutPage({
       )}
       {showErrorHint && <p className="mt-4 font-sans text-[13px] text-chocolate-light">Lütfen işaretli alanları kontrol edin.</p>}
 
-      <div className="mt-7 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-14">
+      <div className="mt-7 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-14">
         <div className="space-y-9">
+          {member && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-burgundy/15 bg-burgundy/[0.03] px-4 py-3">
+              <p className="min-w-0 font-sans text-[13px] leading-snug text-warm-brown">
+                {filled
+                  ? "Hesabınızdaki bilgiler dolduruldu; dilediğiniz alanı değiştirebilirsiniz."
+                  : `Ad, telefon, e-posta${!pickup && member.addresses.length > 0 ? " ve kayıtlı adresinizle" : " ile"} formu tek dokunuşla doldurun.`}
+              </p>
+              <button
+                type="button"
+                onClick={fillFromAccount}
+                className="inline-flex min-h-10 shrink-0 items-center rounded-md border border-burgundy px-4 font-sans text-[13px] font-semibold text-burgundy transition-colors hover:bg-burgundy hover:text-cream-light"
+              >
+                Kayıtlı Bilgilerimle Doldur
+              </button>
+            </div>
+          )}
           <ContactSection
             value={contact}
             errors={contactErrors}
@@ -653,16 +712,28 @@ export function CheckoutPage({
           )}
 
           <div className="border-t border-sand-light pt-8">
-            <PaymentForm
-              value={card}
-              errors={cardErrors}
-              onChange={(p) => {
-                setCard((c) => ({ ...c, ...p }));
-                setCardErrors((e) => without(e, Object.keys(p)));
+            <PaymentMethodSection
+              value={payChoice}
+              pickup={pickup}
+              error={payChoiceError}
+              onChange={(v) => {
+                setPayChoice(v);
+                setPayChoiceError(undefined);
                 setPaymentPending(false);
+                if (v !== "online") setCardErrors({});
               }}
-              onBlurField={(f) => setCardErrors((e) => ({ ...e, [f]: validateCard(card)[f] }))}
-            />
+            >
+              <PaymentForm
+                value={card}
+                errors={cardErrors}
+                onChange={(p) => {
+                  setCard((c) => ({ ...c, ...p }));
+                  setCardErrors((e) => without(e, Object.keys(p)));
+                  setPaymentPending(false);
+                }}
+                onBlurField={(f) => setCardErrors((e) => ({ ...e, [f]: validateCard(card)[f] }))}
+              />
+            </PaymentMethodSection>
           </div>
 
           <div className="rounded-xl border border-sand-light bg-white/50 px-4 py-4 sm:px-5">

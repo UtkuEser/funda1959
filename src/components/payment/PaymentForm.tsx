@@ -88,7 +88,7 @@ export function PaymentForm({
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-serif text-[18px] font-semibold text-burgundy">Ödeme Yöntemi</h2>
+        <h3 className="font-sans text-[14px] font-semibold text-espresso">Kart Bilgileri</h3>
         <span className="font-sans text-[12px] text-taupe">Kredi / Banka Kartı</span>
       </div>
 

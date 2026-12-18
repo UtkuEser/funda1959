@@ -21,7 +21,7 @@ import path from "node:path";
 import { isLocalProductPreview, localPreviewExtrasFile } from "../local-preview-mode";
 import { isSupabaseConfigured, SupabaseRestError, supabaseRest, supabaseRestAll } from "../supabase-server";
 import { EMPTY_ALLERGENS, type AllergenInfo, type ProductDetailsFields } from "./allergens";
-import { INITIAL_TAG_NAMES, tagNameKey, type ProductTag } from "./tags";
+import { INITIAL_TAG_NAMES, markOfTag, sortMarks, tagNameKey, type ProductTag, type TagMark } from "./tags";
 
 if (typeof window !== "undefined") {
   throw new Error("catalog/extras.ts must never be imported on the client");
@@ -38,7 +38,9 @@ export type ExtrasRefusal =
   | "invalid_fields"
   | "tag_not_found"
   | "name_taken"
-  | "invalid_name";
+  | "invalid_name"
+  /** several labels for one product before migration 0023 */
+  | "multi_not_ready";
 
 const REFUSALS = new Set<string>(["forbidden", "invalid_product", "version_conflict", "code_taken", "invalid_fields", "tag_not_found", "name_taken", "invalid_name"]);
 
@@ -67,8 +69,10 @@ export class ExtrasUnavailableError extends Error {
 
 /** What the storefront needs of one product. */
 export type StorefrontExtra = {
-  /** the product's ACTIVE label, if any */
+  /** the product's first ACTIVE label that isn't an icon, if any (a small text mark) */
   label: string | null;
+  /** its ACTIVE icon labels (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar) */
+  marks?: TagMark[];
   ingredients: string | null;
   allergens: AllergenInfo;
 };
@@ -78,8 +82,8 @@ export type ProductExtras = ProductDetailsFields & {
   productId: string;
   /** 0 = no details row yet */
   version: number;
-  /** the assigned label, active or not (null = etiketsiz) */
-  tagId: string | null;
+  /** the assigned labels, active or not ([] = etiketsiz) */
+  tagIds: string[];
 };
 
 export type ExtrasMode = "database" | "local" | "none";
@@ -108,7 +112,24 @@ type DetailsRow = {
   version: number;
 };
 
-type StorefrontRow = DetailsRow & { tag_id: string | null; tag_name: string | null };
+/** one row per product; `tags` (0023) lists every active label, `tag_name` (0018) the first */
+type StorefrontRow = DetailsRow & {
+  tag_id: string | null;
+  tag_name: string | null;
+  tags?: { name: string; seed_key: string | null }[] | null;
+};
+
+/** a product's active labels -> its text label and its icon marks */
+function labelsOf(tags: { name: string; seedKey?: string | null }[]): { label: string | null; marks: TagMark[] } {
+  const marks: TagMark[] = [];
+  let label: string | null = null;
+  for (const t of tags) {
+    const m = markOfTag(t);
+    if (m) marks.push(m);
+    else label ??= t.name;
+  }
+  return { label, marks: sortMarks(marks) };
+}
 
 const DETAIL_COLUMNS =
   "product_id,product_code,ingredients,allergen_status,allergens_contains,allergens_may_contain,nuts_contains,nuts_may_contain,lactose,allergen_warning,version";
@@ -161,8 +182,11 @@ type LocalFile = {
   schema: 1;
   details: Record<string, DetailsRow>;
   tags: { id: string; name: string; key: string; active: boolean; sortOrder: number }[];
-  assignments: Record<string, string>;
+  /** product -> its labels (an older file: one label id) */
+  assignments: Record<string, string | string[]>;
 };
+
+const assignedIds = (v: string | string[] | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
 // a local-only file: never part of the build's file trace
 const localPath = () =>
@@ -211,20 +235,28 @@ export async function readStorefrontExtras(): Promise<{ map: Record<string, Stor
   const map: Record<string, StorefrontExtra> = {};
   if (mode === "local") {
     const f = await readLocal();
-    const active = new Map(f.tags.filter((t) => t.active).map((t) => [t.id, t.name]));
+    const active = new Map(f.tags.filter((t) => t.active).map((t) => [t.id, t]));
     for (const id of new Set([...Object.keys(f.details), ...Object.keys(f.assignments)])) {
       const d = f.details[id];
-      map[id] = { label: active.get(f.assignments[id]) ?? null, ingredients: d?.ingredients ?? null, allergens: d ? allergensOf(d) : EMPTY_ALLERGENS };
+      const tags = assignedIds(f.assignments[id])
+        .map((t) => active.get(t))
+        .filter((t) => t !== undefined)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      map[id] = { ...labelsOf(tags), ingredients: d?.ingredients ?? null, allergens: d ? allergensOf(d) : EMPTY_ALLERGENS };
     }
     return { map, ready: true };
   }
   try {
-    // one row per product, every row (paged past the row limit; an incomplete read throws)
-    const rows = await supabaseRestAll<StorefrontRow>(`/product_storefront_extras?select=${DETAIL_COLUMNS},tag_name`, {
+    // one row per product, every row (paged past the row limit; an incomplete read throws).
+    // `*`: the view has `tags` from 0023 on, only `tag_name` before it
+    const rows = await supabaseRestAll<StorefrontRow>("/product_storefront_extras?select=*", {
       order: "product_id.asc",
       key: (r) => r.product_id,
     });
-    for (const r of rows ?? []) map[r.product_id] = { label: r.tag_name ?? null, ingredients: r.ingredients ?? null, allergens: allergensOf(r) };
+    for (const r of rows ?? []) {
+      const tags = Array.isArray(r.tags) ? r.tags.map((t) => ({ name: t.name, seedKey: t.seed_key })) : r.tag_name ? [{ name: r.tag_name }] : [];
+      map[r.product_id] = { ...labelsOf(tags), ingredients: r.ingredients ?? null, allergens: allergensOf(r) };
+    }
     return { map, ready: true };
   } catch (err) {
     if (isMissing(err)) return { map: {}, ready: false };
@@ -235,12 +267,12 @@ export async function readStorefrontExtras(): Promise<{ map: Record<string, Stor
 /** One product's extras for the panel (its label even when inactive). */
 export async function readProductExtras(productId: string): Promise<ProductExtras> {
   const mode = extrasMode();
-  const empty: ProductExtras = { productId, productCode: null, ingredients: null, allergens: EMPTY_ALLERGENS, version: 0, tagId: null };
+  const empty: ProductExtras = { productId, productCode: null, ingredients: null, allergens: EMPTY_ALLERGENS, version: 0, tagIds: [] };
   if (mode === "none") throw new ExtrasUnavailableError();
   if (mode === "local") {
     const f = await readLocal();
     const d = f.details[productId];
-    return d ? { ...toExtras(d), tagId: f.assignments[productId] ?? null } : { ...empty, tagId: f.assignments[productId] ?? null };
+    return { ...(d ? toExtras(d) : empty), tagIds: assignedIds(f.assignments[productId]) };
   }
   const id = encodeURIComponent(productId);
   const [details, assigned] = await db("product_details", () =>
@@ -250,7 +282,7 @@ export async function readProductExtras(productId: string): Promise<ProductExtra
     ]),
   );
   const d = details?.[0];
-  return { ...(d ? toExtras(d) : empty), tagId: assigned?.[0]?.tag_id ?? null };
+  return { ...(d ? toExtras(d) : empty), tagIds: (assigned ?? []).map((a) => a.tag_id) };
 }
 
 function toExtras(d: DetailsRow): ProductExtras {
@@ -260,7 +292,7 @@ function toExtras(d: DetailsRow): ProductExtras {
     ingredients: d.ingredients,
     allergens: allergensOf(d),
     version: d.version,
-    tagId: null,
+    tagIds: [],
   };
 }
 
@@ -273,23 +305,24 @@ export async function listAllExtras(): Promise<ProductExtras[]> {
     const ids = new Set([...Object.keys(f.details), ...Object.keys(f.assignments)]);
     return [...ids].map((id) => {
       const d = f.details[id];
-      const base = d ? toExtras(d) : { productId: id, productCode: null, ingredients: null, allergens: EMPTY_ALLERGENS, version: 0, tagId: null };
-      return { ...base, tagId: f.assignments[id] ?? null };
+      const base = d ? toExtras(d) : { productId: id, productCode: null, ingredients: null, allergens: EMPTY_ALLERGENS, version: 0, tagIds: [] };
+      return { ...base, tagIds: assignedIds(f.assignments[id]) };
     });
   }
   const [details, assigned] = await db("product_details", () =>
     Promise.all([
       supabaseRestAll<DetailsRow>(`/product_details?select=${DETAIL_COLUMNS}`, { order: "product_id.asc", key: (r) => r.product_id }),
       supabaseRestAll<{ product_id: string; tag_id: string }>("/product_tag_assignments?select=product_id,tag_id", {
-        order: "product_id.asc",
-        key: (r) => r.product_id,
+        order: "product_id.asc,tag_id.asc",
+        key: (r) => `${r.product_id}:${r.tag_id}`,
       }),
     ]),
   );
-  const tagOf = new Map((assigned ?? []).map((a) => [a.product_id, a.tag_id]));
+  const tagsOf = new Map<string, string[]>();
+  for (const a of assigned ?? []) tagsOf.set(a.product_id, [...(tagsOf.get(a.product_id) ?? []), a.tag_id]);
   const out = new Map<string, ProductExtras>();
-  for (const d of details ?? []) out.set(d.product_id, { ...toExtras(d), tagId: tagOf.get(d.product_id) ?? null });
-  for (const [id, tag] of tagOf) if (!out.has(id)) out.set(id, { productId: id, productCode: null, ingredients: null, allergens: EMPTY_ALLERGENS, version: 0, tagId: tag });
+  for (const d of details ?? []) out.set(d.product_id, { ...toExtras(d), tagIds: tagsOf.get(d.product_id) ?? [] });
+  for (const [id, tags] of tagsOf) if (!out.has(id)) out.set(id, { productId: id, productCode: null, ingredients: null, allergens: EMPTY_ALLERGENS, version: 0, tagIds: tags });
   return [...out.values()];
 }
 
@@ -298,18 +331,24 @@ export async function listAllExtras(): Promise<ProductExtras[]> {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Saves a product's details and/or label in one step. `details` left out =
- * details unchanged; `tagId` undefined = label unchanged, null = etiketsiz.
+ * Saves a product's details and/or labels in one step. `details` left out =
+ * details unchanged; `tagIds` undefined = labels unchanged, [] = etiketsiz.
  * `expectedVersion` is the details version the panel read (0 = none yet).
+ * Before migration 0023 a product keeps one label at most (two or more ->
+ * `multi_not_ready`, nothing saved).
  */
 export async function saveProductExtras(
   actor: ExtrasActor,
   productId: string,
-  input: { expectedVersion: number; details?: ProductDetailsFields; tagId?: string | null },
+  input: { expectedVersion: number; details?: ProductDetailsFields; tagIds?: string[] },
 ): Promise<ProductExtras> {
   const mode = extrasMode();
   if (mode === "none") throw new ExtrasUnavailableError();
-  if (mode === "local") return saveLocal(actor, productId, input);
+  const tagIds = input.tagIds === undefined ? undefined : [...new Set(input.tagIds)];
+  if (mode === "local") return saveLocal(actor, productId, { ...input, tagIds });
+  const multi = tagIds !== undefined && (await multiTagsSupported());
+  if (tagIds && tagIds.length > 1 && !multi) throw new ExtrasRefusedError("multi_not_ready");
+  const tag = tagIds === undefined ? undefined : multi ? { tag_ids: tagIds } : { tag_id: tagIds[0] ?? null };
   await db("save_product_extras", () =>
     supabaseRest("/rpc/save_product_extras", {
       method: "POST",
@@ -320,7 +359,7 @@ export async function saveProductExtras(
           product_id: productId,
           expected_version: input.expectedVersion,
           ...(input.details ? { details: detailsPayload(input.details) } : {}),
-          ...(input.tagId !== undefined ? { tag: { tag_id: input.tagId } } : {}),
+          ...(tag ? { tag } : {}),
         },
       }),
     }),
@@ -328,10 +367,29 @@ export async function saveProductExtras(
   return readProductExtras(productId);
 }
 
+const multiCache = globalThis as unknown as { __fundaTagsMulti?: { at: number; ok: boolean } };
+
+/** Does the connected database keep several labels per product (migration 0023)? Asked once a minute. */
+export async function multiTagsSupported(): Promise<boolean> {
+  const mode = extrasMode();
+  if (mode === "local") return true;
+  if (mode === "none") return false;
+  const c = multiCache.__fundaTagsMulti;
+  if (c && Date.now() - c.at < 60_000) return c.ok;
+  let ok = false;
+  try {
+    ok = (await supabaseRest<boolean>("/rpc/product_tags_multi_supported", { method: "POST", body: "{}" })) === true;
+  } catch (err) {
+    if (!isMissing(err)) throw err;
+  }
+  multiCache.__fundaTagsMulti = { at: Date.now(), ok };
+  return ok;
+}
+
 async function saveLocal(
   actor: ExtrasActor,
   productId: string,
-  input: { expectedVersion: number; details?: ProductDetailsFields; tagId?: string | null },
+  input: { expectedVersion: number; details?: ProductDetailsFields; tagIds?: string[] },
 ): Promise<ProductExtras> {
   if (actor.account !== "merkez") throw new ExtrasRefusedError("forbidden");
   if (!/^(p[0-9]{1,3}|n[0-9a-f]{12})$/.test(productId)) throw new ExtrasRefusedError("invalid_product");
@@ -356,10 +414,10 @@ async function saveLocal(
       version: (cur?.version ?? 0) + 1,
     };
   }
-  if (input.tagId !== undefined) {
-    if (input.tagId === null) delete f.assignments[productId];
-    else if (!f.tags.some((t) => t.id === input.tagId)) throw new ExtrasRefusedError("tag_not_found");
-    else f.assignments[productId] = input.tagId;
+  if (input.tagIds !== undefined) {
+    if (input.tagIds.some((id) => !f.tags.some((t) => t.id === id))) throw new ExtrasRefusedError("tag_not_found");
+    if (input.tagIds.length === 0) delete f.assignments[productId];
+    else f.assignments[productId] = input.tagIds;
   }
   await writeLocal(f);
   return readProductExtras(productId);
@@ -369,7 +427,17 @@ async function saveLocal(
 /* labels                                                                      */
 /* -------------------------------------------------------------------------- */
 
-type TagRow = { id: string; name: string; is_active: boolean; sort_order: number; product_count: number };
+/** `seed_key` is in the admin view from 0023 on */
+type TagRow = { id: string; name: string; is_active: boolean; sort_order: number; product_count: number; seed_key?: string | null };
+
+const tagOfRow = (r: TagRow): ProductTag => ({
+  id: r.id,
+  name: r.name,
+  active: r.is_active,
+  sortOrder: r.sort_order,
+  productCount: r.product_count,
+  mark: markOfTag({ name: r.name, seedKey: r.seed_key }),
+});
 
 const byOrder = (a: ProductTag, b: ProductTag) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "tr");
 
@@ -380,11 +448,13 @@ export async function listTags(): Promise<ProductTag[]> {
   if (mode === "local") {
     const f = await readLocal();
     const counts = new Map<string, number>();
-    for (const t of Object.values(f.assignments)) counts.set(t, (counts.get(t) ?? 0) + 1);
-    return f.tags.map((t) => ({ id: t.id, name: t.name, active: t.active, sortOrder: t.sortOrder, productCount: counts.get(t.id) ?? 0 })).sort(byOrder);
+    for (const v of Object.values(f.assignments)) for (const t of assignedIds(v)) counts.set(t, (counts.get(t) ?? 0) + 1);
+    return f.tags
+      .map((t) => ({ id: t.id, name: t.name, active: t.active, sortOrder: t.sortOrder, productCount: counts.get(t.id) ?? 0, mark: markOfTag({ name: t.name }) }))
+      .sort(byOrder);
   }
-  const rows = await db("product_tags_admin", () => supabaseRest<TagRow[]>("/product_tags_admin?select=id,name,is_active,sort_order,product_count"));
-  return (rows ?? []).map((r) => ({ id: r.id, name: r.name, active: r.is_active, sortOrder: r.sort_order, productCount: r.product_count })).sort(byOrder);
+  const rows = await db("product_tags_admin", () => supabaseRest<TagRow[]>("/product_tags_admin?select=*"));
+  return (rows ?? []).map(tagOfRow).sort(byOrder);
 }
 
 /** Create (no id) or rename / (de)activate a label. */
@@ -407,8 +477,8 @@ export async function saveTag(actor: ExtrasActor, input: { id?: string; name?: s
       if (input.active !== undefined) tag.active = input.active;
     }
     await writeLocal(f);
-    const count = Object.values(f.assignments).filter((t) => t === tag!.id).length;
-    return { id: tag.id, name: tag.name, active: tag.active, sortOrder: tag.sortOrder, productCount: count };
+    const count = Object.values(f.assignments).filter((v) => assignedIds(v).includes(tag!.id)).length;
+    return { id: tag.id, name: tag.name, active: tag.active, sortOrder: tag.sortOrder, productCount: count, mark: markOfTag({ name: tag.name }) };
   }
   const r = await db("save_product_tag", () =>
     supabaseRest<TagRow>("/rpc/save_product_tag", {
@@ -424,7 +494,7 @@ export async function saveTag(actor: ExtrasActor, input: { id?: string; name?: s
       }),
     }),
   );
-  return { id: r.id, name: r.name, active: r.is_active, sortOrder: r.sort_order, productCount: r.product_count };
+  return tagOfRow(r);
 }
 
 /** Deletes a label and its assignments; products are not touched. Returns how many products lost it. */
@@ -437,9 +507,12 @@ export async function deleteTag(actor: ExtrasActor, id: string): Promise<number>
     if (!f.tags.some((t) => t.id === id)) throw new ExtrasRefusedError("tag_not_found");
     f.tags = f.tags.filter((t) => t.id !== id);
     let n = 0;
-    for (const [pid, tid] of Object.entries(f.assignments)) {
-      if (tid !== id) continue;
-      delete f.assignments[pid];
+    for (const [pid, v] of Object.entries(f.assignments)) {
+      const ids = assignedIds(v);
+      if (!ids.includes(id)) continue;
+      const rest = ids.filter((t) => t !== id);
+      if (rest.length > 0) f.assignments[pid] = rest;
+      else delete f.assignments[pid];
       n++;
     }
     await writeLocal(f);
@@ -473,5 +546,7 @@ export function extrasRefusalMessage(code: ExtrasRefusal): string {
       return "Bu adla bir etiket zaten var.";
     case "invalid_name":
       return "Etiket adı geçersiz.";
+    case "multi_not_ready":
+      return "Bir ürüne birden fazla etiket vermek için veritabanı güncellemesi (migration 0023) gerekiyor. Şimdilik tek etiket seçin.";
   }
 }

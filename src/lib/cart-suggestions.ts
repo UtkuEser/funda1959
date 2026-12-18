@@ -13,6 +13,7 @@
 import { catalogWithHidden, categories, type CatalogProduct } from "./data";
 import { getQuickOrderMode } from "./quick-order-utils";
 import { normalize } from "./search";
+import type { TagMark } from "./catalog/tags";
 
 /** One suggestion as POST /api/cart-suggestions answers it — current prices, the sizes to choose from. */
 export type CartSuggestion = {
@@ -22,6 +23,8 @@ export type CartSuggestion = {
   categoryName: string;
   /** premium label (0018), if the product has an active one */
   label?: string;
+  /** icon labels (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar) */
+  marks?: TagMark[];
   image: string | null;
   gradient: string;
   /** the single price (a product without sizes) */
@@ -53,7 +56,7 @@ const K = {
   cookies: ["tatli-kuru-pastalar"],
   syrup: ["baklavalar", "kadayiflar", "diger-serbetli-tatlilar"],
   milk: ["sutlu-tatlilar", "kase-tatlilari"],
-  dry: ["tatli-kuru-pastalar", "tuzlu-kuru-pastalar", "dunya-lezzetleri"],
+  dry: ["tatli-kuru-pastalar", "tuzlu-kuru-pastalar"],
   loaf: ["dilim-kekler", "butun-kekler"],
   borek: ["su-borekleri", "ev-borekleri", "diger-borekler"],
   dough: ["pogacalar", "acmalar", "simitler", "corekler", "mini-pizzalar", "kruvasanlar", "ekmekler"],

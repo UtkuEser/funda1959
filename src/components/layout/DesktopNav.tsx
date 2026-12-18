@@ -211,14 +211,14 @@ function DropdownItem({ item, active }: { item: NavItem & { groups: NonNullable<
 }
 
 /**
- * The quick-order mark: speed lines, a cake box with its handle and a slice
- * with a cherry — a thin outline drawn in the text colour (burgundy).
+ * The quick-order mark: a plain shopping bag (Lucide ShoppingBag style) with
+ * two short speed lines on its left — one stroke colour, nothing inside the bag.
  */
 function QuickOrderIcon({ className }: { className?: string }) {
   return (
     <svg
       aria-hidden
-      viewBox="0 0 40 28"
+      viewBox="0 0 28 24"
       fill="none"
       stroke="currentColor"
       strokeWidth={1.6}
@@ -226,22 +226,14 @@ function QuickOrderIcon({ className }: { className?: string }) {
       strokeLinejoin="round"
       className={className}
     >
-      {/* speed lines */}
-      <path d="M2.5 13.5H7M1 18H7.5M3.5 22.5H7.5" />
-      {/* box: strap handle, body, ribbon band */}
-      <path d="M13.5 11.5V9.8a3.5 3.5 0 0 1 7 0v1.7" />
-      <rect x="8.8" y="11.5" width="16.4" height="13.5" rx="1.6" />
-      <path d="M8.8 15.6h16.4" />
-      {/* slice with a cream layer and a cherry */}
-      <path d="M27 25h11.5v-9L27 20.8Z" />
-      <path d="M27.3 23l11.2-1.7" />
-      <circle cx="34.4" cy="15.9" r="1.5" />
-      <path d="M35.2 14.6c.4-1.5 1.3-2.3 2.6-2.6" />
+      <path d="M1.5 11.5h4.5M3 16h3" />
+      <path d="M12 7.5V6.5a3.5 3.5 0 0 1 7 0v1" />
+      <path d="M9.6 7.5h11.8a1 1 0 0 1 1 .92l.95 12.5a1.5 1.5 0 0 1-1.5 1.58H9.15a1.5 1.5 0 0 1-1.5-1.58l.95-12.5a1 1 0 0 1 1-.92Z" />
     </svg>
   );
 }
 
-/** "Hızlı Sipariş" (first in the menu): the quick-order mark, then the label in bold burgundy. */
+/** "Hızlı Sipariş" (first in the menu): the bag mark, then the label in burgundy (Inter 600). */
 function QuickOrderNav() {
   const pathname = usePathname();
   return (
@@ -255,9 +247,9 @@ function QuickOrderNav() {
               key={item.label}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className="group inline-flex items-center gap-1.5 rounded py-3 font-sans text-[15px] font-bold whitespace-nowrap text-burgundy transition-colors duration-200 hover:text-chocolate-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 2xl:text-[16px]"
+              className="group inline-flex items-center gap-[7px] rounded py-3 font-sans text-[15px] font-semibold whitespace-nowrap text-burgundy transition-colors duration-200 hover:text-chocolate-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 2xl:text-[16px]"
             >
-              <QuickOrderIcon className="h-[22px] w-[31px] shrink-0 2xl:h-6 2xl:w-[34px]" />
+              <QuickOrderIcon className="h-[23px] w-[27px] shrink-0 text-[#6E2230] transition-transform duration-200 ease-out group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
               {item.label}
             </Link>
           );

@@ -12,7 +12,7 @@
  */
 
 import { randomInt } from "node:crypto";
-import type { CheckoutAddress, OrderInvoice, OrderStatus, OrderSummary, PaymentStatus, SalesChannel } from "../order";
+import type { CheckoutAddress, OrderInvoice, OrderStatus, OrderSummary, PaymentMethod, PaymentStatus, SalesChannel } from "../order";
 import { getBranch } from "../branch";
 import { newOrderCode, orderCodeMatches, type OrderCodeState } from "./order-code";
 import { CANCEL_REASON_MIN, canCancelOrder, nextOrderStatus } from "../order-status";
@@ -67,6 +67,8 @@ export type StoredOrder = {
   deliveryNote?: string | null;
   /** invoice details (0021); null = individual, the customer's name */
   invoice?: OrderInvoice | null;
+  /** how the customer pays (0022); null = not recorded (older orders) */
+  paymentMethod?: PaymentMethod | null;
   /** the customer's order note */
   orderNote?: string | null;
   items: StoredOrderItem[];

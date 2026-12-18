@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import { useDelivery, type SelectorReason } from "@/lib/delivery/context";
 import { AddressPicker } from "./AddressPicker";
-import { SampleDataNote } from "./SampleDataNote";
 
 const LEAD: Record<SelectorReason | "default", string> = {
   default: "Size uygun ürünleri ve teslimat seçeneklerini adresinize göre gösterelim.",
@@ -78,7 +77,6 @@ export function AddressSelectorDialog() {
           Açık adresinizi sipariş adımında alacağız.
         </p>
 
-        <SampleDataNote className="mt-4" about="teslimat bölgeleri ve teslimat bilgileri" />
       </div>
     </div>
   );

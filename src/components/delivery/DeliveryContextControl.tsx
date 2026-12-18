@@ -7,7 +7,6 @@
  */
 
 import { useDelivery } from "@/lib/delivery/context";
-import { SampleDataNote } from "./SampleDataNote";
 import { AreasUnavailableNotice, NotServedNotice } from "./AddressPicker";
 import { PickupStorePicker } from "./PickupStorePicker";
 
@@ -66,9 +65,7 @@ export function DeliveryContextControl({ className = "" }: { className?: string 
               <NotServedNotice className="mt-1" />
             ) : addressStatus === "unknown" ? (
               <AreasUnavailableNotice className="mt-1" />
-            ) : (
-              <SampleDataNote className="mt-1" />
-            )}
+            ) : null}
           </>
         )
       ) : (
@@ -79,7 +76,6 @@ export function DeliveryContextControl({ className = "" }: { className?: string 
               <span className="font-medium text-espresso">{branch.shortName}</span> · mağazadan teslim
             </p>
           )}
-          {isResolved && <SampleDataNote className="mt-1" />}
         </>
       )}
     </div>

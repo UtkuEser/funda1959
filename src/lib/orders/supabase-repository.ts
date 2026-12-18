@@ -5,7 +5,7 @@
  * first. Branch scope is passed from the signed admin session and enforced
  * again inside the database functions.
  */
-import type { OrderInvoice, OrderStatus, PaymentStatus, SalesChannel } from "../order";
+import { isPaymentMethod, type OrderInvoice, type OrderStatus, type PaymentStatus, type SalesChannel } from "../order";
 import { SupabaseRestError, supabaseRest } from "../supabase-server";
 import type {
   OrderListQuery,
@@ -43,6 +43,8 @@ type Row = {
   gift_note?: string | null;
   delivery_note?: string | null;
   invoice?: Record<string, unknown> | null;
+  /* 0022 — absent until the migration is applied */
+  payment_method?: string | null;
   cancel_reason: string | null;
   cancelled_by: string | null;
   cancelled_at: string | null;
@@ -86,7 +88,7 @@ type ListResult = { total: number; status_counts: Partial<Record<OrderStatus, nu
 const opt = (v: string | null) => v ?? undefined;
 
 /** orders.invoice (jsonb, 0021) -> OrderInvoice; anything unexpected reads as "not given" */
-function toInvoice(v: Record<string, unknown> | null | undefined): OrderInvoice | null {
+export function toInvoice(v: Record<string, unknown> | null | undefined): OrderInvoice | null {
   if (!v || typeof v !== "object") return null;
   if (v.type === "individual") return { type: "individual" };
   if (v.type === "corporate") {
@@ -124,6 +126,7 @@ function toStored(r: Row): StoredOrder {
     giftNote: r.gift_note ?? null,
     deliveryNote: r.delivery_note ?? null,
     invoice: toInvoice(r.invoice),
+    paymentMethod: isPaymentMethod(r.payment_method) ? r.payment_method : null,
     orderNote: r.order_note ?? null,
     items: r.items.map((i) => ({
       productId: i.product_id,

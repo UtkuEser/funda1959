@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Container } from "@/components/shared/Container";
-import { SampleDataNote } from "@/components/delivery/SampleDataNote";
 import { ProductGridCard } from "./ProductGridCard";
 import { useDelivery } from "@/lib/delivery/context";
 import { useIncrementalCatalogVerdicts } from "@/lib/delivery/use-catalog-verdicts";
@@ -234,7 +233,6 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
           </label>
         </div>
 
-        <SampleDataNote className="-mt-4 mb-6" />
 
         {/* Grid */}
         {results.length === 0 ? (
