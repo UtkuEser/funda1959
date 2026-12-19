@@ -2,16 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { removeItem, updateQuantity, type CartItem } from "@/lib/cart";
 import { useCart } from "@/lib/use-cart";
 import { formatTL, subtotal } from "@/lib/cart-utils";
 import { useDelivery } from "@/lib/delivery/context";
 import { useDeliveryFee, feeAmount } from "@/lib/delivery/use-delivery-fee";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
-import { cartDeliveryPlan } from "@/lib/cart-fulfillment";
+import { cartDeliveryPlan, revalidateCart } from "@/lib/cart-fulfillment";
 import { openCartTime } from "@/lib/cart-time";
-import { dateSlotText } from "@/lib/delivery/labels";
+import { compactSlot, dateSlotText, dayWord } from "@/lib/delivery/labels";
 import { MIN_DELIVERY_ORDER_TL, roundMoney } from "@/lib/order-rules";
 import { isRetiredSize } from "@/lib/catalog/weight";
 import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
@@ -142,7 +142,37 @@ export function MiniCart({ onClose, onChangeTime }: { onClose: () => void; onCha
   const amount = feeAmount(fee);
   const total = amount === null ? null : roundMoney(sub + amount);
   const count = items.reduce((n, i) => n + i.quantity, 0);
-  const blocked = minimum.blocked || retired || !time;
+
+  // the chosen time, checked on the server like /sepet and /checkout (branch stock included):
+  // a product the branch set passive after it was added can't go out today — said here too.
+  // The time is never changed for the customer; "Değiştir" opens the picker.
+  const checkKey =
+    isResolved && time
+      ? `${JSON.stringify(context)}|${time.date}|${time.slotLabel}|${items.map((i) => `${i.productId}:${i.selectedVariant}:${i.quantity}`).join(",")}`
+      : "";
+  const [check, setCheck] = useState<{ for: string; message: string | null; earliest: { date: string; label: string } | null } | null>(null);
+  useEffect(() => {
+    if (!checkKey || !time) return;
+    let cancelled = false;
+    revalidateCart(context, items).then((r) => {
+      if (cancelled) return;
+      // no branch in the answer = the check itself failed — no warning built on that
+      const fits = !r.availability.branchId || (r.status !== "unavailable" && r.availability.available && r.availability.requestedDate === time.date);
+      setCheck({
+        for: checkKey,
+        message: fits ? null : (r.message ?? "Seçtiğiniz teslimat günü veya saati artık uygun değil; lütfen yeni bir zaman seçin."),
+        earliest: r.availability.earliestAvailableSlot ? { date: r.availability.earliestAvailableSlot.date, label: r.availability.earliestAvailableSlot.label } : null,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // checkKey encodes the place, the time and the lines
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkKey]);
+  const timeIssue = check && check.for === checkKey && check.message ? check : null;
+
+  const blocked = minimum.blocked || retired || !time || Boolean(timeIssue);
 
   const place =
     context.fulfillmentType === "pickup"
@@ -178,7 +208,15 @@ export function MiniCart({ onClose, onChangeTime }: { onClose: () => void; onCha
                 <div className="min-w-0 font-sans">
                   <p className="text-[13px] font-medium text-espresso">{place}</p>
                   {time ? (
-                    <p className="mt-0.5 text-[13px] font-semibold text-burgundy">{dateSlotText(time.date, time.slotLabel)}</p>
+                    <>
+                      <p className="mt-0.5 text-[13px] font-semibold text-burgundy">{dateSlotText(time.date, time.slotLabel)}</p>
+                      {timeIssue && (
+                        <p role="alert" className="mt-0.5 text-[12.5px] text-chocolate-light">
+                          {timeIssue.message}
+                          {timeIssue.earliest && ` En erken: ${dayWord(timeIssue.earliest.date)} ${compactSlot(timeIssue.earliest.label)}.`}
+                        </p>
+                      )}
+                    </>
                   ) : (
                     <p className="mt-0.5 text-[12.5px] text-chocolate-light">
                       {plan.date ? "Seçtiğiniz teslimat zamanı geçti; lütfen yeni bir zaman seçin." : "Teslimat zamanı henüz seçilmedi."}
@@ -254,6 +292,8 @@ export function MiniCart({ onClose, onChangeTime }: { onClose: () => void; onCha
                   ? "Satıştan kalkan bir boyutu yeniden seçin."
                   : !time
                     ? "Ödemeye geçmek için teslimat zamanı seçin."
+                    : timeIssue
+                      ? "Ödemeye geçmek için yeni bir teslimat zamanı seçin."
                     : "Adrese teslim için minimum sipariş tutarı tamamlanmalı."}
               </p>
             )}
