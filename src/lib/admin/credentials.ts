@@ -28,6 +28,20 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
+/**
+ * What a person types is not always byte-for-byte what the variable holds:
+ * a capital first letter, the Turkish keyboard's "İ" / "ı" for i, a space
+ * carried over from a copied note. Usernames ignore case, i-variants and
+ * surrounding spaces; passwords only surrounding spaces (case and every
+ * other character still count). The stored values are read the same way.
+ */
+function normalizeUsername(s: string): string {
+  return s.normalize("NFC").trim().replace(/[İIı]/g, "i").toLowerCase();
+}
+function normalizePassword(s: string): string {
+  return s.normalize("NFC").trim();
+}
+
 const warnedUnconfigured = new Set<string>();
 
 /**
@@ -50,7 +64,10 @@ export function verifyBranchCredentials(branchId: BranchId, username: string, pa
     warnUnconfigured(envNames.user, envNames.pass);
     return false; // not configured -> deny, never a default/fallback account
   }
-  return safeEqual(username, expectedUser) && safeEqual(password, expectedPass);
+  // both compared (no early exit on the username), so a wrong username and a wrong password take the same time
+  const userOk = safeEqual(normalizeUsername(username), normalizeUsername(expectedUser));
+  const passOk = safeEqual(normalizePassword(password), normalizePassword(expectedPass));
+  return userOk && passOk;
 }
 
 export function verifyCentralCredentials(username: string, password: string): boolean {
@@ -60,5 +77,8 @@ export function verifyCentralCredentials(username: string, password: string): bo
     warnUnconfigured("MERKEZ_ADMIN_USERNAME", "MERKEZ_ADMIN_PASSWORD");
     return false;
   }
-  return safeEqual(username, expectedUser) && safeEqual(password, expectedPass);
+  // both compared (no early exit on the username), so a wrong username and a wrong password take the same time
+  const userOk = safeEqual(normalizeUsername(username), normalizeUsername(expectedUser));
+  const passOk = safeEqual(normalizePassword(password), normalizePassword(expectedPass));
+  return userOk && passOk;
 }
