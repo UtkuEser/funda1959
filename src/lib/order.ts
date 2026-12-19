@@ -73,7 +73,8 @@ export type PaymentMethod = "online" | "cash_on_delivery" | "pay_at_store";
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   online: "Online Ödeme",
   cash_on_delivery: "Kapıda Ödeme",
-  pay_at_store: "Mağazada Ödeme",
+  // customer-facing name is "Kapıda Ödeme" for pickup too (2026-12); value stays pay_at_store
+  pay_at_store: "Kapıda Ödeme",
 };
 
 export function isPaymentMethod(v: unknown): v is PaymentMethod {

@@ -440,7 +440,7 @@ export function PaymentMethodSection({
   children,
 }: {
   value: PaymentChoice | null;
-  /** store pickup: "Mağazada Ödeme" instead of "Kapıda Ödeme" */
+  /** store pickup: same "Kapıda Ödeme" name, pickup note (value still maps to pay_at_store) */
   pickup: boolean;
   error?: string;
   onChange: (v: PaymentChoice) => void;
@@ -466,7 +466,7 @@ export function PaymentMethodSection({
           checked={value === "cash"}
           onChange={onChange}
           icon={<BanknoteIcon />}
-          title={pickup ? "Mağazada Ödeme" : "Kapıda Ödeme"}
+          title="Kapıda Ödeme"
           note={pickup ? "Siparişi teslim alırken mağazada ödeme." : "Teslimat sırasında nakit ödeme."}
         />
       </div>

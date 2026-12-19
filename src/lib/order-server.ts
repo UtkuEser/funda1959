@@ -203,7 +203,7 @@ export function buildOrderPayload(
   const type = str(d.type);
   if (type !== "delivery" && type !== "pickup") return fail("Teslimat türü geçersiz.");
   if (!paymentMethodFits(paymentMethod, type)) {
-    return fail(type === "pickup" ? "Mağazadan teslimde kapıda ödeme seçilemez." : "Adrese teslimde mağazada ödeme seçilemez.");
+    return fail("Seçilen ödeme yöntemi bu teslimat türüne uymuyor. Lütfen ödeme yöntemini yeniden seçin.");
   }
 
   const date = str(d.date);
