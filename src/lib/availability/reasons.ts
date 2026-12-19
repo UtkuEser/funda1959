@@ -20,6 +20,8 @@ export type ReasonCode =
   | "SLOT_STARTED"
   /** today: every window of the day has started */
   | "NO_SLOTS_LEFT_TODAY"
+  /** the branch closed this window (or every remaining window of the day) in Teslimat Slotları */
+  | "SLOT_CLOSED"
   | "DELIVERY_UNAVAILABLE"
   | "PICKUP_UNAVAILABLE"
   | "NO_SLOTS_DEFINED"
@@ -43,6 +45,7 @@ const MESSAGES: Record<ReasonCode, string> = {
   NEXT_DAY_ONLY: "En erken yarına teslim.",
   SLOT_STARTED: "Bu saat aralığı başladı; lütfen daha ileri bir saat seçin.",
   NO_SLOTS_LEFT_TODAY: "Bugün için seçilebilecek teslimat saati kalmadı.",
+  SLOT_CLOSED: "Bu teslimat saati şu an kapalı; lütfen başka bir saat seçin.",
   DELIVERY_UNAVAILABLE: "Bu bölgede adrese teslimat yapılmıyor.",
   PICKUP_UNAVAILABLE: "Bu mağazadan teslim alma şu an mümkün değil.",
   NO_SLOTS_DEFINED: "Seçtiğiniz gün için teslimat saati tanımlı değil.",

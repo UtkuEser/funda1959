@@ -24,6 +24,7 @@ import { CATALOG_DISPLAY_MAX_AGE_MS, refreshCatalog } from "./catalog/server";
 import { getQuickOrderMode, type QuickOrderMode } from "./quick-order-utils";
 import { getProductAvailability, type CatalogAvailabilityVerdict, type DeliveryContext } from "./availability";
 import { refreshInventory } from "./inventory/server-init";
+import { refreshSlotStatus } from "./delivery/slot-status-server";
 import { refreshDeliveryFees } from "./delivery/fees-server";
 import { refreshDeliveryAreas } from "./delivery/areas-server";
 
@@ -146,7 +147,7 @@ export async function getQuickOrderPage(q: QuickOrderQuery): Promise<QuickOrderP
     refreshProductPrices({ maxAgeMs: CATALOG_DISPLAY_MAX_AGE_MS }),
     // the same reads (and reuse window) as /api/availability before it answers
     ...(resolved
-      ? [refreshInventory({ maxAgeMs: 2000 }), refreshDeliveryFees({ maxAgeMs: 2000 }), refreshDeliveryAreas({ maxAgeMs: 2000 })]
+      ? [refreshInventory({ maxAgeMs: 2000 }), refreshSlotStatus({ maxAgeMs: 2000 }), refreshDeliveryFees({ maxAgeMs: 2000 }), refreshDeliveryAreas({ maxAgeMs: 2000 })]
       : []),
   ]);
   const version = catalogVersion();

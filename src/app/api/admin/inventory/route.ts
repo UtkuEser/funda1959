@@ -1,8 +1,7 @@
 import { refreshInventory } from "@/lib/inventory/server-init";
 import { refreshCatalog } from "@/lib/catalog/server";
 import { NextResponse } from "next/server";
-import { resolveAdminScope } from "@/lib/admin/access";
-import { getBranch } from "@/lib/branch";
+import { authorizeBranches } from "@/lib/admin/branch-auth";
 import { listBranches } from "@/lib/branch";
 import { InventoryStoreError, getInventoryRepository, saveInventoryStatuses, type BranchStockWrite } from "@/lib/inventory";
 import { inventoryStoreKind } from "@/lib/inventory/overrides";
@@ -12,28 +11,10 @@ import { PersistenceUnavailableError, assertPersistentWrite, logPersistenceRefus
 export const dynamic = "force-dynamic";
 
 /**
- * Branch stock status (Şube Stokları). Scope comes from the signed session
- * cookie on every request — never from a client field: Merkez Yönetim may
- * change any real branch, a branch manager only their own.
- * `branchId` must be a real branch id — "", "all", "Tümü" are rejected.
+ * Branch stock status (Şube Stokları). Scope and branch checks:
+ * `authorizeBranches` (lib/admin/branch-auth) — from the signed session only.
  */
-async function authorize(branchId: string) {
-  const scope = await resolveAdminScope();
-  if (!scope) return { ok: false as const, status: 401, error: "Oturum açmanız gerekiyor." };
-  if (!getBranch(branchId)) return { ok: false as const, status: 400, error: "Geçerli bir şube seçin." };
-  const allowed = scope.authorizedBranchIds ? scope.authorizedBranchIds.includes(branchId) : true;
-  return allowed ? { ok: true as const, scope } : { ok: false as const, status: 403, error: "Bu şube için yetkiniz yok." };
-}
-
-/** Every branch in the list must pass `authorize` — the first refusal answers. */
-async function authorizeAll(branchIds: string[]) {
-  let last: Awaited<ReturnType<typeof authorize>> | null = null;
-  for (const id of branchIds) {
-    last = await authorize(id);
-    if (!last.ok) return last;
-  }
-  return last ?? { ok: false as const, status: 400, error: "Geçerli bir şube seçin." };
-}
+const authorizeAll = authorizeBranches;
 
 /**
  * GET ?branch=<id> — one branch's product rows; ?branch=all — Merkez's

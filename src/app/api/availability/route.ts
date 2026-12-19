@@ -1,4 +1,5 @@
 import { refreshInventory } from "@/lib/inventory/server-init";
+import { refreshSlotStatus } from "@/lib/delivery/slot-status-server";
 import { refreshDeliveryFees } from "@/lib/delivery/fees-server";
 import { refreshDeliveryAreas } from "@/lib/delivery/areas-server";
 import { refreshProductPrices } from "@/lib/pricing/prices-server";
@@ -45,6 +46,8 @@ export async function POST(request: Request) {
   await Promise.all([
     refreshCatalog({ maxAgeMs: 2000 }),
     refreshInventory({ maxAgeMs: 2000 }),
+    // the windows the panel closed or reopened (Teslimat Slotları, 0025)
+    refreshSlotStatus({ maxAgeMs: 2000 }),
     refreshDeliveryFees({ maxAgeMs: 2000 }),
     refreshDeliveryAreas({ maxAgeMs: 2000 }),
     refreshProductPrices({ maxAgeMs: 2000 }),

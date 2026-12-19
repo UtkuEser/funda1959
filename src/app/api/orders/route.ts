@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { refreshInventory } from "@/lib/inventory/server-init";
+import { refreshSlotStatus } from "@/lib/delivery/slot-status-server";
 import { refreshDeliveryFees } from "@/lib/delivery/fees-server";
 import { refreshDeliveryAreas } from "@/lib/delivery/areas-server";
 import { refreshProductPrices } from "@/lib/pricing/prices-server";
@@ -72,7 +73,8 @@ export async function POST(request: Request) {
   const [existingRead, memberRead, stockRead, pricesRead, , catalogRead] = await Promise.allSettled([
     requestId ? findOrderByRequestId(requestId) : Promise.resolve(null),
     routeCookieJar().then(resolveOrderMember),
-    refreshInventory({ strict: true }),
+    // branch stock and the windows the panel closed (0025), both fresh: a window closed after it was chosen is refused here
+    Promise.all([refreshInventory({ strict: true }), refreshSlotStatus({ strict: true })]),
     refreshProductPrices({ strict: true }),
     // fees and the district + neighbourhood -> branch map (D49), fresh; unreadable -> delivery refused
     Promise.all([refreshDeliveryFees(), refreshDeliveryAreas()]),

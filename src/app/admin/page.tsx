@@ -3,9 +3,11 @@ import "@/lib/campaigns/server-init";
 import "@/lib/orders/server-init";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { listBranches, getBranch, isBranchOpenAt, type Weekday } from "@/lib/branch";
+import { listBranches, getBranch, type Weekday } from "@/lib/branch";
 import { istanbulDateISO, weekdayOfISO } from "@/lib/time/istanbul";
-import { slotLabel, slotsForBranchDate } from "@/lib/delivery/slots";
+import { refreshSlotStatus } from "@/lib/delivery/slot-status-server";
+import { getSlotView, slotDateRange } from "@/lib/delivery/slot-admin";
+import { DeliverySlotManager } from "@/components/admin/DeliverySlotManager";
 import { areaAssignments, areasState } from "@/lib/delivery/zones";
 import { adminAreaRecords, areaStoreStatus, refreshDeliveryAreas } from "@/lib/delivery/areas-server";
 import { DeliveryAreaTable } from "@/components/admin/DeliveryAreaTable";
@@ -1081,48 +1083,35 @@ async function ProductEditSection({ scope, id }: { scope: AdminScope; id: string
 
 /* -------------------------------------------------------------------------- */
 
-function SlotsSection({ branchIds, date }: { branchIds: string[]; date: string }) {
-  const wd = weekdayOfISO(date) as Weekday;
+async function SlotsSection({ branchIds, date }: { branchIds: string[]; date: string }) {
+  // the windows closed / reopened in this panel (0025), read fresh
+  let readFailed = false;
+  try {
+    await refreshSlotStatus({ strict: true });
+  } catch {
+    readFailed = true;
+  }
+  const { firstDate, lastDate } = slotDateRange();
+  const shown = date < firstDate ? firstDate : date > lastDate ? lastDate : date;
+  const view = getSlotView(branchIds, shown);
+  const branches = branchIds.map((id) => ({ id, name: (getBranch(id)?.name ?? id).replace("Funda 1959 ", "") }));
   const all = branchIds.length > 1;
 
   return (
     <>
       <PageIntro>
-        {all ? "Tüm şubeler" : (getBranch(branchIds[0])?.name ?? branchIds[0])} · {date}. Şube seçimi üst bardan yapılır. Saatlik sipariş sınırı
-        uygulanmaz; bir aralık yalnızca çalışma saati dışında kaldığında, bugün başladığında veya ürün şubede pasifken kapanır.
+        {all
+          ? "Şubelerin teslimat saatleri. Bu görünümde her saatin tek anahtarı bütün şubeleri birlikte açar veya kapatır; tek bir şubeyi değiştirmek için üstten şube seçin."
+          : "Şubenin teslimat saatleri."}{" "}
+        Kapatılan saat müşteri tarafında seçilemez ve siparişte yeniden kontrol edilir. Saatlik sipariş sınırı uygulanmaz;
+        çalışma saatleri ve diğer teslimat kuralları değişmez.
       </PageIntro>
-      <div className={all ? "grid gap-5 lg:grid-cols-3" : ""}>
-        {branchIds.map((branchId) => {
-          const branch = getBranch(branchId);
-          const windows = slotsForBranchDate(branchId, date);
-          return (
-            <Panel key={branchId} title={`${branch?.name ?? branchId} — teslimat aralıkları`}>
-              <TableWrap>
-                <Table>
-                  <thead>
-                    <tr>
-                      <Th>Saat</Th>
-                      <Th>Durum</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {windows.length === 0 && <EmptyRow cols={2}>Bu gün için teslimat aralığı tanımlı değil.</EmptyRow>}
-                    {windows.map((w) => {
-                      const open = branch ? isBranchOpenAt(branch, wd, w.startTime) : false;
-                      return (
-                        <Row key={w.id}>
-                          <Td className="font-medium">{slotLabel(w)}</Td>
-                          <Td><Badge strong={!open}>{open ? "Açık" : "Çalışma saati dışında"}</Badge></Td>
-                        </Row>
-                      );
-                    })}
-                  </tbody>
-                </Table>
-              </TableWrap>
-            </Panel>
-          );
-        })}
-      </div>
+      {readFailed && (
+        <p role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-[13px] text-red-800">
+          Kayıtlı teslimat saatleri şu an okunamadı; aşağıdaki durumlar güncel olmayabilir. Sayfayı yenileyin.
+        </p>
+      )}
+      <DeliverySlotManager key={`${branchIds.join(",")}|${shown}`} branches={branches} initial={view} />
     </>
   );
 }

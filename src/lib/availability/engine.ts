@@ -21,6 +21,7 @@ import { areasState, resolveZone } from "../delivery/zones";
 import { deliveryFeeFor } from "../delivery/fees";
 import { effectivePriceValue, effectiveUnitPrice, priceRowsForDisplay } from "../pricing/prices";
 import { getSlotRepository, slotHasStarted, slotLabel, type DeliverySlotDefinition } from "../delivery/slots";
+import { isSlotClosed } from "../delivery/slot-status";
 import { getBranchProduct, branchUnitPrice, type BranchProduct } from "../inventory";
 import { addDaysISO, istanbulDateISO, weekdayOfISO } from "../time/istanbul";
 import type { ReasonCode } from "./reasons";
@@ -115,9 +116,10 @@ function branchDayCheck(bp: BranchProduct, iso: string, todayISO: string): Stock
 
 /**
  * One of the branch's windows on a date — the same for every product. There
- * is no hourly order limit (D11): a window closes only outside opening hours
- * or once it has started (`slotHasStarted`, Europe/Istanbul). Stock is
- * checked per product and day (`branchDayCheck`).
+ * is no hourly order limit (D11): a window closes only outside opening hours,
+ * once it has started (`slotHasStarted`, Europe/Istanbul) or when the panel
+ * closed it for that date (Teslimat Slotları, `delivery/slot-status.ts`).
+ * Stock is checked per product and day (`branchDayCheck`).
  */
 function evalSlot(def: DeliverySlotDefinition, iso: string, branch: Branch, now: Date): SlotAvailability {
   const base = { slotId: def.id, startTime: def.startTime, endTime: def.endTime, label: slotLabel(def) };
@@ -128,6 +130,9 @@ function evalSlot(def: DeliverySlotDefinition, iso: string, branch: Branch, now:
   }
   if (slotHasStarted(iso, def.startTime, now)) {
     return { ...base, available: false, reason: "SLOT_STARTED" };
+  }
+  if (isSlotClosed(branch.id, iso, def.startTime)) {
+    return { ...base, available: false, reason: "SLOT_CLOSED" };
   }
   return { ...base, available: true, reason: null };
 }
@@ -222,7 +227,11 @@ export function getProductAvailability(req: ProductAvailabilityRequest): Availab
           const openSlots = daySlots.filter((s) => s.available);
           if (openSlots.length === 0) {
             // today, after the last window has started -> say so; otherwise generic
-            dayReason = daySlots.some((s) => s.reason === "SLOT_STARTED") ? "NO_SLOTS_LEFT_TODAY" : "DATE_UNAVAILABLE";
+            dayReason = daySlots.some((s) => s.reason === "SLOT_STARTED")
+              ? "NO_SLOTS_LEFT_TODAY"
+              : daySlots.some((s) => s.reason === "SLOT_CLOSED")
+                ? "SLOT_CLOSED"
+                : "DATE_UNAVAILABLE";
           }
         }
       }

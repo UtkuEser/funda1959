@@ -6,6 +6,7 @@ import type { StockRow } from "@/lib/inventory/stock-view";
 import type { BranchStockStatus } from "@/lib/inventory/overrides";
 import { PRODUCT_GROUPS, inProductGroup, type ProductGroup } from "@/lib/product-taxonomy";
 import { NavIcon } from "@/components/layout/NavIcons";
+import { AllBranchesSwitch, STOCK_WORDS, StatusSwitch } from "./StatusSwitch";
 
 type StatusFilter = "all" | BranchStockStatus;
 type GroupKey = "all" | ProductGroup["id"];
@@ -20,113 +21,6 @@ const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: "active", label: "Aktif" },
   { key: "passive", label: "Pasif" },
 ];
-
-/**
- * Accessible on/off switch with its state written out ("Aktif" / "Pasif").
- * "mixed" (the "Tümü" view, branches differ): the knob sits in the middle and
- * the text says how many branches are active, e.g. "Kısmen Aktif (2/3)".
- */
-function StatusSwitch({
-  status,
-  saving,
-  disabled,
-  onToggle,
-  label,
-  caption,
-  mixedText,
-}: {
-  status: BranchStockStatus | "mixed";
-  saving: boolean;
-  disabled: boolean;
-  onToggle: () => void;
-  label: string;
-  /** small heading above the switch ("BÜTÜN ŞUBELER" in the "Tümü" view) */
-  caption?: string;
-  /** the written state when mixed */
-  mixedText?: string;
-}) {
-  const on = status === "active";
-  const mixed = status === "mixed";
-  const text = mixed ? (mixedText ?? "Kısmen Aktif") : on ? "Aktif" : "Pasif";
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={mixed ? "mixed" : on}
-      aria-label={`${label}${caption ? ` · ${caption}` : ""}: ${text}`}
-      disabled={disabled}
-      onClick={onToggle}
-      className={`inline-flex min-h-[44px] items-center gap-2.5 rounded-md px-1 text-[13px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 disabled:cursor-not-allowed disabled:opacity-60 ${
-        caption ? "flex-col items-start gap-1 py-1" : ""
-      }`}
-    >
-      {caption && <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{caption}</span>}
-      <span className="inline-flex items-center gap-2.5">
-        <span
-          aria-hidden
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-neutral-900" : mixed ? "bg-neutral-500" : "bg-neutral-300"}`}
-        >
-          <span
-            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${on ? "left-[22px]" : mixed ? "left-3" : "left-0.5"}`}
-          />
-        </span>
-        <span className={`${mixed ? "whitespace-nowrap" : "w-12"} text-left ${on || mixed ? "text-neutral-900" : "text-neutral-500"}`}>
-          {saving ? "…" : text}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/**
- * "Tümü" view: one switch for a product at every branch that carries it.
- * All active -> "Aktif", all passive -> "Pasif", otherwise the real state,
- * "Kısmen Aktif (2/3)", with which branches are passive and a choice to make
- * every branch active or passive.
- */
-function AllBranchesSwitch({
-  row,
-  branches,
-  busy,
-  onSet,
-}: {
-  row: StockRow;
-  branches: BranchRef[];
-  busy: boolean;
-  onSet: (status: BranchStockStatus) => void;
-}) {
-  const carried = branches.filter((b) => row.byBranch[b.id]);
-  const activeCount = carried.filter((b) => row.byBranch[b.id].status === "active").length;
-  const state: BranchStockStatus | "mixed" =
-    activeCount === carried.length ? "active" : activeCount === 0 ? "passive" : "mixed";
-  return (
-    <span className="ml-auto flex flex-col items-end">
-      <StatusSwitch
-        caption="Bütün Şubeler"
-        status={state}
-        mixedText={`Kısmen Aktif (${activeCount}/${carried.length})`}
-        saving={busy}
-        disabled={busy || carried.length === 0}
-        // on/off: every branch together; mixed: the switch makes every branch active, the choice below offers both
-        onToggle={() => onSet(state === "active" ? "passive" : "active")}
-        label={row.name}
-      />
-      {state === "mixed" && (
-        <span className="flex flex-col items-end gap-0.5 text-[11.5px] text-neutral-500">
-          <span>Pasif: {carried.filter((b) => row.byBranch[b.id].status === "passive").map((b) => b.name).join(", ")}</span>
-          <span className="flex gap-2">
-            <button type="button" disabled={busy} onClick={() => onSet("active")} className="font-semibold text-neutral-900 underline underline-offset-2 disabled:opacity-50">
-              Tümünü aktif yap
-            </button>
-            <button type="button" disabled={busy} onClick={() => onSet("passive")} className="font-semibold text-neutral-900 underline underline-offset-2 disabled:opacity-50">
-              Tümünü pasif yap
-            </button>
-          </span>
-        </span>
-      )}
-    </span>
-  );
-}
 
 export function BranchStockManager({
   branches,
@@ -473,16 +367,18 @@ export function BranchStockManager({
             </span>
             {multi ? (
               <AllBranchesSwitch
-                row={r}
-                branches={branches}
+                cells={branches.filter((b) => r.byBranch[b.id]).map((b) => ({ name: b.name, on: r.byBranch[b.id].status === "active" }))}
+                words={STOCK_WORDS}
                 busy={branchIds.some((b) => pending.has(cellKey(b, r.productId)))}
-                onSet={(status) => setEverywhere(r, status)}
+                onSet={(on) => setEverywhere(r, on ? "active" : "passive")}
+                label={r.name}
               />
             ) : (
               branches[0] &&
               r.byBranch[branches[0].id] && (
                 <StatusSwitch
-                  status={r.byBranch[branches[0].id].status}
+                  state={r.byBranch[branches[0].id].status === "active" ? "on" : "off"}
+                  words={STOCK_WORDS}
                   saving={pending.has(cellKey(branches[0].id, r.productId))}
                   disabled={pending.has(cellKey(branches[0].id, r.productId))}
                   onToggle={() => toggle(r, branches[0].id)}

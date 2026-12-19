@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { refreshCatalog } from "@/lib/catalog/server";
 import { refreshInventory } from "@/lib/inventory/server-init";
+import { refreshSlotStatus } from "@/lib/delivery/slot-status-server";
 import { refreshDeliveryFees } from "@/lib/delivery/fees-server";
 import { refreshDeliveryAreas } from "@/lib/delivery/areas-server";
 import { refreshProductPrices } from "@/lib/pricing/prices-server";
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
   const timings = await Promise.all([
     timed("catalog", refreshCatalog({ maxAgeMs: 2000 })),
     timed("stock", refreshInventory({ maxAgeMs: 2000 })),
+    timed("slots", refreshSlotStatus({ maxAgeMs: 2000 })),
     timed("fees", refreshDeliveryFees({ maxAgeMs: 2000 })),
     timed("areas", refreshDeliveryAreas({ maxAgeMs: 2000 })),
     timed("prices", refreshProductPrices({ maxAgeMs: 2000 })),

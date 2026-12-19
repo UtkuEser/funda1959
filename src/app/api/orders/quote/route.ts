@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { refreshInventory } from "@/lib/inventory/server-init";
+import { refreshSlotStatus } from "@/lib/delivery/slot-status-server";
 import { refreshDeliveryFees } from "@/lib/delivery/fees-server";
 import { refreshDeliveryAreas } from "@/lib/delivery/areas-server";
 import { refreshProductPrices } from "@/lib/pricing/prices-server";
@@ -36,7 +37,8 @@ export async function POST(request: Request) {
   // - strict catalog: the published panel products (D45), so an unpublished one is refused
   // - delivery areas (D49), fresh and lenient like the fees: the branch follows from the address
   const [stock, prices, , catalog] = await Promise.allSettled([
-    refreshInventory({ strict: true }),
+    // stock and the windows closed in the panel (0025), fresh — the quote answers as the order will
+    Promise.all([refreshInventory({ strict: true }), refreshSlotStatus({ strict: true })]),
     refreshProductPrices({ strict: true }),
     Promise.all([refreshDeliveryFees(), refreshDeliveryAreas()]),
     refreshCatalog({ strict: true }),

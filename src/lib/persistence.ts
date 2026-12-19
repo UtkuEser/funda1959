@@ -28,7 +28,7 @@ if (typeof window !== "undefined") {
 
 export { expectedDataEnvironment, readDataEnvironmentMarker, type DataEnvironment, type MarkerState };
 
-export type PersistentDomain = "inventory" | "orders" | "campaigns" | "funda-points" | "delivery-fees" | "delivery-areas" | "prices" | "contact" | "products" | "qr-menu";
+export type PersistentDomain = "inventory" | "orders" | "campaigns" | "funda-points" | "delivery-fees" | "delivery-areas" | "prices" | "contact" | "products" | "qr-menu" | "delivery-slots";
 
 /** Domains whose data already has a Supabase table + store in this codebase. */
 const DATABASE_BACKED: Record<PersistentDomain, boolean> = {
@@ -42,6 +42,7 @@ const DATABASE_BACKED: Record<PersistentDomain, boolean> = {
   contact: true, // contact_requests (0012)
   products: true, // catalog_products + product-images (0013)
   "qr-menu": true, // qr_menu_categories / qr_menu_items + qr-menu-images (0017)
+  "delivery-slots": true, // delivery_slot_status (0025)
 };
 
 /** Plain wording per domain — the technical reason is logged, never shown. */
@@ -56,6 +57,7 @@ const USER_MESSAGE: Record<PersistentDomain, string> = {
   contact: "Mesajınız şu an kaydedilemedi. Lütfen daha sonra tekrar deneyin veya şubelerimizi arayın.",
   products: "Ürün kaydedilemedi: kayıt servisi şu an kullanılamıyor.",
   "qr-menu": "QR menü kaydedilemedi: kayıt servisi şu an kullanılamıyor.",
+  "delivery-slots": "Teslimat saatleri kaydedilemedi: kayıt servisi şu an kullanılamıyor.",
 };
 
 /** Vercel (Preview + Production) or another serverless host. */
