@@ -19,6 +19,7 @@ import {
   inventoryStoreKind,
   setInventoryStore,
   syncInventoryOverrides,
+  type BranchStockWrite,
   type InventoryOverride,
   type InventoryStore,
 } from "./overrides";
@@ -44,12 +45,12 @@ class FileInventoryStore implements InventoryStore {
     return this.read();
   }
 
-  async saveStatuses(branchId: string, rows: { productId: string; active: boolean }[], updatedBy: string) {
+  async saveStatuses(rows: BranchStockWrite[], updatedBy: string) {
     try {
       const all = this.read();
       const now = Date.now();
       for (const r of rows) {
-        const k = `${branchId}:${r.productId}`;
+        const k = `${r.branchId}:${r.productId}`;
         all[k] = { ...all[k], status: r.active ? "active" : "passive", updatedAt: now, updatedBy };
       }
       mkdirSync(dirname(this.file), { recursive: true });

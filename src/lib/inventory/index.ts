@@ -26,6 +26,7 @@ export {
   type InventoryOverride,
   type BranchStockStatus,
   type StockStatusWrite,
+  type BranchStockWrite,
 } from "./overrides";
 
 export type StockMode = "quantity" | "daily_capacity" | "made_to_order";

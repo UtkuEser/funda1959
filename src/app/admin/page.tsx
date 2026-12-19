@@ -37,7 +37,7 @@ import { AdminOrderDetail } from "@/components/admin/AdminOrderDetail";
 import { canonicalOrderCode } from "@/lib/orders/order-code";
 import { orderExtrasSupported } from "@/lib/orders/capabilities";
 import { formatTL } from "@/lib/cart-utils";
-import { getBranchStockView } from "@/lib/inventory/stock-view";
+import { getStockView } from "@/lib/inventory/stock-view";
 import { BranchStockManager } from "@/components/admin/BranchStockManager";
 import { getCampaignRepository } from "@/lib/campaigns";
 import { AdminCampaigns } from "@/components/admin/AdminCampaigns";
@@ -137,7 +137,13 @@ export default async function AdminPage({ searchParams }: Props) {
         />
       )}
       {section === "stock" && (
-        <StockSection scope={scope} branchId={scopedBranchId} readFailed={!inventoryReadOk} />
+        <StockSection
+          scope={scope}
+          // "Tümü" (no branch chosen, Merkez only): every branch side by side — never a silent
+          // fallback to the first branch, which showed and saved GOP while the header read "Tümü"
+          branchIds={scope.activeBranchId ? [scope.activeBranchId] : branches.map((b) => b.id)}
+          readFailed={!inventoryReadOk}
+        />
       )}
       {section === "campaigns" && <CampaignsSection scope={scope} />}
       {section === "funda-puan" && <FundaPointsSection scope={scope} />}
@@ -560,23 +566,35 @@ async function OrdersSection({
 
 function StockSection({
   scope,
-  branchId,
+  branchIds,
   readFailed,
 }: {
   scope: AdminScope;
-  branchId: string;
+  branchIds: string[];
   readFailed: boolean;
 }) {
-  const view = getBranchStockView(branchId);
-  const branch = getBranch(branchId);
+  const view = getStockView(branchIds);
+  const branches = branchIds.map((id) => ({ id, name: (getBranch(id)?.name ?? id).replace("Funda 1959 ", "") }));
   const locked = scope.user.role !== "SUPER_ADMIN";
+  const all = branchIds.length > 1;
 
   return (
     <>
       <PageIntro>
-        Ürünlerin bu şubedeki uygunluğu. Aktif ürünler bugünden, pasif ürünler en erken yarından teslim
-        edilir; müşteri pasif ürünü görmeye ve sipariş vermeye devam eder. Değişiklikler otomatik kaydedilir
-        ve yalnızca bu şubeyi etkiler.
+        {all ? (
+          <>
+            Ürünlerin şubelerdeki uygunluğu. Aktif ürünler bugünden, pasif ürünler en erken yarından teslim
+            edilir; müşteri pasif ürünü görmeye ve sipariş vermeye devam eder. Her şubenin stoğu ayrıdır: bir
+            şubenin anahtarı yalnızca o şubeyi etkiler, toplu işlemde hedef olarak &ldquo;Tüm şubeler&rdquo; ya da
+            tek bir şube seçilir. Değişiklikler otomatik kaydedilir.
+          </>
+        ) : (
+          <>
+            Ürünlerin bu şubedeki uygunluğu. Aktif ürünler bugünden, pasif ürünler en erken yarından teslim
+            edilir; müşteri pasif ürünü görmeye ve sipariş vermeye devam eder. Değişiklikler otomatik kaydedilir
+            ve yalnızca bu şubeyi etkiler.
+          </>
+        )}
       </PageIntro>
       {readFailed && (
         <p role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-[13px] text-red-800">
@@ -584,9 +602,8 @@ function StockSection({
         </p>
       )}
       <BranchStockManager
-        key={branchId}
-        branchId={branchId}
-        branchName={branch?.name ?? branchId}
+        key={branchIds.join(",")}
+        branches={branches}
         locked={locked}
         initialRows={view.rows}
         notCarried={view.notCarried}

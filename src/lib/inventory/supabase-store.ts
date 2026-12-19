@@ -6,7 +6,7 @@
  * policies.
  */
 import { supabaseRest, supabaseRestAll } from "../supabase-server";
-import { InventoryStoreError, type InventoryOverride, type InventoryStore, type StockStatusWrite } from "./overrides";
+import { InventoryStoreError, type BranchStockWrite, type InventoryOverride, type InventoryStore } from "./overrides";
 
 if (typeof window !== "undefined") {
   throw new Error("inventory/supabase-store.ts must never be imported on the client");
@@ -48,10 +48,10 @@ export class SupabaseInventoryStore implements InventoryStore {
     return out;
   }
 
-  /** One upsert request for the whole batch — PostgREST runs it as a single statement (all or nothing). */
-  async saveStatuses(branchId: string, rows: StockStatusWrite[], updatedBy: string): Promise<void> {
+  /** One upsert request for the whole batch (every branch in it) — PostgREST runs it as a single statement (all or nothing). */
+  async saveStatuses(rows: BranchStockWrite[], updatedBy: string): Promise<void> {
     const body = rows.map((r) => ({
-      branch_slug: branchId,
+      branch_slug: r.branchId,
       product_id: r.productId,
       is_active: r.active,
       updated_by: updatedBy,

@@ -37,13 +37,16 @@ export type InventoryOverride = {
 /** One branch + product stock decision, as written by the ops panel. */
 export type StockStatusWrite = { productId: string; active: boolean };
 
+/** A stock decision with its branch — one save may carry rows of several branches ("Tümü"). */
+export type BranchStockWrite = StockStatusWrite & { branchId: string };
+
 export interface InventoryStore {
   /** for logs only */
   readonly kind: "supabase" | "file" | "unavailable";
   /** every saved override, keyed `${branchId}:${productId}` */
   loadAll(): Promise<Record<string, InventoryOverride>>;
-  /** all-or-nothing write of one branch's rows; rejects on any failure */
-  saveStatuses(branchId: string, rows: StockStatusWrite[], updatedBy: string): Promise<void>;
+  /** all-or-nothing write of the rows (one or several branches); rejects on any failure */
+  saveStatuses(rows: BranchStockWrite[], updatedBy: string): Promise<void>;
 }
 
 /** The store refused or could not be reached — `code` is for logs, never shown to customers. */
@@ -105,16 +108,18 @@ export async function syncInventoryOverrides({ maxAgeMs = 0 }: { maxAgeMs?: numb
 }
 
 /**
- * Saves branch stock decisions. The store is written first; memory changes
- * only after it confirmed, so a failure leaves everything as it was.
+ * Saves branch stock decisions — every row names its own branch, so one save
+ * can cover several branches ("Tümü") and still be all-or-nothing. The store
+ * is written first; memory changes only after it confirmed, so a failure
+ * leaves everything as it was.
  */
-export async function saveInventoryStatuses(branchId: string, rows: StockStatusWrite[], updatedBy: string): Promise<void> {
+export async function saveInventoryStatuses(rows: BranchStockWrite[], updatedBy: string): Promise<void> {
   const store = shared.__fundaInventoryStore;
   if (!store) throw new InventoryStoreError("NOT_CONFIGURED", "no inventory store registered");
-  await store.saveStatuses(branchId, rows, updatedBy);
+  await store.saveStatuses(rows, updatedBy);
   const now = Date.now();
   for (const r of rows) {
-    const k = key(branchId, r.productId);
+    const k = key(r.branchId, r.productId);
     map.set(k, { ...map.get(k), status: r.active ? "active" : "passive", updatedAt: now, updatedBy });
   }
 }

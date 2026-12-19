@@ -50,3 +50,40 @@ export function getBranchStockView(branchId: string): BranchStockView {
     .sort((a, b) => a.name.localeCompare(b.name, "tr"));
   return { rows, notCarried: all.length - carried.length };
 }
+
+/** One branch's state of a product on the stock screen. */
+export type StockCell = { status: BranchStockStatus; updatedAt: number | null; updatedBy: string | null };
+
+/** A product row of the stock screen: its state at each listed branch that carries it (absent = not carried there). */
+export type StockRow = Omit<BranchStockRow, "status" | "updatedAt" | "updatedBy"> & {
+  byBranch: Record<string, StockCell>;
+};
+
+export type StockView = {
+  /** the branches this view covers, in the order asked */
+  branchIds: string[];
+  rows: StockRow[];
+  /** per branch: products it doesn't carry at all */
+  notCarried: Record<string, number>;
+};
+
+/**
+ * The stock screen for one branch or several ("Tümü" for Merkez): one row per
+ * product, each branch's own status side by side. Every branch stays
+ * independent — the view only puts them next to each other.
+ */
+export function getStockView(branchIds: string[]): StockView {
+  const byProduct = new Map<string, StockRow>();
+  const notCarried: Record<string, number> = {};
+  for (const branchId of branchIds) {
+    const view = getBranchStockView(branchId);
+    notCarried[branchId] = view.notCarried;
+    for (const { status, updatedAt, updatedBy, ...product } of view.rows) {
+      const row = byProduct.get(product.productId) ?? { ...product, byBranch: {} };
+      row.byBranch[branchId] = { status, updatedAt, updatedBy };
+      byProduct.set(product.productId, row);
+    }
+  }
+  const rows = [...byProduct.values()].sort((a, b) => a.name.localeCompare(b.name, "tr"));
+  return { branchIds, rows, notCarried };
+}

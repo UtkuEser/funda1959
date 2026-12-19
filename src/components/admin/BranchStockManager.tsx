@@ -2,13 +2,19 @@
 
 import Image from "next/image";
 import { useMemo, useRef, useState } from "react";
-import type { BranchStockRow } from "@/lib/inventory/stock-view";
+import type { StockRow } from "@/lib/inventory/stock-view";
 import type { BranchStockStatus } from "@/lib/inventory/overrides";
 import { PRODUCT_GROUPS, inProductGroup, type ProductGroup } from "@/lib/product-taxonomy";
 import { NavIcon } from "@/components/layout/NavIcons";
 
 type StatusFilter = "all" | BranchStockStatus;
 type GroupKey = "all" | ProductGroup["id"];
+type BranchRef = { id: string; name: string };
+/** what a save changes: one product at one branch */
+type CellUpdate = { branchId: string; productId: string; status: BranchStockStatus };
+
+const cellKey = (branchId: string, productId: string) => `${branchId}:${productId}`;
+const ALL_BRANCHES = "all";
 
 const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "Tümü" },
@@ -23,12 +29,15 @@ function StatusSwitch({
   disabled,
   onToggle,
   label,
+  caption,
 }: {
   status: BranchStockStatus;
   saving: boolean;
   disabled: boolean;
   onToggle: () => void;
   label: string;
+  /** branch name above the switch ("Tümü" view) */
+  caption?: string;
 }) {
   const on = status === "active";
   return (
@@ -36,11 +45,15 @@ function StatusSwitch({
       type="button"
       role="switch"
       aria-checked={on}
-      aria-label={`${label}: ${on ? "Aktif" : "Pasif"}`}
+      aria-label={`${label}${caption ? ` · ${caption}` : ""}: ${on ? "Aktif" : "Pasif"}`}
       disabled={disabled}
       onClick={onToggle}
-      className="inline-flex min-h-[44px] items-center gap-2.5 rounded-md px-1 text-[13px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 disabled:cursor-not-allowed disabled:opacity-60"
+      className={`inline-flex min-h-[44px] items-center gap-2.5 rounded-md px-1 text-[13px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 disabled:cursor-not-allowed disabled:opacity-60 ${
+        caption ? "flex-col items-start gap-1 py-1" : ""
+      }`}
     >
+      {caption && <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{caption}</span>}
+      <span className="inline-flex items-center gap-2.5">
       <span
         aria-hidden
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-neutral-900" : "bg-neutral-300"}`}
@@ -52,31 +65,35 @@ function StatusSwitch({
       <span className={`w-12 text-left ${on ? "text-neutral-900" : "text-neutral-500"}`}>
         {saving ? "…" : on ? "Aktif" : "Pasif"}
       </span>
+      </span>
     </button>
   );
 }
 
 export function BranchStockManager({
-  branchId,
-  branchName,
+  branches,
   locked,
   initialRows,
   notCarried,
 }: {
-  branchId: string;
-  branchName: string;
+  /** one branch, or every branch side by side ("Tümü", Merkez only) — each keeps its own status */
+  branches: BranchRef[];
   locked: boolean;
-  initialRows: BranchStockRow[];
-  notCarried: number;
+  initialRows: StockRow[];
+  notCarried: Record<string, number>;
 }) {
+  const multi = branches.length > 1;
+  const branchIds = branches.map((b) => b.id);
   /** server-confirmed statuses — the counts read only these */
-  const [rows, setRows] = useState<BranchStockRow[]>(initialRows);
+  const [rows, setRows] = useState<StockRow[]>(initialRows);
   const [group, setGroup] = useState<GroupKey>("all");
   const [category, setCategory] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  /** saves in flight: productId -> requested status (shown on the locked switch until the server answers) */
+  /** bulk target in the "Tümü" view: every branch, or one */
+  const [target, setTarget] = useState<string>(ALL_BRANCHES);
+  /** saves in flight: "branch:product" -> requested status (shown on the locked switch until the server answers) */
   const [pending, setPending] = useState<Map<string, BranchStockStatus>>(new Map());
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -88,12 +105,25 @@ export function BranchStockManager({
   };
 
   const shown = useMemo(
-    () => (pending.size === 0 ? rows : rows.map((r) => (pending.has(r.productId) ? { ...r, status: pending.get(r.productId)! } : r))),
+    () =>
+      pending.size === 0
+        ? rows
+        : rows.map((r) => {
+            let byBranch = r.byBranch;
+            for (const b of Object.keys(r.byBranch)) {
+              const want = pending.get(cellKey(b, r.productId));
+              if (want) byBranch = { ...byBranch, [b]: { ...byBranch[b], status: want } };
+            }
+            return byBranch === r.byBranch ? r : { ...r, byBranch };
+          }),
     [rows, pending],
   );
 
+  /** the row's statuses at the branches that carry it */
+  const statusesOf = (r: StockRow) => branchIds.flatMap((b) => (r.byBranch[b] ? [r.byBranch[b].status] : []));
+
   const activeGroup = group === "all" ? null : PRODUCT_GROUPS.find((g) => g.id === group)!;
-  const inGroup = (r: BranchStockRow) => !activeGroup || inProductGroup(activeGroup, r.categorySlug, r.isGift);
+  const inGroup = (r: StockRow) => !activeGroup || inProductGroup(activeGroup, r.categorySlug, r.isGift);
 
   // sub-category chips: the categories present in the chosen group, in taxonomy order
   const subcategories = useMemo(() => {
@@ -122,42 +152,52 @@ export function BranchStockManager({
     return shown.filter((r) => {
       if (!inGroup(r)) return false;
       if (category !== "all" && r.categorySlug !== category) return false;
-      if (statusFilter !== "all" && r.status !== statusFilter) return false;
+      // "Aktif": active wherever it is carried; "Pasif": passive at any branch
+      const st = statusesOf(r);
+      if (statusFilter === "active" && st.some((x) => x === "passive")) return false;
+      if (statusFilter === "passive" && !st.includes("passive")) return false;
       if (q && !`${r.name} ${r.categoryName}`.toLocaleLowerCase("tr").includes(q)) return false;
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, group, category, statusFilter, search]);
 
-  const activeCount = rows.filter((r) => r.status === "active").length;
+  const counts = branches.map((b) => {
+    const carried = rows.filter((r) => r.byBranch[b.id]);
+    const active = carried.filter((r) => r.byBranch[b.id].status === "active").length;
+    return { ...b, active, passive: carried.length - active };
+  });
   const visibleIds = visible.map((r) => r.productId);
   const selectedVisible = visibleIds.filter((id) => selected.has(id));
   const allVisibleSelected = visibleIds.length > 0 && selectedVisible.length === visibleIds.length;
+  const branchName = (id: string) => branches.find((b) => b.id === id)?.name ?? id;
 
   /**
-   * Switch shows the requested state and locks -> PATCH { branchId, [{ productId, active }] }
+   * Switch shows the requested state and locks -> PATCH { updates: [{ branchId, productId, active }] }
    * -> success: the server's rows become the confirmed state (counts update);
-   *    failure: the request is dropped, so the switch falls back to the confirmed state.
-   * Always this list's own branch — never an empty / "Tümü" id.
+   *    failure: nothing was saved (all or nothing, every branch), the switches fall back.
+   * Every row names a real branch — never an empty / "Tümü" id.
    */
-  const save = async (updates: { productId: string; status: BranchStockStatus }[], okText: string) => {
-    if (!branchId || branchId === "all" || branchId === "Tümü") {
+  const save = async (updates: CellUpdate[], okText: string) => {
+    if (updates.some((u) => !branchIds.includes(u.branchId))) {
       say("err", "Şube belirlenemedi; değişiklik gönderilmedi.");
       return;
     }
-    const ids = updates.map((u) => u.productId);
-    setPending((cur) => new Map([...cur, ...updates.map((u) => [u.productId, u.status] as const)]));
+    const keys = updates.map((u) => cellKey(u.branchId, u.productId));
+    setPending((cur) => new Map([...cur, ...updates.map((u) => [cellKey(u.branchId, u.productId), u.status] as const)]));
     try {
       const res = await fetch("/api/admin/inventory", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          branchId,
-          updates: updates.map((u) => ({ productId: u.productId, active: u.status === "active" })),
+          updates: updates.map((u) => ({ branchId: u.branchId, productId: u.productId, active: u.status === "active" })),
+          viewBranchIds: branchIds,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; branchId?: string; rows?: BranchStockRow[]; error?: string };
-      if (!res.ok || !data.ok || !data.rows || data.branchId !== branchId) throw new Error(data.error ?? "Değişiklik kaydedilemedi.");
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; branchIds?: string[]; rows?: StockRow[]; error?: string };
+      if (!res.ok || !data.ok || !data.rows || data.branchIds?.join(",") !== branchIds.join(",")) {
+        throw new Error(data.error ?? "Değişiklik kaydedilemedi.");
+      }
       setRows(data.rows);
       say("ok", okText);
     } catch (err) {
@@ -165,26 +205,38 @@ export function BranchStockManager({
     } finally {
       setPending((cur) => {
         const m = new Map(cur);
-        ids.forEach((id) => m.delete(id));
+        keys.forEach((k) => m.delete(k));
         return m;
       });
     }
   };
 
-  const toggle = (r: BranchStockRow) => {
-    const status: BranchStockStatus = r.status === "active" ? "passive" : "active";
-    void save([{ productId: r.productId, status }], `${r.name}: ${status === "active" ? "aktif" : "pasif"} olarak kaydedildi.`);
+  const toggle = (r: StockRow, branchId: string) => {
+    const status: BranchStockStatus = r.byBranch[branchId]?.status === "active" ? "passive" : "active";
+    void save(
+      [{ branchId, productId: r.productId, status }],
+      `${r.name}${multi ? ` (${branchName(branchId)})` : ""}: ${status === "active" ? "aktif" : "pasif"} olarak kaydedildi.`,
+    );
   };
 
   const bulk = (status: BranchStockStatus) => {
-    const updates = selectedVisible
-      .filter((id) => !pending.has(id) && shown.find((r) => r.productId === id)?.status !== status)
-      .map((productId) => ({ productId, status }));
+    const targets = multi && target !== ALL_BRANCHES ? [target] : branchIds;
+    const updates: CellUpdate[] = [];
+    for (const productId of selectedVisible) {
+      const r = shown.find((x) => x.productId === productId);
+      for (const branchId of targets) {
+        const cell = r?.byBranch[branchId];
+        if (!cell || pending.has(cellKey(branchId, productId)) || cell.status === status) continue;
+        updates.push({ branchId, productId, status });
+      }
+    }
+    const where = multi ? (target === ALL_BRANCHES ? " (tüm şubeler)" : ` (${branchName(target)})`) : "";
     if (updates.length === 0) {
-      say("ok", `Seçili ürünler zaten ${status === "active" ? "aktif" : "pasif"}.`);
+      say("ok", `Seçili ürünler${where} zaten ${status === "active" ? "aktif" : "pasif"}.`);
       return;
     }
-    void save(updates, `${updates.length} ürün ${status === "active" ? "aktif" : "pasif"} yapıldı.`).then(() => setSelected(new Set()));
+    const products = new Set(updates.map((u) => u.productId)).size;
+    void save(updates, `${products} ürün${where} ${status === "active" ? "aktif" : "pasif"} yapıldı.`).then(() => setSelected(new Set()));
   };
 
   const toggleSelect = (id: string) =>
@@ -215,13 +267,18 @@ export function BranchStockManager({
         <h2 className="text-[14px] font-semibold text-neutral-900">
           Şube Stokları
           <span className="ml-2 font-normal text-neutral-500">
-            {branchName.replace("Funda 1959 ", "")}
+            {multi ? "Tüm şubeler" : branches[0]?.name}
             {locked && " · yalnızca bu şube"}
           </span>
         </h2>
-        <p className="text-[12.5px] text-neutral-500">
-          <span className="font-semibold text-neutral-900">{activeCount}</span> aktif ·{" "}
-          <span className="font-semibold text-neutral-900">{rows.length - activeCount}</span> pasif
+        <p className="flex flex-wrap gap-x-3 text-[12.5px] text-neutral-500">
+          {counts.map((c) => (
+            <span key={c.id}>
+              {multi && <span className="font-semibold text-neutral-700">{c.name}: </span>}
+              <span className="font-semibold text-neutral-900">{c.active}</span> aktif ·{" "}
+              <span className="font-semibold text-neutral-900">{c.passive}</span> pasif
+            </span>
+          ))}
         </p>
       </div>
 
@@ -311,6 +368,23 @@ export function BranchStockManager({
         {selectedVisible.length > 0 && (
           <>
             <span className="text-[12.5px] font-semibold text-neutral-900">{selectedVisible.length} ürün seçildi</span>
+            {multi && (
+              <label className="inline-flex items-center gap-1.5 text-[12.5px] text-neutral-700">
+                Hedef
+                <select
+                  value={target}
+                  onChange={(e) => setTarget(e.target.value)}
+                  className="min-h-[36px] rounded-md border border-neutral-300 bg-white px-2 text-[12.5px] font-semibold text-neutral-900 focus:border-neutral-900 focus:outline-none"
+                >
+                  <option value={ALL_BRANCHES}>Tüm şubeler</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <button type="button" onClick={() => bulk("active")} disabled={pending.size > 0} className="disabled:cursor-not-allowed disabled:opacity-50 min-h-[36px] rounded-md bg-neutral-900 px-3 text-[12.5px] font-semibold text-white hover:bg-neutral-700">
               Seçilenleri aktif yap
             </button>
@@ -331,11 +405,11 @@ export function BranchStockManager({
       <ul>
         {visible.length === 0 && (
           <li className="px-4 py-10 text-center text-[13px] text-neutral-400">
-            {rows.length === 0 ? "Bu şubede tanımlı ürün bulunamadı." : "Filtrelere uyan ürün yok."}
+            {rows.length === 0 ? (multi ? "Şubelerde tanımlı ürün bulunamadı." : "Bu şubede tanımlı ürün bulunamadı.") : "Filtrelere uyan ürün yok."}
           </li>
         )}
         {visible.map((r) => (
-          <li key={r.productId} className="flex items-center gap-3 border-b border-neutral-100 px-4 py-2 last:border-b-0 hover:bg-neutral-50">
+          <li key={r.productId} className={`flex items-center gap-3 border-b border-neutral-100 px-4 py-2 last:border-b-0 hover:bg-neutral-50 ${multi ? "flex-wrap sm:flex-nowrap" : ""}`}>
             <input
               type="checkbox"
               aria-label={`${r.name} seç`}
@@ -353,14 +427,53 @@ export function BranchStockManager({
                 {r.isGift && " · Hediyelik"}
               </span>
             </span>
-            <StatusSwitch status={r.status} saving={pending.has(r.productId)} disabled={pending.has(r.productId)} onToggle={() => toggle(r)} label={r.name} />
+            {multi ? (
+              <span className="flex w-full justify-between gap-1 sm:w-auto sm:justify-end sm:gap-4">
+                {branches.map((b) => {
+                  const cell = r.byBranch[b.id];
+                  const k = cellKey(b.id, r.productId);
+                  return cell ? (
+                    <StatusSwitch
+                      key={b.id}
+                      caption={b.name}
+                      status={cell.status}
+                      saving={pending.has(k)}
+                      disabled={pending.has(k)}
+                      onToggle={() => toggle(r, b.id)}
+                      label={r.name}
+                    />
+                  ) : (
+                    <span key={b.id} className="inline-flex min-h-[44px] w-[100px] flex-col items-start justify-center gap-1 px-1" title="Bu şubede satılmıyor">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{b.name}</span>
+                      <span className="text-[12px] text-neutral-400">Satılmıyor</span>
+                    </span>
+                  );
+                })}
+              </span>
+            ) : (
+              branches[0] &&
+              r.byBranch[branches[0].id] && (
+                <StatusSwitch
+                  status={r.byBranch[branches[0].id].status}
+                  saving={pending.has(cellKey(branches[0].id, r.productId))}
+                  disabled={pending.has(cellKey(branches[0].id, r.productId))}
+                  onToggle={() => toggle(r, branches[0].id)}
+                  label={r.name}
+                />
+              )
+            )}
           </li>
         ))}
       </ul>
 
-      {notCarried > 0 && (
+      {branches.some((b) => (notCarried[b.id] ?? 0) > 0) && (
         <p className="border-t border-neutral-200 px-4 py-2.5 text-[12px] text-neutral-500">
-          {notCarried} ürün bu şubenin menüsünde yer almıyor; bu liste yalnızca şubede satılan ürünleri gösterir.
+          {multi
+            ? `${branches
+                .filter((b) => (notCarried[b.id] ?? 0) > 0)
+                .map((b) => `${b.name}: ${notCarried[b.id]} ürün`)
+                .join(" · ")} şubenin menüsünde yer almıyor; bu liste yalnızca şubelerde satılan ürünleri gösterir.`
+            : `${notCarried[branches[0].id]} ürün bu şubenin menüsünde yer almıyor; bu liste yalnızca şubede satılan ürünleri gösterir.`}
         </p>
       )}
     </section>
