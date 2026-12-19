@@ -14,7 +14,6 @@ type BranchRef = { id: string; name: string };
 type CellUpdate = { branchId: string; productId: string; status: BranchStockStatus };
 
 const cellKey = (branchId: string, productId: string) => `${branchId}:${productId}`;
-const ALL_BRANCHES = "all";
 
 const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "Tümü" },
@@ -22,7 +21,11 @@ const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: "passive", label: "Pasif" },
 ];
 
-/** Accessible on/off switch with its state written out ("Aktif" / "Pasif"). */
+/**
+ * Accessible on/off switch with its state written out ("Aktif" / "Pasif").
+ * "mixed" (the "Tümü" view, branches differ): the knob sits in the middle and
+ * the text says how many branches are active, e.g. "Kısmen Aktif (2/3)".
+ */
 function StatusSwitch({
   status,
   saving,
@@ -30,22 +33,27 @@ function StatusSwitch({
   onToggle,
   label,
   caption,
+  mixedText,
 }: {
-  status: BranchStockStatus;
+  status: BranchStockStatus | "mixed";
   saving: boolean;
   disabled: boolean;
   onToggle: () => void;
   label: string;
-  /** branch name above the switch ("Tümü" view) */
+  /** small heading above the switch ("BÜTÜN ŞUBELER" in the "Tümü" view) */
   caption?: string;
+  /** the written state when mixed */
+  mixedText?: string;
 }) {
   const on = status === "active";
+  const mixed = status === "mixed";
+  const text = mixed ? (mixedText ?? "Kısmen Aktif") : on ? "Aktif" : "Pasif";
   return (
     <button
       type="button"
       role="switch"
-      aria-checked={on}
-      aria-label={`${label}${caption ? ` · ${caption}` : ""}: ${on ? "Aktif" : "Pasif"}`}
+      aria-checked={mixed ? "mixed" : on}
+      aria-label={`${label}${caption ? ` · ${caption}` : ""}: ${text}`}
       disabled={disabled}
       onClick={onToggle}
       className={`inline-flex min-h-[44px] items-center gap-2.5 rounded-md px-1 text-[13px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -54,19 +62,69 @@ function StatusSwitch({
     >
       {caption && <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{caption}</span>}
       <span className="inline-flex items-center gap-2.5">
-      <span
-        aria-hidden
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-neutral-900" : "bg-neutral-300"}`}
-      >
         <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${on ? "left-[22px]" : "left-0.5"}`}
-        />
-      </span>
-      <span className={`w-12 text-left ${on ? "text-neutral-900" : "text-neutral-500"}`}>
-        {saving ? "…" : on ? "Aktif" : "Pasif"}
-      </span>
+          aria-hidden
+          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-neutral-900" : mixed ? "bg-neutral-500" : "bg-neutral-300"}`}
+        >
+          <span
+            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${on ? "left-[22px]" : mixed ? "left-3" : "left-0.5"}`}
+          />
+        </span>
+        <span className={`${mixed ? "whitespace-nowrap" : "w-12"} text-left ${on || mixed ? "text-neutral-900" : "text-neutral-500"}`}>
+          {saving ? "…" : text}
+        </span>
       </span>
     </button>
+  );
+}
+
+/**
+ * "Tümü" view: one switch for a product at every branch that carries it.
+ * All active -> "Aktif", all passive -> "Pasif", otherwise the real state,
+ * "Kısmen Aktif (2/3)", with which branches are passive and a choice to make
+ * every branch active or passive.
+ */
+function AllBranchesSwitch({
+  row,
+  branches,
+  busy,
+  onSet,
+}: {
+  row: StockRow;
+  branches: BranchRef[];
+  busy: boolean;
+  onSet: (status: BranchStockStatus) => void;
+}) {
+  const carried = branches.filter((b) => row.byBranch[b.id]);
+  const activeCount = carried.filter((b) => row.byBranch[b.id].status === "active").length;
+  const state: BranchStockStatus | "mixed" =
+    activeCount === carried.length ? "active" : activeCount === 0 ? "passive" : "mixed";
+  return (
+    <span className="ml-auto flex flex-col items-end">
+      <StatusSwitch
+        caption="Bütün Şubeler"
+        status={state}
+        mixedText={`Kısmen Aktif (${activeCount}/${carried.length})`}
+        saving={busy}
+        disabled={busy || carried.length === 0}
+        // on/off: every branch together; mixed: the switch makes every branch active, the choice below offers both
+        onToggle={() => onSet(state === "active" ? "passive" : "active")}
+        label={row.name}
+      />
+      {state === "mixed" && (
+        <span className="flex flex-col items-end gap-0.5 text-[11.5px] text-neutral-500">
+          <span>Pasif: {carried.filter((b) => row.byBranch[b.id].status === "passive").map((b) => b.name).join(", ")}</span>
+          <span className="flex gap-2">
+            <button type="button" disabled={busy} onClick={() => onSet("active")} className="font-semibold text-neutral-900 underline underline-offset-2 disabled:opacity-50">
+              Tümünü aktif yap
+            </button>
+            <button type="button" disabled={busy} onClick={() => onSet("passive")} className="font-semibold text-neutral-900 underline underline-offset-2 disabled:opacity-50">
+              Tümünü pasif yap
+            </button>
+          </span>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -91,8 +149,6 @@ export function BranchStockManager({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  /** bulk target in the "Tümü" view: every branch, or one */
-  const [target, setTarget] = useState<string>(ALL_BRANCHES);
   /** saves in flight: "branch:product" -> requested status (shown on the locked switch until the server answers) */
   const [pending, setPending] = useState<Map<string, BranchStockStatus>>(new Map());
   const [notice, setNotice] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -170,7 +226,6 @@ export function BranchStockManager({
   const visibleIds = visible.map((r) => r.productId);
   const selectedVisible = visibleIds.filter((id) => selected.has(id));
   const allVisibleSelected = visibleIds.length > 0 && selectedVisible.length === visibleIds.length;
-  const branchName = (id: string) => branches.find((b) => b.id === id)?.name ?? id;
 
   /**
    * Switch shows the requested state and locks -> PATCH { updates: [{ branchId, productId, active }] }
@@ -213,24 +268,30 @@ export function BranchStockManager({
 
   const toggle = (r: StockRow, branchId: string) => {
     const status: BranchStockStatus = r.byBranch[branchId]?.status === "active" ? "passive" : "active";
-    void save(
-      [{ branchId, productId: r.productId, status }],
-      `${r.name}${multi ? ` (${branchName(branchId)})` : ""}: ${status === "active" ? "aktif" : "pasif"} olarak kaydedildi.`,
-    );
+    void save([{ branchId, productId: r.productId, status }], `${r.name}: ${status === "active" ? "aktif" : "pasif"} olarak kaydedildi.`);
   };
 
+  /** "Tümü": one product at every branch that carries it, in one all-or-nothing save */
+  const setEverywhere = (r: StockRow, status: BranchStockStatus) => {
+    const updates = branchIds
+      .filter((b) => r.byBranch[b] && r.byBranch[b].status !== status)
+      .map((branchId) => ({ branchId, productId: r.productId, status }));
+    if (updates.length === 0) return;
+    void save(updates, `${r.name}: bütün şubelerde ${status === "active" ? "aktif" : "pasif"} olarak kaydedildi.`);
+  };
+
+  /** "Tümü" view: every branch; one branch chosen above: that branch only */
   const bulk = (status: BranchStockStatus) => {
-    const targets = multi && target !== ALL_BRANCHES ? [target] : branchIds;
     const updates: CellUpdate[] = [];
     for (const productId of selectedVisible) {
       const r = shown.find((x) => x.productId === productId);
-      for (const branchId of targets) {
+      for (const branchId of branchIds) {
         const cell = r?.byBranch[branchId];
         if (!cell || pending.has(cellKey(branchId, productId)) || cell.status === status) continue;
         updates.push({ branchId, productId, status });
       }
     }
-    const where = multi ? (target === ALL_BRANCHES ? " (tüm şubeler)" : ` (${branchName(target)})`) : "";
+    const where = multi ? " (bütün şubeler)" : "";
     if (updates.length === 0) {
       say("ok", `Seçili ürünler${where} zaten ${status === "active" ? "aktif" : "pasif"}.`);
       return;
@@ -368,23 +429,6 @@ export function BranchStockManager({
         {selectedVisible.length > 0 && (
           <>
             <span className="text-[12.5px] font-semibold text-neutral-900">{selectedVisible.length} ürün seçildi</span>
-            {multi && (
-              <label className="inline-flex items-center gap-1.5 text-[12.5px] text-neutral-700">
-                Hedef
-                <select
-                  value={target}
-                  onChange={(e) => setTarget(e.target.value)}
-                  className="min-h-[36px] rounded-md border border-neutral-300 bg-white px-2 text-[12.5px] font-semibold text-neutral-900 focus:border-neutral-900 focus:outline-none"
-                >
-                  <option value={ALL_BRANCHES}>Tüm şubeler</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             <button type="button" onClick={() => bulk("active")} disabled={pending.size > 0} className="disabled:cursor-not-allowed disabled:opacity-50 min-h-[36px] rounded-md bg-neutral-900 px-3 text-[12.5px] font-semibold text-white hover:bg-neutral-700">
               Seçilenleri aktif yap
             </button>
@@ -420,7 +464,7 @@ export function BranchStockManager({
             <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-md bg-neutral-100 text-[15px] font-semibold text-neutral-400">
               {r.image ? <Image src={r.image} alt="" fill sizes="44px" className="object-cover" /> : r.name.charAt(0)}
             </span>
-            <span className="min-w-0 flex-1">
+            <span className={`min-w-0 flex-1 ${multi ? "min-w-[7rem]" : ""}`}>
               <span className="line-clamp-2 block text-[14px] font-medium leading-snug text-neutral-900 sm:truncate">{r.name}</span>
               <span className="mt-0.5 block truncate text-[12px] text-neutral-500">
                 {r.categoryName}
@@ -428,28 +472,12 @@ export function BranchStockManager({
               </span>
             </span>
             {multi ? (
-              <span className="flex w-full justify-between gap-1 sm:w-auto sm:justify-end sm:gap-4">
-                {branches.map((b) => {
-                  const cell = r.byBranch[b.id];
-                  const k = cellKey(b.id, r.productId);
-                  return cell ? (
-                    <StatusSwitch
-                      key={b.id}
-                      caption={b.name}
-                      status={cell.status}
-                      saving={pending.has(k)}
-                      disabled={pending.has(k)}
-                      onToggle={() => toggle(r, b.id)}
-                      label={r.name}
-                    />
-                  ) : (
-                    <span key={b.id} className="inline-flex min-h-[44px] w-[100px] flex-col items-start justify-center gap-1 px-1" title="Bu şubede satılmıyor">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{b.name}</span>
-                      <span className="text-[12px] text-neutral-400">Satılmıyor</span>
-                    </span>
-                  );
-                })}
-              </span>
+              <AllBranchesSwitch
+                row={r}
+                branches={branches}
+                busy={branchIds.some((b) => pending.has(cellKey(b, r.productId)))}
+                onSet={(status) => setEverywhere(r, status)}
+              />
             ) : (
               branches[0] &&
               r.byBranch[branches[0].id] && (

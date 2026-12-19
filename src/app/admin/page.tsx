@@ -116,10 +116,10 @@ export default async function AdminPage({ searchParams }: Props) {
   ]);
 
   const branches = listBranches(repoScope(scope));
-  const scopedBranchId =
-    sp.branch && branches.some((b) => b.id === sp.branch)
-      ? sp.branch
-      : scope.activeBranchId ?? branches[0]?.id ?? "gop";
+  // the branches a branch-level screen shows: the one chosen above (or the
+  // branch account's own), else — "Tümü", Merkez — every branch; never a
+  // silent fallback to the first branch
+  const scopedBranchIds = scope.activeBranchId ? [scope.activeBranchId] : branches.map((b) => b.id);
 
   return (
     <>
@@ -141,7 +141,7 @@ export default async function AdminPage({ searchParams }: Props) {
           scope={scope}
           // "Tümü" (no branch chosen, Merkez only): every branch side by side — never a silent
           // fallback to the first branch, which showed and saved GOP while the header read "Tümü"
-          branchIds={scope.activeBranchId ? [scope.activeBranchId] : branches.map((b) => b.id)}
+          branchIds={scopedBranchIds}
           readFailed={!inventoryReadOk}
         />
       )}
@@ -153,7 +153,7 @@ export default async function AdminPage({ searchParams }: Props) {
       {section === "product-new" && <ProductNewSection scope={scope} />}
       {section === "product-edit" && <ProductEditSection scope={scope} id={sp.id} />}
       {section === "zones" && <ZonesSection scope={scope} />}
-      {section === "slots" && <SlotsSection branchId={scopedBranchId} date={date} />}
+      {section === "slots" && <SlotsSection branchIds={scopedBranchIds} date={date} />}
       {section === "branches" && <BranchesSection date={date} />}
     </>
   );
@@ -584,9 +584,9 @@ function StockSection({
         {all ? (
           <>
             Ürünlerin şubelerdeki uygunluğu. Aktif ürünler bugünden, pasif ürünler en erken yarından teslim
-            edilir; müşteri pasif ürünü görmeye ve sipariş vermeye devam eder. Her şubenin stoğu ayrıdır: bir
-            şubenin anahtarı yalnızca o şubeyi etkiler, toplu işlemde hedef olarak &ldquo;Tüm şubeler&rdquo; ya da
-            tek bir şube seçilir. Değişiklikler otomatik kaydedilir.
+            edilir; müşteri pasif ürünü görmeye ve sipariş vermeye devam eder. Bu görünümde her ürünün tek anahtarı
+            bütün şubeleri birlikte değiştirir; tek bir şubeyi değiştirmek için üstten şube seçin. Değişiklikler
+            otomatik kaydedilir.
           </>
         ) : (
           <>
@@ -1081,41 +1081,48 @@ async function ProductEditSection({ scope, id }: { scope: AdminScope; id: string
 
 /* -------------------------------------------------------------------------- */
 
-function SlotsSection({ branchId, date }: { branchId: string; date: string }) {
-  const branch = getBranch(branchId);
-  const windows = slotsForBranchDate(branchId, date);
+function SlotsSection({ branchIds, date }: { branchIds: string[]; date: string }) {
   const wd = weekdayOfISO(date) as Weekday;
+  const all = branchIds.length > 1;
 
   return (
     <>
       <PageIntro>
-        {branch?.name ?? branchId} · {date}. Şube seçimi üst bardan yapılır. Saatlik sipariş sınırı
+        {all ? "Tüm şubeler" : (getBranch(branchIds[0])?.name ?? branchIds[0])} · {date}. Şube seçimi üst bardan yapılır. Saatlik sipariş sınırı
         uygulanmaz; bir aralık yalnızca çalışma saati dışında kaldığında, bugün başladığında veya ürün şubede pasifken kapanır.
       </PageIntro>
-      <Panel title={`${branch?.name ?? branchId} — teslimat aralıkları`}>
-        <TableWrap>
-          <Table>
-            <thead>
-              <tr>
-                <Th>Saat</Th>
-                <Th>Durum</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {windows.length === 0 && <EmptyRow cols={2}>Bu gün için teslimat aralığı tanımlı değil.</EmptyRow>}
-              {windows.map((w) => {
-                const open = branch ? isBranchOpenAt(branch, wd, w.startTime) : false;
-                return (
-                  <Row key={w.id}>
-                    <Td className="font-medium">{slotLabel(w)}</Td>
-                    <Td><Badge strong={!open}>{open ? "Açık" : "Çalışma saati dışında"}</Badge></Td>
-                  </Row>
-                );
-              })}
-            </tbody>
-          </Table>
-        </TableWrap>
-      </Panel>
+      <div className={all ? "grid gap-5 lg:grid-cols-3" : ""}>
+        {branchIds.map((branchId) => {
+          const branch = getBranch(branchId);
+          const windows = slotsForBranchDate(branchId, date);
+          return (
+            <Panel key={branchId} title={`${branch?.name ?? branchId} — teslimat aralıkları`}>
+              <TableWrap>
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>Saat</Th>
+                      <Th>Durum</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {windows.length === 0 && <EmptyRow cols={2}>Bu gün için teslimat aralığı tanımlı değil.</EmptyRow>}
+                    {windows.map((w) => {
+                      const open = branch ? isBranchOpenAt(branch, wd, w.startTime) : false;
+                      return (
+                        <Row key={w.id}>
+                          <Td className="font-medium">{slotLabel(w)}</Td>
+                          <Td><Badge strong={!open}>{open ? "Açık" : "Çalışma saati dışında"}</Badge></Td>
+                        </Row>
+                      );
+                    })}
+                  </tbody>
+                </Table>
+              </TableWrap>
+            </Panel>
+          );
+        })}
+      </div>
     </>
   );
 }
