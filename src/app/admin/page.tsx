@@ -242,7 +242,10 @@ async function QrMenuSection({ scope }: { scope: AdminScope }) {
 }
 
 async function OverviewSection({ scope, date }: { scope: AdminScope; date: string }) {
-  const branches = listBranches(repoScope(scope));
+  // the branch chosen at the top (Merkez) or the branch account's own; "Tümü"
+  // (Merkez, no branch) counts every branch — never a silent fallback to one
+  const branchIds = scope.activeBranchId ? [scope.activeBranchId] : scope.authorizedBranchIds;
+  const branches = listBranches(repoScope(scope)).filter((b) => !scope.activeBranchId || b.id === scope.activeBranchId);
   const repo = getOrderRepository();
 
   // scope comes from the session: a branch account only ever counts its own orders
@@ -250,8 +253,8 @@ async function OverviewSection({ scope, date }: { scope: AdminScope; date: strin
   let todayTotal: number | null = null;
   try {
     const [recent, today] = await Promise.all([
-      repo.list({ branchIds: scope.authorizedBranchIds, limit: 6, offset: 0 }),
-      repo.list({ branchIds: scope.authorizedBranchIds, from: date, to: date, limit: 0, offset: 0 }),
+      repo.list({ branchIds, limit: 6, offset: 0 }),
+      repo.list({ branchIds, from: date, to: date, limit: 0, offset: 0 }),
     ]);
     latest = recent;
     todayTotal = today.total;
@@ -265,7 +268,9 @@ async function OverviewSection({ scope, date }: { scope: AdminScope; date: strin
   return (
     <>
       <PageIntro>
-        Bugün {date} (İstanbul). Her sorgu oturumdaki şube kapsamıyla sınırlanır.
+        Bugün {date} (İstanbul) ·{" "}
+        {scope.activeBranchId ? `${getBranch(scope.activeBranchId)?.name.replace("Funda 1959 ", "") ?? "Şube"} şubesi` : "Bütün şubeler"}.
+        Her sorgu oturumdaki şube kapsamıyla sınırlanır.
         {repo.kind === "memory" && " Siparişler bu sunucu oturumunun belleğinden okunuyor (geliştirme)."}
       </PageIntro>
       {!latest && <OrdersReadWarning />}

@@ -74,8 +74,12 @@ export function AdminOrderDetail({
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Link href={backHref} className="text-[12.5px] font-semibold text-neutral-600 hover:text-neutral-900">
-          ← Siparişler
+        <Link
+          href={backHref}
+          className="-ml-2 inline-flex min-h-[44px] items-center gap-2 rounded-md px-2 font-sans text-[18px] font-semibold text-neutral-800 hover:bg-neutral-100 hover:text-neutral-950"
+        >
+          <span aria-hidden className="text-[22px] leading-none">←</span>
+          Siparişler
         </Link>
         <div className="flex flex-wrap gap-2">
           <PrintSlipButton kind="hazirlik">Hazırlık Fişi</PrintSlipButton>
@@ -86,7 +90,7 @@ export function AdminOrderDetail({
       {/* header: code, status, when, next step */}
       <section className="mb-4 rounded-lg border border-neutral-200 bg-white px-4 py-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="text-[24px] font-bold tabular-nums tracking-[0.01em] text-neutral-900">{o.orderNumber}</h1>
+          <h1 className="font-sans text-[24px] font-semibold tabular-nums tracking-[0.01em] text-neutral-900">{o.orderNumber}</h1>
           <CopyButton text={o.orderNumber} label="Kodu kopyala" />
           <Badge strong>{orderStatusLabel(o.orderStatus)}</Badge>
           {o.isDemo && <Badge>Demo</Badge>}
