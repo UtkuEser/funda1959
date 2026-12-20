@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getProductDetail } from "@/lib/data";
+import { productSeoTitle } from "@/lib/seo/catalog";
 import { ProductDetail } from "@/components/product/ProductDetail";
 import { applyPriceToDetail } from "@/lib/pricing/prices";
 import { PricesProvider } from "@/lib/pricing/prices-context";
@@ -17,11 +18,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   await refreshCatalog({ maxAgeMs: CATALOG_DISPLAY_MAX_AGE_MS });
   const product = getProductDetail(slug);
   if (!product) return { title: "Ürün Bulunamadı" };
+  // same-named products (Yaş / Adet Pastalar) get their category in the title
+  const title = productSeoTitle(product);
   return {
-    title: product.name,
+    title,
     description: product.shortDescription,
     openGraph: {
-      title: `${product.name} | Funda 1959`,
+      title: `${title} | Funda 1959`,
       description: product.shortDescription,
     },
   };

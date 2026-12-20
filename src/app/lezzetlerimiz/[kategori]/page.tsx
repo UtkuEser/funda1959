@@ -6,7 +6,7 @@ import { PricesProvider } from "@/lib/pricing/prices-context";
 import { CatalogProvider } from "@/lib/catalog/catalog-context";
 import { getListingData, visibleListings } from "@/lib/catalog/server";
 import { pageMetadata } from "@/lib/seo/metadata";
-import { isKnownEmpty, listingContent } from "@/lib/seo/catalog";
+import { isKnownEmpty, listingContent, listingSeoTitle } from "@/lib/seo/catalog";
 import { generateBreadcrumbSchema } from "@/lib/schema";
 import { JsonLd } from "@/components/seo/JsonLd";
 
@@ -26,7 +26,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // products arrive; a database fault never counts as empty (lib/seo/catalog.ts)
   const content = await listingContent(kategori);
   return pageMetadata({
-    title: listing.title,
+    // a listing named like a product ("Cheesecake") reads "Cheesecake Çeşitleri" (the read above is shared)
+    title: listingSeoTitle(listing.title),
     description: listing.description,
     path: `/lezzetlerimiz/${kategori}`,
     keywords: [`Ankara ${listing.title}`, `Ankara pastane ${listing.title}`, `${listing.title} siparişi`],

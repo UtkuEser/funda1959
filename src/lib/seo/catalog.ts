@@ -1,5 +1,5 @@
 // server only: catalog/server.ts throws if it is ever loaded in the browser
-import { hiddenProductIds, resolveCatalogListing } from "@/lib/data";
+import { allCatalogProducts, hiddenProductIds, resolveCatalogListing } from "@/lib/data";
 import { CATALOG_DISPLAY_MAX_AGE_MS, catalogReadConfirmed, refreshCatalog } from "@/lib/catalog/server";
 
 /**
@@ -34,3 +34,25 @@ export async function listingContent(slug: string): Promise<ListingContent> {
 
 /** Only a listing known to be empty is kept out of the index and the sitemap. */
 export const isKnownEmpty = (content: ListingContent) => content === "empty";
+
+const nameKey = (s: string) => s.toLocaleLowerCase("tr").replace(/\s+/g, " ").trim();
+
+/**
+ * Page titles that tell same-named pages apart (2026-12-20): a product that
+ * shares its name with another shop product (Yaş / Adet / Baton Pastalar
+ * "Budapeşte") carries its category ("Budapeşte – Adet Pastalar"); a
+ * listing named like a product ("Cheesecake") reads "Cheesecake Çeşitleri".
+ * Every other title stays as it was. Call after a catalog read.
+ */
+export function productSeoTitle(product: { id: string; name: string; categoryName: string }): string {
+  const key = nameKey(product.name);
+  const hidden = new Set(hiddenProductIds());
+  const twin = allCatalogProducts().some((p) => p.id !== product.id && !hidden.has(p.id) && nameKey(p.name) === key);
+  return twin && product.categoryName ? `${product.name} – ${product.categoryName}` : product.name;
+}
+
+export function listingSeoTitle(title: string): string {
+  const key = nameKey(title);
+  const hidden = new Set(hiddenProductIds());
+  return allCatalogProducts().some((p) => !hidden.has(p.id) && nameKey(p.name) === key) ? `${title} Çeşitleri` : title;
+}

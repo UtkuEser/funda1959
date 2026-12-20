@@ -12,7 +12,8 @@ import { EditorialSplit } from "@/components/landing/EditorialSplit";
 import { BurgundyCTA } from "@/components/landing/BurgundyCTA";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Hediyelikler",
+  // the product list /lezzetlerimiz/hediyelikler is "Hediyelikler"; this page introduces the gift selections
+  title: "Hediye Seçkileri",
   description:
     "Özel günlerden küçük teşekkürlere, Funda 1959'un seçilmiş çikolata ve lezzet seçkilerini sevdiklerinizle paylaşın. Kişisel ve kurumsal hediyeler.",
   keywords: [
