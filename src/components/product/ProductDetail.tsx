@@ -17,6 +17,7 @@ import { ProductAllergenSection } from "./ProductAllergenSection";
 import { ProductMarks } from "@/components/catalog/ProductMarks";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
+import { BIRTHDAY_CARD_OPTION, CARD_MESSAGE_MAX, cardMessageCategory, cardMessageLength, normalizeCardMessage } from "@/lib/birthday-card";
 
 const VARIANT_TITLE: Record<string, string> = {
   serving: "Boyut Seçin",
@@ -53,6 +54,8 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const [message, setMessage] = useState("");
   const [note, setNote] = useState("");
   const [extras, setExtras] = useState<string[]>([]);
+  const [cardMessage, setCardMessage] = useState("");
+  const uid = useId();
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const [fulfillment, setFulfillment] = useState<FulfillmentSelection | null>(null);
@@ -158,6 +161,8 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
           message: message.trim() || undefined,
           note: note.trim() || undefined,
           extras,
+          // only while "Doğum Günü Kartı" is ticked — unticked, the text stays on the page but isn't ordered
+          cardMessage: cardField && extras.includes(BIRTHDAY_CARD_OPTION) ? normalizeCardMessage(cardMessage) || undefined : undefined,
         },
       },
       time: fulfillment.date && fulfillment.slotLabel ? { date: fulfillment.date, slotLabel: fulfillment.slotLabel } : null,
@@ -182,6 +187,8 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
     { title: "Teslimat Bilgileri", body: product.deliveryInfo },
   ].filter((section) => section.body.trim().length > 0);
   const hasCakeMessage = Boolean(product.customizable && product.maxCakeMessageLength);
+  // Pastalar (Yaş / Adet / Baton) with the "Doğum Günü Kartı" extra: a card message under it
+  const cardField = cardMessageCategory(product.categorySlug) && product.extraOptions.includes(BIRTHDAY_CARD_OPTION);
   const noteFilled = message.trim().length > 0 || note.trim().length > 0;
 
   // mobile: a compact buy bar while the product is on screen but its main CTA isn't
@@ -444,18 +451,41 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
               >
                 <div className="space-y-1">
                   {product.extraOptions.map((o) => (
-                    <label
-                      key={o}
-                      className="flex min-h-[40px] cursor-pointer items-center gap-2.5 font-sans text-[13.5px] text-warm-brown"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={extras.includes(o)}
-                        onChange={() => toggleExtra(o)}
-                        className="h-4 w-4 accent-burgundy"
-                      />
-                      {o}
-                    </label>
+                    <div key={o}>
+                      <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5 font-sans text-[13.5px] text-warm-brown">
+                        <input
+                          type="checkbox"
+                          checked={extras.includes(o)}
+                          onChange={() => toggleExtra(o)}
+                          className="h-4 w-4 accent-burgundy"
+                        />
+                        {o}
+                      </label>
+                      {o === BIRTHDAY_CARD_OPTION && cardField && extras.includes(o) && (
+                        <div className="mb-2 ml-[26px]">
+                          <label htmlFor={`${uid}-card`} className="mb-1.5 block font-sans text-[13px] font-semibold text-espresso">
+                            Doğum Günü Kartı Mesajınız
+                          </label>
+                          <textarea
+                            id={`${uid}-card`}
+                            value={cardMessage}
+                            rows={3}
+                            maxLength={CARD_MESSAGE_MAX * 2}
+                            onChange={(e) => {
+                              // at most CARD_MESSAGE_MAX characters as the customer sees them (Turkish letters, emoji = one)
+                              const chars = [...e.target.value.replace(/\r\n?/g, "\n")];
+                              setCardMessage(chars.length > CARD_MESSAGE_MAX ? chars.slice(0, CARD_MESSAGE_MAX).join("") : chars.join(""));
+                            }}
+                            placeholder="Karta yazılmasını istediğiniz mesajı giriniz."
+                            aria-describedby={`${uid}-card-count`}
+                            className="w-full resize-none break-words rounded-md border border-sand bg-cream-light px-3.5 py-2.5 font-sans text-[14px] font-normal text-espresso placeholder:text-taupe/60 focus:border-burgundy focus:outline-none"
+                          />
+                          <p id={`${uid}-card-count`} className="text-right font-sans text-[11px] text-taupe" aria-live="polite">
+                            {cardMessageLength(cardMessage)} / {CARD_MESSAGE_MAX}
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
                 <p className="mt-2 font-sans text-[12px] text-taupe">Seçimleriniz ürünle birlikte sepete eklenir.</p>

@@ -11,6 +11,8 @@ export type CartCustomization = {
   message?: string;
   note?: string;
   extras: string[];
+  /** "Doğum Günü Kartı" message — only with that extra ticked, Pastalar only (lib/birthday-card.ts) */
+  cardMessage?: string;
 };
 
 export type CartDeliveryType = "address" | "pickup";
@@ -140,6 +142,18 @@ export function patchAllItems(patch: Partial<Omit<CartItem, "id">>): void {
 /** A per-line patch — lines that keep their own delivery date/slot. */
 export function patchEachItem(patch: (item: CartItem) => Partial<Omit<CartItem, "id">>): void {
   write(read().map((i) => ({ ...i, ...patch(i) })));
+}
+
+/**
+ * The "Doğum Günü Kartı" message of ONE line (cart edit). Empty text removes
+ * it; the extra stays ticked. Other lines — the same cake too — keep theirs.
+ */
+export function setCardMessage(id: string, message: string): void {
+  write(
+    read().map((i) =>
+      i.id === id ? { ...i, customization: { ...i.customization, cardMessage: message || undefined } } : i,
+    ),
+  );
 }
 
 /**

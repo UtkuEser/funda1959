@@ -7,6 +7,15 @@ import type { CatalogAvailabilityVerdict } from "@/lib/availability";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { isRetiredSize } from "@/lib/catalog/weight";
+import { setCardMessage } from "@/lib/cart";
+import {
+  BIRTHDAY_CARD_OPTION,
+  CARD_MESSAGE_MAX,
+  cardMessageCategoryName,
+  cardMessageLength,
+  normalizeCardMessage,
+} from "@/lib/birthday-card";
+import { useId, useState } from "react";
 
 function QtyControl({
   value,
@@ -38,6 +47,75 @@ function QtyControl({
       >
         +
       </button>
+    </div>
+  );
+}
+
+/** the line's own "Doğum Günü Kartı" message — shown, and editable in place */
+function CardMessageEditor({ id, value }: { id: string; value: string }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const fieldId = useId();
+  if (!open) {
+    return (
+      <div className="mt-1 font-sans text-[13px] text-warm-brown">
+        {value ? (
+          <p className="whitespace-pre-line break-words">
+            Kart mesajı: <span className="text-espresso">&ldquo;{value}&rdquo;</span>
+          </p>
+        ) : (
+          <p className="text-taupe">Kart mesajı eklenmedi.</p>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(value);
+            setOpen(true);
+          }}
+          className="mt-0.5 font-semibold text-burgundy underline-offset-2 hover:underline"
+        >
+          {value ? "Kart mesajını düzenle" : "Kart mesajı ekle"}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2 max-w-[420px]">
+      <label htmlFor={fieldId} className="mb-1 block font-sans text-[13px] font-semibold text-espresso">
+        Doğum Günü Kartı Mesajınız
+      </label>
+      <textarea
+        id={fieldId}
+        rows={3}
+        value={draft}
+        maxLength={CARD_MESSAGE_MAX * 2}
+        onChange={(e) => {
+          const chars = [...e.target.value.replace(/\r\n?/g, "\n")];
+          setDraft(chars.slice(0, CARD_MESSAGE_MAX).join(""));
+        }}
+        placeholder="Karta yazılmasını istediğiniz mesajı giriniz."
+        className="w-full resize-none break-words rounded-md border border-sand bg-cream-light px-3 py-2 font-sans text-[13.5px] text-espresso placeholder:text-taupe/60 focus:border-burgundy focus:outline-none"
+      />
+      <div className="flex items-center justify-between font-sans text-[12px]">
+        <span className="text-taupe" aria-live="polite">
+          {cardMessageLength(draft)} / {CARD_MESSAGE_MAX}
+        </span>
+        <span className="flex gap-3">
+          <button type="button" onClick={() => setOpen(false)} className="text-taupe hover:text-burgundy">
+            Vazgeç
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCardMessage(id, normalizeCardMessage(draft));
+              setOpen(false);
+            }}
+            className="font-semibold text-burgundy hover:text-chocolate-light"
+          >
+            Kaydet
+          </button>
+        </span>
+      </div>
     </div>
   );
 }
@@ -81,7 +159,9 @@ export function CartItemRow({
   // delivery type (+ store for pickup); the date/slot line is rendered below in the product-page format
   const delivery = deliverySummary({ ...item, deliveryDate: null, deliveryTime: null });
   const earliest = deliveryLabel(verdict);
-  const { message, note, extras } = item.customization;
+  const { message, note, extras, cardMessage } = item.customization;
+  // the editor shows for a Pastalar line with "Doğum Günü Kartı" ticked (or one that already carries a message)
+  const cardOn = extras.includes(BIRTHDAY_CARD_OPTION) && (cardMessageCategoryName(item.categoryName) || Boolean(cardMessage));
 
   return (
     <div className="flex gap-4 border-b border-sand-light py-6">
@@ -149,6 +229,7 @@ export function CartItemRow({
             {note && <p className="text-taupe">Not: {note}</p>}
           </div>
         )}
+        {cardOn && <CardMessageEditor id={item.id} value={cardMessage ?? ""} />}
 
         {/* Delivery — earliest-date label from the engine, then the chosen date/slot */}
         {earliest && <DeliveryPill label={earliest} className="mt-2" />}

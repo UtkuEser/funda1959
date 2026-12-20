@@ -6,7 +6,7 @@ import { feeAmount, type DeliveryFeeView } from "@/lib/delivery/use-delivery-fee
  * Products, delivery fee and total as separate lines — the cart, quick order
  * and checkout use the fee the server gave for the selected address
  * (`useDeliveryFee`), the same rows the payment step shows from its quote.
- * Without a known fee there is no total: "—" plus the reason.
+ * Without a known fee there is no total: "—" plus the reason. Pickup: no fee.
  */
 function Row({ label, value, compact }: { label: string; value: React.ReactNode; compact: boolean }) {
   const text = compact ? "text-[13px]" : "text-[14px]";
@@ -45,7 +45,7 @@ export function OrderTotals({
         : fee.status === "loading"
           ? muted("Hesaplanıyor…")
           : fee.status === "no_address"
-            ? muted("Adres seçilince hesaplanır")
+            ? muted("Adres seçiminize göre hesaplanacaktır")
             : muted(fee.reason === "DELIVERY_FEE_NOT_SET" ? "Belirlenmedi" : "—");
 
   return (
@@ -53,7 +53,7 @@ export function OrderTotals({
       <dl className={compact ? "space-y-2" : "space-y-3"}>
         <Row compact={compact} label="Ürün Toplamı" value={formatTL(subtotal)} />
         <Row compact={compact} label="Teslimat Ücreti" value={feeValue} />
-        <Row compact={compact} label="İndirim" value="₺0" />
+        {/* no discount is applied in the cart today (campaigns aren't applied to orders) — a line appears only when there is one */}
         {pointsRedeemed > 0 && <Row compact={compact} label="Funda Puan" value={`− ${formatTL(pointsRedeemed)}`} />}
       </dl>
 
@@ -74,11 +74,6 @@ export function OrderTotals({
       {fee.status === "refused" && (
         <p role="alert" className="mt-3 font-sans text-[12.5px] leading-relaxed text-chocolate-light">
           {fee.message}
-        </p>
-      )}
-      {fee.status === "no_address" && (
-        <p className="mt-3 font-sans text-[12px] leading-relaxed text-taupe">
-          Teslimat ücreti ve toplam, teslimat adresinizi seçtiğinizde gösterilir.
         </p>
       )}
     </div>

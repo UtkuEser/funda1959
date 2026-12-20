@@ -5,6 +5,7 @@
  * first. Branch scope is passed from the signed admin session and enforced
  * again inside the database functions.
  */
+import { storedCardMessage } from "../birthday-card";
 import { isPaymentMethod, type OrderInvoice, type OrderStatus, type PaymentStatus, type SalesChannel } from "../order";
 import { SupabaseRestError, supabaseRest } from "../supabase-server";
 import type {
@@ -72,6 +73,8 @@ type Row = {
     cake_message: string | null;
     extras: string[] | null;
     note: string | null;
+    /** from migration 0026 (list_orders); absent before it */
+    customization?: unknown;
   }[];
   events: {
     from_status: OrderStatus;
@@ -140,6 +143,7 @@ function toStored(r: Row): StoredOrder {
       cakeMessage: i.cake_message,
       extras: i.extras,
       note: i.note,
+      cardMessage: storedCardMessage(i.customization),
     })),
     deliveryDate: r.delivery_date,
     deliverySlot: r.delivery_time_slot,

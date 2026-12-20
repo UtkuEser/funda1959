@@ -11,6 +11,7 @@
  * to the oldest address when it is deleted.
  */
 
+import { storedCardMessage } from "../birthday-card";
 import type { AccountAddress, AccountOrder, AccountProfile } from "../account-service";
 import { MAX_SAVED_ADDRESSES } from "../account-service";
 import { isPaymentMethod, type OrderStatus, type PaymentStatus } from "../order";
@@ -114,6 +115,8 @@ type OrderRow = {
     cake_message: string | null;
     extras: string[] | null;
     note: string | null;
+    /** from migration 0026 (customer_order_json): the "Doğum Günü Kartı" message; absent before it */
+    card_message?: string | null;
   }[];
 };
 
@@ -168,6 +171,7 @@ function toOrder(r: OrderRow): AccountOrder {
       cakeMessage: opt(i.cake_message),
       extras: i.extras ?? undefined,
       note: opt(i.note),
+      cardMessage: storedCardMessage({ card_message: i.card_message }) ?? undefined,
     })),
     subtotal: Number(r.subtotal),
     deliveryFee: Number(r.delivery_fee),
@@ -380,6 +384,7 @@ function storedToAccountOrder(o: StoredOrder): AccountOrder {
       cakeMessage: i.cakeMessage ?? undefined,
       extras: i.extras ?? undefined,
       note: i.note ?? undefined,
+      cardMessage: i.cardMessage ?? undefined,
     })),
     subtotal: o.subtotal,
     deliveryFee: o.deliveryFee,

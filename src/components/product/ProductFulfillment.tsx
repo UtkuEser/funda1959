@@ -12,7 +12,6 @@ import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { compactSlot, dateSlotText, deliverySummary, earliestLabel } from "@/lib/delivery/labels";
 import { istanbulDateISO, addDaysISO, longDateTR, MONTHS_TR_SHORT, WEEKDAYS_TR_SHORT, weekdayOfISO } from "@/lib/time/istanbul";
 import { DeliveryCalendar } from "./DeliveryCalendar";
-import { formatTL } from "@/lib/cart-utils";
 
 export type FulfillmentSelection = {
   /** enough context is set + a valid slot is chosen */
@@ -448,12 +447,7 @@ export function ProductFulfillment({
             </p>
           )}
 
-          {availability.deliveryFeeState === "paid" && (
-            <p className="mt-3 font-sans text-[12px] text-taupe">Teslimat ücreti: {formatTL(availability.deliveryFee)}</p>
-          )}
-          {availability.deliveryFeeState === "free" && (
-            <p className="mt-3 font-sans text-[12px] text-taupe">Teslimat ücretsiz</p>
-          )}
+          {/* the delivery fee is shown from the cart on, not on the product page */}
         </>
       )}
     </div>

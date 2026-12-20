@@ -135,6 +135,11 @@ export function OrderDetail({ order }: { order: AccountOrder }) {
                       <p className="font-sans text-[12.5px] text-warm-brown">Ek seçenekler: {item.extras.join(", ")}</p>
                     )}
                     {item.note && <p className="break-words font-sans text-[12.5px] text-taupe">Ürün notu: {item.note}</p>}
+                    {item.cardMessage && (
+                      <p className="whitespace-pre-line break-words font-sans text-[12.5px] text-warm-brown">
+                        Kart mesajı: &ldquo;{item.cardMessage}&rdquo;
+                      </p>
+                    )}
                   </div>
                 </li>
               );

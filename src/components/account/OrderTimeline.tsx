@@ -1,5 +1,5 @@
 import type { OrderStatus } from "@/lib/order";
-import { DELIVERY_TIMELINE, PICKUP_TIMELINE, orderStatusLabel } from "@/lib/order-status";
+import { DELIVERY_TIMELINE, PICKUP_TIMELINE, orderStatusLabel, timelineStatus } from "@/lib/order-status";
 
 type Event = { status: OrderStatus; at: string };
 
@@ -7,8 +7,9 @@ const timeText = (iso: string) =>
   new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 /**
- * The order's progress: Sipariş Alındı → Onaylandı → Hazırlanıyor → Hazır →
- * (Yolda, address orders only) → Teslim Edildi. Only what the order really
+ * The order's progress: Sipariş Alındı → Onaylandı → (Yolda, address orders
+ * only) → Teslim Edildi. An order recorded in a former in-between step
+ * (Hazırlanıyor, Teslime Hazır) shows at "Onaylandı". Only what the order really
  * reached is marked: the steps up to its current status (an order moves one
  * step at a time), each with the time the database recorded for it when that
  * is known. Steps ahead stay open. A cancelled order says so on its own line,
@@ -29,13 +30,17 @@ export function OrderTimeline({
   const steps = deliveryType === "pickup" ? PICKUP_TIMELINE : DELIVERY_TIMELINE;
   const at = new Map<OrderStatus, string>();
   if (placedAt) at.set("new", placedAt);
-  for (const e of events ?? []) at.set(e.status, e.at);
+  // the first time each step was reached (a former in-between step does not move "Onaylandı"'s time)
+  for (const e of events ?? []) {
+    const step = timelineStatus(e.status);
+    if (!at.has(step)) at.set(step, e.at);
+  }
 
   const cancelled = status === "cancelled";
   // the furthest step reached: the current status, or for a cancelled order the last step before it
   const reached = cancelled
-    ? Math.max(0, ...(events ?? []).map((e) => steps.indexOf(e.status)).filter((i) => i >= 0))
-    : steps.indexOf(status);
+    ? Math.max(0, ...(events ?? []).map((e) => steps.indexOf(timelineStatus(e.status))).filter((i) => i >= 0))
+    : steps.indexOf(timelineStatus(status));
 
   return (
     <div>

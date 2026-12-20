@@ -143,7 +143,7 @@ function ChromeInner({ children, user }: { children: React.ReactNode; user: Admi
             </div>
 
             <div className="flex items-center gap-2">
-              {isSuper && (section === "stock" || section === "slots" || section === "overview") ? (
+              {isSuper && (section === "stock" || section === "slots" || section === "overview" || section === "orders") ? (
                 <label className="flex items-center gap-1.5 text-[12px] text-neutral-500">
                   <span className="hidden sm:inline">Şube</span>
                   <select

@@ -33,12 +33,13 @@ import {
 import { refreshProductPrices } from "@/lib/pricing/prices-server";
 import { ProductPricesTable, type ProductPriceProduct } from "@/components/admin/ProductPricesTable";
 import { getOrderRepository, type OrderPage, type StoredOrder } from "@/lib/orders";
-import { orderStatusLabel } from "@/lib/order-status";
+import { orderStatusLabel, type OrderFlow } from "@/lib/order-status";
 import { OrderStatusActions } from "@/components/admin/OrderStatusActions";
 import { AdminOrderDetail } from "@/components/admin/AdminOrderDetail";
 import { canonicalOrderCode } from "@/lib/orders/order-code";
-import { orderExtrasSupported } from "@/lib/orders/capabilities";
-import { formatTL } from "@/lib/cart-utils";
+import { orderExtrasSupported, orderFlowV2Supported } from "@/lib/orders/capabilities";
+import { addressLines, branchShortName, paymentStatusText, telHref } from "@/lib/admin/order-view";
+import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { getStockView } from "@/lib/inventory/stock-view";
 import { BranchStockManager } from "@/components/admin/BranchStockManager";
 import { getCampaignRepository } from "@/lib/campaigns";
@@ -271,9 +272,10 @@ async function OverviewSection({ scope, date }: { scope: AdminScope; date: strin
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="Bugün Teslimat" value={todayTotal ?? "—"} />
-        <Metric label="Hazırlanıyor" value={count("preparing")} />
-        <Metric label="Hazır" value={count("ready")} />
-        <Metric label="Teslimatta" value={count("out_for_delivery")} />
+        <Metric label="Yeni" value={count("new")} />
+        {/* the short flow: an order still in a former in-between step counts as approved */}
+        <Metric label="Onaylandı" value={latest ? Number(count("confirmed")) + Number(count("preparing")) + Number(count("ready")) : "—"} />
+        <Metric label="Yolda" value={count("out_for_delivery")} />
       </div>
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
@@ -386,7 +388,8 @@ async function OrderDetailSection({ scope, code }: { scope: AdminScope; code: st
       </>
     );
   }
-  return <AdminOrderDetail order={order} backHref="/admin?section=orders" />;
+  const flow: OrderFlow = (await orderFlowV2Supported()) ? "short" : "legacy";
+  return <AdminOrderDetail order={order} backHref="/admin?section=orders" flow={flow} />;
 }
 
 async function OrdersSection({
@@ -405,11 +408,16 @@ async function OrdersSection({
   const repo = getOrderRepository();
   let result: OrderPage | null = null;
   // a part of a code is searched in the database from 0021 on; before it only a whole code works (opened directly)
-  const searchReady = !search || (await orderExtrasSupported());
+  const [extrasReady, flowV2] = await Promise.all([search ? orderExtrasSupported() : true, orderFlowV2Supported()]);
+  const searchReady = !search || extrasReady;
+  const flow: OrderFlow = flowV2 ? "short" : "legacy";
+  // branch scope from the session — never from the URL alone: the branch chosen
+  // above (Merkez; checked against the session in resolveAdminScope) or the
+  // branch account's own; "Tümü" = every branch this account may see
+  const branchIds = scope.activeBranchId ? [scope.activeBranchId] : scope.authorizedBranchIds;
   try {
-    // branch scope from the session — never from the URL
     result = await repo.list({
-      branchIds: scope.authorizedBranchIds,
+      branchIds,
       from,
       to,
       search: searchReady ? search : null,
@@ -421,125 +429,165 @@ async function OrdersSection({
   }
   const orders = result?.rows ?? [];
   const pages = result ? Math.max(1, Math.ceil(result.total / ORDERS_PAGE_SIZE)) : 1;
+  const branchParam = scope.authorizedBranchIds ? null : scope.activeBranchId;
   const pageHref = (p: number) => {
     const q = new URLSearchParams({ section: "orders" });
+    if (branchParam) q.set("branch", branchParam);
     if (search) q.set("q", search);
     if (from) q.set("from", from);
     if (to) q.set("to", to);
     if (p > 1) q.set("page", String(p));
     return `/admin?${q.toString()}`;
   };
+  const clearHref = branchParam ? `/admin?section=orders&branch=${branchParam}` : "/admin?section=orders";
+  const empty = !result
+    ? "Siparişler okunamadı."
+    : search
+      ? "Bu koda uyan sipariş yok."
+      : from || to
+        ? "Bu tarih aralığında sipariş yok."
+        : "Henüz sipariş yok.";
 
   return (
     <>
-      <PageIntro>
-        {repo.kind === "supabase"
-          ? "Veritabanındaki siparişler, en yeni üstte. Şube hesabı yalnızca kendi şubesinin siparişlerini görür ve değiştirir; Merkez tüm şubeleri."
-          : "Bu sunucu oturumunda oluşturulan siparişler (geliştirme, bellekte). En yeni üstte."}{" "}
-        Durum bir adım ilerletilir; iptal için gerekçe zorunludur. Teslim edilen sipariş iptal edilmez, iade bu aşamada yok.
-      </PageIntro>
       {!result && <OrdersReadWarning />}
       {!searchReady && (
         <p className="mb-4 rounded-md border border-neutral-300 bg-neutral-50 px-3 py-2 text-[12.5px] text-neutral-700">
-          Kodun bir kısmıyla arama, veritabanına 0021 güncellemesi uygulandıktan sonra açılır. Şimdilik siparişin tam kodunu yazın (ör. FND-… veya GOP-48291).
+          Kodun bir kısmıyla arama 0021 güncellemesinden sonra açılır; şimdilik tam kodu yazın.
         </p>
       )}
 
       <form method="get" action="/admin" className="mb-4 flex flex-wrap items-end gap-2.5">
         <input type="hidden" name="section" value="orders" />
+        {branchParam && <input type="hidden" name="branch" value={branchParam} />}
         <label className="flex flex-col gap-1 text-[11.5px] font-medium text-neutral-600">
           Sipariş kodu
           <input
             type="search"
             name="q"
             defaultValue={search ?? ""}
-            placeholder="ör. GOP-48291 veya 48291"
+            placeholder="GOP-48291 veya 48291"
             autoComplete="off"
             spellCheck={false}
-            className="h-9 w-[200px] rounded-md border border-neutral-300 bg-white px-2 text-[13px] uppercase text-neutral-900 placeholder:normal-case"
+            className="h-9 w-[180px] rounded-md border border-neutral-300 bg-white px-2 text-[13px] uppercase text-neutral-900 placeholder:normal-case"
           />
         </label>
         <label className="flex flex-col gap-1 text-[11.5px] font-medium text-neutral-600">
-          Teslimat tarihi (başlangıç)
+          Teslimat: başlangıç
           <input type="date" name="from" defaultValue={from ?? ""} className="h-9 rounded-md border border-neutral-300 bg-white px-2 text-[13px] text-neutral-900" />
         </label>
         <label className="flex flex-col gap-1 text-[11.5px] font-medium text-neutral-600">
-          Teslimat tarihi (bitiş)
+          bitiş
           <input type="date" name="to" defaultValue={to ?? ""} className="h-9 rounded-md border border-neutral-300 bg-white px-2 text-[13px] text-neutral-900" />
         </label>
         <button type="submit" className="min-h-[36px] rounded-md bg-neutral-900 px-3 text-[12.5px] font-semibold text-white hover:bg-neutral-700">
           Filtrele
         </button>
         {(from || to || search) && (
-          <Link href="/admin?section=orders" className="min-h-[36px] content-center rounded-md border border-neutral-300 bg-white px-3 text-[12.5px] font-semibold text-neutral-900 hover:border-neutral-500">
+          <Link href={clearHref} className="min-h-[36px] content-center rounded-md border border-neutral-300 bg-white px-3 text-[12.5px] font-semibold text-neutral-900 hover:border-neutral-500">
             Temizle
           </Link>
         )}
       </form>
 
       <Panel>
-        <TableWrap>
-          <Table>
-            <thead>
-              <tr>
-                <Th>Sipariş No</Th>
-                <Th>Oluşturma</Th>
-                <Th>Şube</Th>
-                <Th>Müşteri</Th>
-                <Th>Tür</Th>
-                <Th>Teslimat</Th>
-                <Th align="right">Tutar</Th>
-                <Th>Durum</Th>
-                <Th>İşlem</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.length === 0 && (
-                <EmptyRow cols={9}>
-                  {!result ? "Siparişler okunamadı." : search ? "Bu koda uyan sipariş yok." : from || to ? "Bu tarih aralığında sipariş yok." : "Henüz sipariş yok."}
-                </EmptyRow>
-              )}
-              {orders.map((o) => {
-                const last = o.statusHistory.at(-1);
-                return (
+        {/* desktop: one row per order */}
+        <div className="hidden xl:block">
+          <TableWrap>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Sipariş</Th>
+                  <Th>Teslimat</Th>
+                  <Th>Müşteri</Th>
+                  <Th>Adres</Th>
+                  <Th>Şube</Th>
+                  <Th align="right">Tutar · Ödeme</Th>
+                  <Th>Durum</Th>
+                  <Th>İşlem</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.length === 0 && <EmptyRow cols={8}>{empty}</EmptyRow>}
+                {orders.map((o) => (
                   <Row key={o.orderNumber}>
-                    <Td className="font-medium">
-                      <Link href={adminOrderHref(o.orderNumber)} className="underline underline-offset-2">
+                    <Td className="whitespace-nowrap">
+                      <Link href={adminOrderHref(o.orderNumber)} className="font-semibold tabular-nums underline underline-offset-2">
                         {o.orderNumber}
                       </Link>
                       {o.isDemo && <span className="ml-1.5"><Badge>Demo</Badge></span>}
+                      <p className="text-[11.5px] text-neutral-500">{dayTime(o.createdAt)}</p>
                     </Td>
-                    <Td>{dayTime(o.createdAt)}</Td>
-                    <Td>{getBranch(o.branchId)?.name.replace("Funda 1959 ", "") ?? "—"}</Td>
-                    <Td>{o.customer.fullName}</Td>
-                    <Td>{o.fulfillmentType === "pickup" ? "Mağazadan" : "Adrese"}</Td>
-                    <Td>{o.deliveryDate} · {o.deliverySlot}</Td>
-                    <Td align="right" className="tabular-nums">{formatTL(o.total)}</Td>
-                    <Td>
-                      <Badge>{orderStatusLabel(o.orderStatus)}</Badge>
-                      {o.cancellation ? (
-                        <p className="mt-1 max-w-[220px] text-[11.5px] text-neutral-500">
-                          {o.cancellation.by} · {dayTime(o.cancellation.at)}
-                          <br />
-                          Gerekçe: {o.cancellation.reason}
-                        </p>
-                      ) : (
-                        last && (
-                          <p className="mt-1 text-[11.5px] text-neutral-500">
-                            {last.actorName} · {dayTime(last.at)}
-                          </p>
-                        )
-                      )}
+                    <Td className="whitespace-nowrap">
+                      <p className="font-semibold">{formatCartDate(o.deliveryDate)}</p>
+                      <p className="tabular-nums">{o.deliverySlot}</p>
+                      <p className="text-[11.5px] text-neutral-500">{o.fulfillmentType === "pickup" ? "Mağazadan" : "Adrese"}</p>
                     </Td>
                     <Td>
-                      <OrderStatusActions orderNumber={o.orderNumber} status={o.orderStatus} deliveryType={o.fulfillmentType} />
+                      <p className="font-medium">{o.customer.fullName}</p>
+                      <a href={telHref(o.customer.phone)} className="tabular-nums underline underline-offset-2">
+                        {o.customer.phone}
+                      </a>
+                      {o.recipient && <p className="text-[11.5px] text-neutral-500">Alıcı: {o.recipient.fullName}</p>}
+                    </Td>
+                    <Td className="max-w-[260px]">
+                      <OrderAddressCell order={o} />
+                    </Td>
+                    <Td>{branchShortName(o.branchId)}</Td>
+                    <Td align="right" className="whitespace-nowrap">
+                      <p className="font-semibold tabular-nums">{formatTL(o.total)}</p>
+                      <p className="text-[11.5px] text-neutral-500">{paymentStatusText(o)}</p>
+                    </Td>
+                    <Td>
+                      <Badge strong>{orderStatusLabel(o.orderStatus)}</Badge>
+                      {o.cancellation && <p className="mt-1 max-w-[200px] text-[11.5px] text-neutral-500">Gerekçe: {o.cancellation.reason}</p>}
+                    </Td>
+                    <Td>
+                      <OrderStatusActions orderNumber={o.orderNumber} status={o.orderStatus} deliveryType={o.fulfillmentType} flow={flow} />
                     </Td>
                   </Row>
-                );
-              })}
-            </tbody>
-          </Table>
-        </TableWrap>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        </div>
+
+        {/* phone and tablet: one card per order */}
+        <ul className="divide-y divide-neutral-200 xl:hidden">
+          {orders.length === 0 && <li className="px-4 py-8 text-center text-[13px] text-neutral-400">{empty}</li>}
+          {orders.map((o) => (
+            <li key={o.orderNumber} className="space-y-2 px-4 py-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex flex-wrap items-center gap-2">
+                  <Link href={adminOrderHref(o.orderNumber)} className="text-[16px] font-bold tabular-nums underline underline-offset-2">
+                    {o.orderNumber}
+                  </Link>
+                  <Badge strong>{orderStatusLabel(o.orderStatus)}</Badge>
+                  {o.isDemo && <Badge>Demo</Badge>}
+                </span>
+                <span className="text-[14px] font-semibold tabular-nums">{formatTL(o.total)}</span>
+              </div>
+              <p className="text-[14px] font-semibold">
+                {formatCartDate(o.deliveryDate)} · {o.deliverySlot}
+                <span className="font-normal text-neutral-600"> · {o.fulfillmentType === "pickup" ? "Mağazadan" : "Adrese"} · {branchShortName(o.branchId)}</span>
+              </p>
+              <p className="text-[13.5px]">
+                {o.customer.fullName} ·{" "}
+                <a href={telHref(o.customer.phone)} className="tabular-nums underline underline-offset-2">
+                  {o.customer.phone}
+                </a>
+                {o.recipient && <span className="text-neutral-600"> · Alıcı: {o.recipient.fullName}</span>}
+              </p>
+              <OrderAddressCell order={o} />
+              <p className="text-[11.5px] text-neutral-500">
+                Oluşturma {dayTime(o.createdAt)} · {paymentStatusText(o)}
+              </p>
+              {o.cancellation && <p className="text-[12px] text-neutral-600">Gerekçe: {o.cancellation.reason}</p>}
+              <OrderStatusActions orderNumber={o.orderNumber} status={o.orderStatus} deliveryType={o.fulfillmentType} flow={flow} />
+            </li>
+          ))}
+        </ul>
+
         {result && result.total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 px-4 py-3 text-[12.5px] text-neutral-600">
             <span>
@@ -561,6 +609,29 @@ async function OrdersSection({
         )}
       </Panel>
     </>
+  );
+}
+
+/** district / neighbourhood at a glance; the full address one tap away */
+function OrderAddressCell({ order: o }: { order: StoredOrder }) {
+  if (o.fulfillmentType === "pickup") return <p className="text-[12.5px] text-neutral-500">Mağazadan teslim</p>;
+  const a = o.address;
+  if (!a) return <p className="text-[12.5px] text-neutral-500">Adres yok</p>;
+  const lines = addressLines(o);
+  return (
+    <details className="group text-[13px]">
+      <summary className="cursor-pointer list-none font-medium [&::-webkit-details-marker]:hidden">
+        {[a.neighborhood, a.district].filter(Boolean).join(", ")}{" "}
+        <span className="text-[11.5px] font-semibold text-neutral-500 underline underline-offset-2 group-open:hidden">adres</span>
+      </summary>
+      <div className="mt-1 space-y-0.5 text-neutral-800">
+        {lines.slice(1).map((l, n) => (
+          <p key={n}>{l}</p>
+        ))}
+        {a.note && <p className="text-neutral-600">Tarif: {a.note}</p>}
+        {o.deliveryNote && <p className="text-neutral-600">Teslimat notu: {o.deliveryNote}</p>}
+      </div>
+    </details>
   );
 }
 

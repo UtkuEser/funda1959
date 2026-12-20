@@ -15,7 +15,7 @@ import { randomInt } from "node:crypto";
 import type { CheckoutAddress, OrderInvoice, OrderStatus, OrderSummary, PaymentMethod, PaymentStatus, SalesChannel } from "../order";
 import { getBranch } from "../branch";
 import { newOrderCode, orderCodeMatches, type OrderCodeState } from "./order-code";
-import { CANCEL_REASON_MIN, canCancelOrder, nextOrderStatus } from "../order-status";
+import { CANCEL_REASON_MIN, canCancelOrder, nextOrderStatus, type OrderFlow } from "../order-status";
 
 export type StoredOrderItem = {
   productId: string;
@@ -29,6 +29,8 @@ export type StoredOrderItem = {
   cakeMessage?: string | null;
   extras?: string[] | null;
   note?: string | null;
+  /** "Doğum Günü Kartı" message — the Supabase lists return it from migration 0026 */
+  cardMessage?: string | null;
 };
 
 /** One admin status change — who, when, from what to what (and why, for a cancel). */
@@ -165,15 +167,19 @@ export type NewOrderInput = Omit<
 
 const nowISO = () => new Date().toISOString();
 
-/** Checks shared by both stores, in the same order as RPC update_order_status (0007). */
-export function checkStatusChange(order: StoredOrder | null, req: StatusChangeRequest): StatusChangeError | null {
+/**
+ * Checks shared by both stores, in the same order as RPC update_order_status
+ * (0026: the short flow; an order left in Hazırlanıyor / Teslime Hazır moves
+ * on to Yolda or Teslim Edildi).
+ */
+export function checkStatusChange(order: StoredOrder | null, req: StatusChangeRequest, flow: OrderFlow = "short"): StatusChangeError | null {
   if (!order) return "NOT_FOUND";
   if (req.branchIds && !(order.branchId && req.branchIds.includes(order.branchId))) return "FORBIDDEN";
   if (!canCancelOrder(order.orderStatus)) return "ORDER_CLOSED";
   if (req.toStatus === "cancelled") {
     return (req.reason?.trim().length ?? 0) >= CANCEL_REASON_MIN ? null : "REASON_REQUIRED";
   }
-  return req.toStatus === nextOrderStatus(order.orderStatus, order.fulfillmentType) ? null : "INVALID_TRANSITION";
+  return req.toStatus === nextOrderStatus(order.orderStatus, order.fulfillmentType, flow) ? null : "INVALID_TRANSITION";
 }
 
 /**

@@ -369,10 +369,8 @@ export function InvoiceSection({ value, errors, onChange }: { value: InvoiceValu
 }
 
 /* -------------------------------------------------------------------------- */
-/* Ödeme Yöntemi — the customer's own choice (0022)                           */
+/* Ödeme — online only (2026-12)                                               */
 /* -------------------------------------------------------------------------- */
-
-export type PaymentChoice = "online" | "cash";
 
 function CardIcon() {
   return (
@@ -383,99 +381,30 @@ function CardIcon() {
   );
 }
 
-function BanknoteIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0">
-      <rect x="2.5" y="6" width="19" height="12" rx="2" />
-      <circle cx="12" cy="12" r="2.5" />
-      <path d="M6 12h.01M18 12h.01" />
-    </svg>
-  );
-}
-
-function PaymentOption({
-  value,
-  checked,
-  onChange,
-  icon,
-  title,
-  note,
-}: {
-  value: PaymentChoice;
-  checked: boolean;
-  onChange: (v: PaymentChoice) => void;
-  icon: ReactNode;
-  title: string;
-  note: string;
-}) {
-  return (
-    <label className="block min-w-0 cursor-pointer">
-      <input type="radio" name="paymentMethod" value={value} checked={checked} onChange={() => onChange(value)} className="peer sr-only" />
-      <div
-        className={`flex h-full flex-col rounded-md border px-3 py-3 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-burgundy/40 sm:px-4 ${
-          checked ? "border-burgundy bg-burgundy/[0.05]" : "border-sand bg-cream-light hover:border-burgundy/40"
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className={checked ? "text-burgundy" : "text-warm-brown"}>{icon}</span>
-          <span
-            aria-hidden
-            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${checked ? "border-burgundy" : "border-taupe/60"}`}
-          >
-            {checked && <span className="h-2 w-2 rounded-full bg-burgundy" />}
-          </span>
-        </div>
-        <p className="mt-2 font-sans text-[14px] font-semibold leading-snug text-espresso">{title}</p>
-        <p className="mt-0.5 font-sans text-[12px] leading-snug text-taupe">{note}</p>
-      </div>
-    </label>
-  );
-}
-
-export function PaymentMethodSection({
-  value,
-  pickup,
-  error,
-  onChange,
-  children,
-}: {
-  value: PaymentChoice | null;
-  /** store pickup: same "Kapıda Ödeme" name, pickup note (value still maps to pay_at_store) */
-  pickup: boolean;
-  error?: string;
-  onChange: (v: PaymentChoice) => void;
-  /** the card fields, shown under the choice when "Online Ödeme" is picked */
-  children?: ReactNode;
-}) {
+/**
+ * Orders are paid online only, for delivery and pickup alike — one method,
+ * so no choice is offered. No card is asked for here: the payment provider
+ * isn't connected yet, and its own secure page will take the card.
+ */
+export function PaymentMethodSection({ demo }: { demo: boolean }) {
   return (
     <section aria-labelledby="sec-payment">
       <SectionHeading>
-        <span id="sec-payment">Ödeme Yöntemi</span>
+        <span id="sec-payment">Ödeme</span>
       </SectionHeading>
-      <div
-        id="paymentMethod"
-        tabIndex={-1}
-        role="radiogroup"
-        aria-labelledby="sec-payment"
-        aria-describedby={error ? "paymentMethod-error" : undefined}
-        className="mt-4 grid grid-cols-2 gap-2 outline-none"
-      >
-        <PaymentOption value="online" checked={value === "online"} onChange={onChange} icon={<CardIcon />} title="Online Ödeme" note="Kredi veya banka kartı ile ödeme." />
-        <PaymentOption
-          value="cash"
-          checked={value === "cash"}
-          onChange={onChange}
-          icon={<BanknoteIcon />}
-          title="Kapıda Ödeme"
-          note={pickup ? "Siparişi teslim alırken mağazada ödeme." : "Teslimat sırasında nakit ödeme."}
-        />
+      <div className="mt-4 flex items-start gap-3 rounded-md border border-sand bg-cream-light px-4 py-3">
+        <span className="mt-0.5 text-burgundy">
+          <CardIcon />
+        </span>
+        <div>
+          <p className="font-sans text-[14px] font-semibold text-espresso">Online Ödeme</p>
+          <p className="mt-0.5 font-sans text-[12.5px] leading-snug text-taupe">
+            {demo
+              ? "Kredi veya banka kartıyla ödeme. Bu önizlemede ödeme alınmaz."
+              : "Kredi veya banka kartıyla güvenli ödeme."}
+          </p>
+        </div>
       </div>
-      {error && (
-        <p id="paymentMethod-error" role="alert" className="mt-2 font-sans text-[12.5px] text-chocolate-light">
-          {error}
-        </p>
-      )}
-      {value === "online" && children && <div className="mt-6">{children}</div>}
     </section>
   );
 }

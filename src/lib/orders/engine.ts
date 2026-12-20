@@ -18,6 +18,7 @@
  * create_order itself; a demo order can't carry any.
  */
 
+import { storedCardMessage } from "../birthday-card";
 import { isPaymentMethod, type OrderSummary } from "../order";
 import {
   createOrder as createOrderViaSupabase,
@@ -48,6 +49,7 @@ type PayloadItem = {
   cake_message?: unknown;
   extras?: unknown;
   note?: unknown;
+  customization?: unknown;
 };
 
 type OrderPayload = {
@@ -140,6 +142,7 @@ export async function placeOrder(payload: unknown): Promise<OrderSummary> {
     cakeMessage: raw.cake_message == null ? null : s(raw.cake_message) || null,
     extras: Array.isArray(raw.extras) ? (raw.extras as string[]) : null,
     note: raw.note == null ? null : s(raw.note) || null,
+    cardMessage: storedCardMessage(raw.customization),
   }));
 
   const rawAddress = d.address as Record<string, unknown> | null | undefined;

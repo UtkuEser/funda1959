@@ -50,6 +50,8 @@ export type AccountOrderItem = {
   cakeMessage?: string;
   extras?: string[];
   note?: string;
+  /** "Doğum Günü Kartı" message (lib/birthday-card.ts) */
+  cardMessage?: string;
 };
 
 export type AccountOrder = {

@@ -31,7 +31,8 @@
 import { allCatalogProducts, catalogWithHidden, getProductDetail } from "./data";
 import { getBranch, listBranches } from "./branch";
 import { findArea } from "./delivery/zones";
-import { isPaymentMethod, paymentMethodFits, type OrderQuote } from "./order";
+import { isAcceptedPaymentMethod, isPaymentMethod, paymentMethodFits, type OrderQuote } from "./order";
+import { checkCardMessage } from "./birthday-card";
 import { deliveryMinimumShortfall, MIN_DELIVERY_ORDER_TL, roundMoney } from "./order-rules";
 import { formatTL } from "./cart-utils";
 import {
@@ -116,8 +117,9 @@ export function buildOrderPayload(
   const extra = readRecipientAndInvoice(b);
   if (!extra.ok) return fail(extra.error);
 
-  /* ---- payment method (0022): chosen by the customer, must suit the delivery type ---- */
+  /* ---- payment method (0022): online only for every new order (2026-12) ---- */
   if (!isPaymentMethod(b.paymentMethod)) return fail("Lütfen bir ödeme yöntemi seçin.");
+  if (!isAcceptedPaymentMethod(b.paymentMethod)) return fail("Siparişler yalnızca online ödeme ile alınmaktadır.");
   const paymentMethod = b.paymentMethod;
 
   /* ---- items (re-priced) ---- */
@@ -177,6 +179,9 @@ export function buildOrderPayload(
       : [];
     const cakeMessage = str(r.cakeMessage).trim();
     const note = str(r.note).trim();
+    const card = checkCardMessage({ raw: r.cardMessage, categorySlug: product.categorySlug, extras, productName: product.name });
+    if (!card.ok) return fail(card.error);
+    const cardMessage = card.message;
 
     items.push({
       product_id: product.id,
@@ -189,8 +194,8 @@ export function buildOrderPayload(
       total_price: totalPrice,
       cake_message: cakeMessage || null,
       customization:
-        cakeMessage || note || extras.length > 0
-          ? { message: cakeMessage || null, note: note || null, extras }
+        cakeMessage || note || extras.length > 0 || cardMessage
+          ? { message: cakeMessage || null, note: note || null, extras, ...(cardMessage ? { card_message: cardMessage } : {}) }
           : null,
       extras: extras.length > 0 ? extras : null,
       note: note || null,

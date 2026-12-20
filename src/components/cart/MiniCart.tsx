@@ -41,6 +41,9 @@ function Line({ item }: { item: CartItem }) {
         {item.variantLabel && <p className="font-sans text-[12.5px] text-warm-brown">{item.variantLabel}</p>}
         {extras.length > 0 && <p className="font-sans text-[12px] text-taupe">Ek: {extras.join(", ")}</p>}
         {note && <p className="line-clamp-2 font-sans text-[12px] text-taupe">Not: {note}</p>}
+        {item.customization.cardMessage && (
+          <p className="line-clamp-2 break-words font-sans text-[12px] text-taupe">Kart mesajı: &ldquo;{item.customization.cardMessage}&rdquo;</p>
+        )}
         <div className="mt-2 flex items-center justify-between gap-2">
           {item.quantityEnabled ? (
             <div className="inline-flex items-center rounded-md border border-sand">

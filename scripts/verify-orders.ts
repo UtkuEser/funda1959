@@ -15,6 +15,8 @@ import { getBranch } from "@/lib/branch";
 import { resolveZone } from "@/lib/delivery/zones";
 import { allCatalogProducts, getProductDetail } from "@/lib/data";
 import { installTestCatalog } from "./test-catalog";
+import { storedCardMessage } from "@/lib/birthday-card";
+import { nextOrderStatus } from "@/lib/order-status";
 import { requireTestEnvironmentForWrites } from "./test-environment-guard";
 import { installMemoryFeeStore } from "./test-fee-store";
 import { installMemoryPriceStore } from "./test-price-store";
@@ -56,6 +58,52 @@ async function main() {
   check("…branch gop, no zone, no delivery fee", delivery(pickupOk).branch_slug === "gop" && delivery(pickupOk).zone_id === null && pickupOk.ok && pickupOk.payload.delivery_fee === 0);
   check("…unit price from the catalog (browser sent 1)", pickupOk.ok && (pickupOk.payload.items as { unit_price: number }[])[0].unit_price === 45);
   check("…total = 2 × 45", pickupOk.ok && pickupOk.payload.total === 90 && pickupOk.payload.subtotal === 90);
+
+  console.log("\n── birthday card message (2026-12) ──");
+  {
+    const pickup = { type: "pickup" as const, branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" };
+    const cake = (extra: Record<string, unknown>) => ({ productSlug: "test-pasta", variantId: "4-6", quantity: 1, ...extra });
+    const items = (b: Built) => (b.ok ? (b.payload.items as Record<string, unknown>[]) : []);
+    const card = (b: Built, i = 0) => storedCardMessage(items(b)[i]?.customization);
+    const ok = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "  İyi ki doğdun\r\nEce 🎂  ", cakeMessage: "Ece 7 yaşında" })], delivery: pickup }, { now: NOW });
+    check("card + ticked extra -> accepted", ok.ok, reasonOf(ok));
+    check("card kept on customization.card_message (trimmed, CRLF -> LF)", card(ok) === "İyi ki doğdun\nEce 🎂", JSON.stringify(card(ok)));
+    check("card is not the cake writing", items(ok)[0]?.cake_message === "Ece 7 yaşında");
+    const max = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "ş".repeat(250) })], delivery: pickup }, { now: NOW });
+    check("250 Turkish characters -> accepted", max.ok, reasonOf(max));
+    const emoji = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "🎂".repeat(250) })], delivery: pickup }, { now: NOW });
+    check("250 emoji (one character each) -> accepted", emoji.ok, reasonOf(emoji));
+    const long = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "a".repeat(251) })], delivery: pickup }, { now: NOW });
+    check("251 characters -> refused", !long.ok && /250/.test(reasonOf(long)), reasonOf(long));
+    const noExtra = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Mum Ekle"], cardMessage: "Mesaj" })], delivery: pickup }, { now: NOW });
+    check("card text without the extra -> refused", !noExtra.ok, reasonOf(noExtra));
+    const wrongCat = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron({ extras: ["Doğum Günü Kartı"], cardMessage: "Mesaj" })], delivery: pickup }, { now: NOW });
+    check("card on a non-Pastalar product -> refused", !wrongCat.ok, reasonOf(wrongCat));
+    const notText = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: { x: 1 } })], delivery: pickup }, { now: NOW });
+    check("card that is not text -> refused", !notText.ok, reasonOf(notText));
+    const blank = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "   " })], delivery: pickup }, { now: NOW });
+    check("blank card with the extra -> accepted, nothing kept", blank.ok && card(blank) === null, reasonOf(blank));
+    const two = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "Ece'ye" }), cake({ extras: ["Doğum Günü Kartı"], cardMessage: "Ali'ye" })], delivery: pickup }, { now: NOW });
+    check("two lines of the same cake keep their own messages", two.ok && card(two, 0) === "Ece'ye" && card(two, 1) === "Ali'ye", reasonOf(two));
+    const none = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({})], delivery: pickup }, { now: NOW });
+    check("no card -> customization has no card_message", none.ok && card(none) === null);
+  }
+
+  console.log("\n── payment: online only (2026-12) ──");
+  for (const [m, type] of [["pay_at_store", "pickup"], ["cash_on_delivery", "delivery"], ["cash_on_delivery", "pickup"]] as const) {
+    const r = buildOrderPayload(
+      type === "pickup"
+        ? { customer, paymentMethod: m, items: [macaron()], delivery: { type, branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" } }
+        : { customer, paymentMethod: m, items: [macaron({ quantity: 12 })], delivery: { type, date: TODAY, timeSlot: "16:00 – 17:00", address: { district: "Çankaya", neighborhood: "Gaziosmanpaşa", addressLine: "Test sokak no 1 daire 2" } } },
+      { now: NOW },
+    );
+    check(`${m} (${type}) -> refused, online only`, !r.ok && /yalnızca online/i.test(reasonOf(r) ?? ""), reasonOf(r));
+  }
+  check("no payment method -> refused", !buildOrderPayload({ customer, items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" } }, { now: NOW }).ok);
+  const late = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "21:00 – 22:00" } }, { now: NOW });
+  check("pickup GOP today 21:00 – 22:00 (last window) -> accepted", late.ok, reasonOf(late));
+  const after22 = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "22:00 – 23:00" } }, { now: NOW });
+  check("22:00 – 23:00 (not a window) -> refused", !after22.ok, reasonOf(after22));
 
   const past = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron()], delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "10:00 – 11:00" } }, { now: NOW });
   check("slot already over (10:00–11:00 at 11:00) -> 409 SLOT_STARTED", !past.ok && past.status === 409 && past.reason === "SLOT_STARTED", reasonOf(past));
@@ -307,20 +355,54 @@ async function main() {
   const reopen = await change({ orderNumber: gopOrder.orderNumber, toStatus: "confirmed" });
   check("a cancelled order is closed", !reopen.ok && reopen.error === "ORDER_CLOSED");
 
-  // pickup timeline to delivered, then no cancel
+  // the short flow (2026-12): pickup new -> confirmed -> delivered, never "Yolda"
   const pickup = gopPage1.rows[1];
-  for (const s of ["confirmed", "preparing", "ready", "delivered"] as const) await change({ orderNumber: pickup.orderNumber, toStatus: s });
-  check("pickup: new -> confirmed -> preparing -> ready -> delivered", (await memoryOrders.get(pickup.orderNumber))?.orderStatus === "delivered");
+  const pConfirm = await change({ orderNumber: pickup.orderNumber, toStatus: "confirmed" });
+  check("pickup: new -> confirmed", pConfirm.ok && pConfirm.order.orderStatus === "confirmed");
+  const pPrep = await change({ orderNumber: pickup.orderNumber, toStatus: "preparing" });
+  check("pickup: confirmed -> preparing (removed step) -> INVALID_TRANSITION", !pPrep.ok && pPrep.error === "INVALID_TRANSITION");
+  const pOut = await change({ orderNumber: pickup.orderNumber, toStatus: "out_for_delivery" });
+  check("pickup: confirmed -> 'Yolda' -> INVALID_TRANSITION (no Yolda for pickup)", !pOut.ok && pOut.error === "INVALID_TRANSITION");
+  const pDone = await change({ orderNumber: pickup.orderNumber, toStatus: "delivered" });
+  check("pickup: confirmed -> delivered in one click", pDone.ok && pDone.order.orderStatus === "delivered" && pDone.order.statusHistory.length === 2);
+  const pTwice = await change({ orderNumber: pickup.orderNumber, toStatus: "delivered" });
+  check("pickup: 'Teslim Edildi' sent twice -> ORDER_CLOSED, one record", !pTwice.ok && pTwice.error === "ORDER_CLOSED" && (await memoryOrders.get(pickup.orderNumber))?.statusHistory.length === 2);
   const cancelDelivered = await change({ orderNumber: pickup.orderNumber, toStatus: "cancelled", reason: "geç kaldı" });
   check("a delivered order can't be cancelled", !cancelDelivered.ok && cancelDelivered.error === "ORDER_CLOSED");
 
-  // delivery timeline has out_for_delivery; Merkez works on any branch
+  // delivery: new -> confirmed -> Yolda -> delivered; Merkez works on any branch
   const m = (r: Partial<StatusChangeRequest> & { orderNumber: string }) => change({ actor: merkez, branchIds: null, ...r });
-  for (const s of ["confirmed", "preparing", "ready"] as const) await m({ orderNumber: incekDelivery.orderNumber, toStatus: s });
-  const readyToDelivered = await m({ orderNumber: incekDelivery.orderNumber, toStatus: "delivered" });
-  check("delivery: ready -> delivered skips 'Yolda' -> INVALID_TRANSITION", !readyToDelivered.ok && readyToDelivered.error === "INVALID_TRANSITION");
+  const dNewToOut = await m({ orderNumber: incekDelivery.orderNumber, toStatus: "out_for_delivery" });
+  check("delivery: new -> 'Yolda' skips 'Onaylandı' -> INVALID_TRANSITION", !dNewToOut.ok && dNewToOut.error === "INVALID_TRANSITION");
+  await m({ orderNumber: incekDelivery.orderNumber, toStatus: "confirmed" });
+  const confirmedToDelivered = await m({ orderNumber: incekDelivery.orderNumber, toStatus: "delivered" });
+  check("delivery: confirmed -> delivered skips 'Yolda' -> INVALID_TRANSITION", !confirmedToDelivered.ok && confirmedToDelivered.error === "INVALID_TRANSITION");
   const outFor = await m({ orderNumber: incekDelivery.orderNumber, toStatus: "out_for_delivery" });
-  check("Merkez moves an İncek delivery order to 'Yolda'", outFor.ok && outFor.order.orderStatus === "out_for_delivery" && outFor.order.statusHistory.length === 4);
+  check("Merkez moves an İncek delivery order to 'Yolda'", outFor.ok && outFor.order.orderStatus === "out_for_delivery" && outFor.order.statusHistory.length === 2);
+  const outTwice = await m({ orderNumber: incekDelivery.orderNumber, toStatus: "out_for_delivery" });
+  check("'Yolda' sent twice (double click) -> INVALID_TRANSITION, one record", !outTwice.ok && outTwice.error === "INVALID_TRANSITION" && (await memoryOrders.get(incekDelivery.orderNumber))?.statusHistory.length === 2);
+  const cancelOnTheWay = await m({ orderNumber: incekDelivery.orderNumber, toStatus: "cancelled", reason: "x" });
+  check("cancel on the way with a too-short reason -> REASON_REQUIRED", !cancelOnTheWay.ok && cancelOnTheWay.error === "REASON_REQUIRED");
+  const dDone = await m({ orderNumber: incekDelivery.orderNumber, toStatus: "delivered" });
+  check("delivery: 'Yolda' -> delivered", dDone.ok && dDone.order.orderStatus === "delivered" && dDone.order.statusHistory.length === 3);
+
+  // an order left in a former in-between step moves on in one click; its history stays
+  for (const [status, type, next] of [["preparing", "delivery", "out_for_delivery"], ["ready", "delivery", "out_for_delivery"], ["preparing", "pickup", "delivered"], ["ready", "pickup", "delivered"]] as const) {
+    const seed = memoryOrders.create(base("gop", "2026-10-16", type));
+    const stuck: StoredOrder = { ...seed, orderStatus: status, statusHistory: [{ fromStatus: "new", toStatus: status, actorAccount: "sube:gop", actorName: "GOP", reason: null, at: "2026-10-12T08:00:00.000Z" }] };
+    orderRows.set(stuck.orderNumber, stuck);
+    const back = await change({ orderNumber: stuck.orderNumber, toStatus: status === "ready" ? "preparing" : "confirmed" });
+    check(`old '${status}' (${type}) -> backwards -> INVALID_TRANSITION`, !back.ok && back.error === "INVALID_TRANSITION");
+    const moved = await change({ orderNumber: stuck.orderNumber, toStatus: next });
+    check(`old '${status}' (${type}) -> ${next} in one click, history kept`, moved.ok && moved.order.orderStatus === next && moved.order.statusHistory.length === 2 && moved.order.statusHistory[0].toStatus === status);
+  }
+
+  // the panel's long flow until migration 0026 is in the database
+  check("legacy flow (before 0026): confirmed -> preparing", nextOrderStatus("confirmed", "delivery", "legacy") === "preparing");
+  check("legacy flow: ready -> out_for_delivery / pickup ready -> delivered", nextOrderStatus("ready", "delivery", "legacy") === "out_for_delivery" && nextOrderStatus("ready", "pickup", "legacy") === "delivered");
+  check("short flow: confirmed -> out_for_delivery / pickup -> delivered", nextOrderStatus("confirmed", "delivery") === "out_for_delivery" && nextOrderStatus("confirmed", "pickup") === "delivered");
+  check("short flow: nothing after delivered / cancelled", nextOrderStatus("delivered", "delivery") === null && nextOrderStatus("cancelled", "pickup") === null);
+
   const legacyByMerkez = await m({ orderNumber: legacy.orderNumber, toStatus: "cancelled", reason: "eski kayıt" });
   check("Merkez may cancel an order without branch", legacyByMerkez.ok);
 

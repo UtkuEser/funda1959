@@ -2,28 +2,32 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { StoredOrder } from "@/lib/orders";
 import { getBranch } from "@/lib/branch";
-import { orderStatusLabel } from "@/lib/order-status";
+import { orderStatusLabel, type OrderFlow } from "@/lib/order-status";
 import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { dayTime } from "@/lib/admin/format";
+import {
+  addressLines,
+  addressText,
+  itemDetails,
+  mapsHref,
+  paymentMethodText,
+  paymentStatusText,
+  receiverOf,
+  telHref,
+} from "@/lib/admin/order-view";
 import { Badge, Panel } from "./ui";
 import { OrderStatusActions } from "./OrderStatusActions";
 import { PrintSlipButton } from "./PrintSlipButton";
-import { PAYMENT_METHOD_LABEL } from "@/lib/order";
+import { CopyButton } from "./CopyButton";
+import { DeliverySlip, PreparationSlip } from "./OrderSlips";
 
 /**
- * One order as the branch prepares and hands it over: who ordered, who
- * receives it, every line with its size / weight, extras and notes, the
- * delivery, the invoice, the amounts and the status history. Two printable
- * slips (preparation, delivery) are rendered here too, hidden on screen.
- * Server-safe; the caller checked that this account may see the order.
+ * One order as the branch prepares and hands it over: the delivery first
+ * (day, time, address with call / copy / map), then every line with its
+ * size, extras, cake writing and card message, the notes, the people, the
+ * money and the history. The two 57 mm slips are on the page too, hidden on
+ * screen. Server-safe; the caller checked that this account may see it.
  */
-
-const PAYMENT_LABEL: Record<StoredOrder["paymentStatus"], string> = {
-  pending: "Ödeme bekleniyor",
-  paid: "Ödendi",
-  failed: "Ödeme başarısız",
-  refunded: "İade edildi",
-};
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -34,76 +38,126 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function addressLines(o: StoredOrder): string[] {
-  const a = o.address;
-  if (!a) return [];
-  const extra = [a.building && `Bina ${a.building}`, a.floor && `Kat ${a.floor}`, a.apartment && `Daire ${a.apartment}`].filter(Boolean).join(" · ");
-  return [`${a.neighborhood}, ${a.district}`, a.addressLine, extra].filter(Boolean) as string[];
+const actionClass =
+  "inline-flex min-h-[32px] items-center rounded-md border border-neutral-300 bg-white px-2.5 text-[12px] font-semibold text-neutral-900 hover:border-neutral-500";
+
+function Phone({ phone }: { phone: string }) {
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <a href={telHref(phone)} className="font-semibold tabular-nums underline underline-offset-2">
+        {phone}
+      </a>
+      <a href={telHref(phone)} className={actionClass}>
+        Ara
+      </a>
+    </span>
+  );
 }
 
-const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
-
-function itemDetails(i: StoredOrder["items"][number]): string[] {
-  return [
-    i.extras && i.extras.length > 0 ? `Ek: ${i.extras.join(", ")}` : null,
-    i.note ? `Not: ${i.note}` : null,
-    i.cakeMessage ? `Pasta yazısı: “${i.cakeMessage}”` : null,
-  ].filter(Boolean) as string[];
-}
-
-export function AdminOrderDetail({ order: o, backHref }: { order: StoredOrder; backHref: string }) {
+export function AdminOrderDetail({
+  order: o,
+  backHref,
+  flow = "short",
+}: {
+  order: StoredOrder;
+  backHref: string;
+  /** "legacy" until migration 0026 (orderFlowV2Supported) */
+  flow?: OrderFlow;
+}) {
   const branch = getBranch(o.branchId);
   const isDelivery = o.fulfillmentType === "delivery";
-  const receiver = o.recipient ?? { fullName: o.customer.fullName, phone: o.customer.phone };
+  const receiver = receiverOf(o);
   const lines = addressLines(o);
+  const maps = isDelivery ? mapsHref(o) : null;
   const units = o.items.reduce((n, i) => n + i.quantity, 0);
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <Link href={backHref} className="text-[12.5px] font-semibold text-neutral-600 hover:text-neutral-900">
           ← Siparişler
         </Link>
         <div className="flex flex-wrap gap-2">
           <PrintSlipButton kind="hazirlik">Hazırlık Fişi</PrintSlipButton>
-          <PrintSlipButton kind="teslimat">{isDelivery ? "Teslimat Fişi" : "Teslim Fişi"}</PrintSlipButton>
+          <PrintSlipButton kind="teslimat">Teslimat Fişi</PrintSlipButton>
         </div>
       </div>
 
-      {/* header */}
+      {/* header: code, status, when, next step */}
       <section className="mb-4 rounded-lg border border-neutral-200 bg-white px-4 py-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="text-[22px] font-semibold tabular-nums tracking-[0.01em] text-neutral-900">{o.orderNumber}</h1>
+          <h1 className="text-[24px] font-bold tabular-nums tracking-[0.01em] text-neutral-900">{o.orderNumber}</h1>
+          <CopyButton text={o.orderNumber} label="Kodu kopyala" />
           <Badge strong>{orderStatusLabel(o.orderStatus)}</Badge>
           {o.isDemo && <Badge>Demo</Badge>}
           {o.recipient && <Badge strong>Başkasına gönderiliyor</Badge>}
         </div>
-        <p className="mt-1.5 text-[13px] text-neutral-600">
-          {branch?.name ?? "Şube yok"} · {isDelivery ? "Adrese teslim" : "Mağazadan teslim"} ·{" "}
-          <span className="font-semibold text-neutral-900">
-            {formatCartDate(o.deliveryDate)} · {o.deliverySlot}
-          </span>{" "}
-          · oluşturma {dayTime(o.createdAt)}
+        <p className="mt-2 text-[15px] font-semibold text-neutral-900">
+          {formatCartDate(o.deliveryDate)} · {o.deliverySlot}
+        </p>
+        <p className="mt-0.5 text-[13px] text-neutral-600">
+          {branch?.name ?? "Şube yok"} · {isDelivery ? "Adrese teslim" : "Mağazadan teslim"} · oluşturma {dayTime(o.createdAt)}
         </p>
         <div className="mt-3">
-          <OrderStatusActions orderNumber={o.orderNumber} status={o.orderStatus} deliveryType={o.fulfillmentType} />
+          <OrderStatusActions orderNumber={o.orderNumber} status={o.orderStatus} deliveryType={o.fulfillmentType} flow={flow} />
         </div>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         <div className="space-y-4">
-          <Panel title={`Ürünler (${units} adet)`}>
+          {/* delivery first: where and to whom */}
+          <Panel title={isDelivery ? "Teslimat Adresi" : "Mağazadan Teslim"}>
+            <div className="space-y-3 px-4 py-3">
+              {isDelivery ? (
+                <>
+                  <div className="text-[14px] leading-relaxed text-neutral-900">
+                    {lines.length ? (
+                      lines.map((l, n) => (
+                        <p key={n} className={n === 0 ? "font-semibold" : ""}>
+                          {l}
+                        </p>
+                      ))
+                    ) : (
+                      <p className="text-neutral-500">Adres kayıtlı değil.</p>
+                    )}
+                    {o.address?.note && <p className="mt-1 text-neutral-700">Adres tarifi: {o.address.note}</p>}
+                  </div>
+                  {lines.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      <CopyButton text={addressText(o)} label="Adresi kopyala" />
+                      {maps && (
+                        <a href={maps} target="_blank" rel="noopener noreferrer" className={actionClass}>
+                          Google Haritalar&apos;da aç
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-[13.5px] text-neutral-900">{branch ? `${branch.name} · ${branch.address}` : "—"}</p>
+              )}
+              <dl className="grid gap-3 border-t border-neutral-100 pt-3 sm:grid-cols-2">
+                <Field label={o.recipient ? "Alıcı" : "Teslim alacak"}>
+                  <span className="block font-semibold">{receiver.fullName}</span>
+                  <Phone phone={receiver.phone} />
+                </Field>
+                {o.deliveryNote && <Field label="Teslimat notu">{o.deliveryNote}</Field>}
+              </dl>
+            </div>
+          </Panel>
+
+          <Panel title={`Ürünler · ${o.items.length} kalem · ${units} adet`}>
             <ul className="divide-y divide-neutral-100">
               {o.items.map((i, n) => (
                 <li key={n} className="flex items-start justify-between gap-4 px-4 py-3">
                   <div className="min-w-0">
-                    <p className="text-[14px] font-semibold text-neutral-900">
+                    <p className="text-[14.5px] font-semibold text-neutral-900">
                       <span className="tabular-nums">{i.quantity} ×</span> {i.productName}
                     </p>
-                    {i.variantLabel && <p className="text-[13px] font-medium text-neutral-700">{i.variantLabel}</p>}
-                    {itemDetails(i).map((t) => (
-                      <p key={t} className="mt-0.5 text-[12.5px] text-neutral-700">
-                        {t}
+                    {i.variantLabel && <p className="text-[13px] font-semibold text-neutral-800">{i.variantLabel}</p>}
+                    {itemDetails(i).map((d) => (
+                      <p key={d.label} className="mt-0.5 whitespace-pre-line break-words text-[13px] text-neutral-800">
+                        <span className="font-semibold">{d.label}:</span> {d.text}
                       </p>
                     ))}
                   </div>
@@ -116,9 +170,16 @@ export function AdminOrderDetail({ order: o, backHref }: { order: StoredOrder; b
             </ul>
           </Panel>
 
-          {o.orderNote && (
-            <Panel title="Sipariş Notu">
-              <p className="whitespace-pre-line px-4 py-3 text-[13.5px] text-neutral-900">{o.orderNote}</p>
+          {(o.orderNote || o.giftNote) && (
+            <Panel title="Notlar">
+              <dl className="grid gap-3 px-4 py-3">
+                {o.giftNote && <Field label="Hediye notu">“{o.giftNote}”</Field>}
+                {o.orderNote && (
+                  <Field label="Sipariş notu">
+                    <span className="whitespace-pre-line">{o.orderNote}</span>
+                  </Field>
+                )}
+              </dl>
             </Panel>
           )}
 
@@ -148,62 +209,29 @@ export function AdminOrderDetail({ order: o, backHref }: { order: StoredOrder; b
             <dl className="grid gap-3 px-4 py-3">
               <Field label="Ad Soyad">{o.customer.fullName}</Field>
               <Field label="Telefon">
-                <a href={telHref(o.customer.phone)} className="underline underline-offset-2">
-                  {o.customer.phone}
-                </a>
+                <Phone phone={o.customer.phone} />
               </Field>
               <Field label="E-posta">{o.customer.email}</Field>
               <Field label="Hesap">{o.customerUserId ? "Üye" : "Misafir"}</Field>
             </dl>
           </Panel>
 
-          <Panel title={o.recipient ? "Alıcı (teslim alacak kişi)" : "Alıcı"}>
-            <dl className="grid gap-3 px-4 py-3">
-              {o.recipient ? (
-                <>
-                  <Field label="Ad Soyad">{o.recipient.fullName}</Field>
-                  <Field label="Telefon">
-                    <a href={telHref(o.recipient.phone)} className="underline underline-offset-2">
-                      {o.recipient.phone}
-                    </a>
-                  </Field>
-                </>
-              ) : (
-                <p className="text-[13px] text-neutral-600">Siparişi veren kişi teslim alacak.</p>
-              )}
-              {o.giftNote && <Field label="Hediye kartı notu">“{o.giftNote}”</Field>}
-              {o.deliveryNote && <Field label="Teslimat notu">{o.deliveryNote}</Field>}
-            </dl>
-          </Panel>
-
-          <Panel title="Teslimat">
-            <dl className="grid gap-3 px-4 py-3">
-              <Field label="Tür">{isDelivery ? "Adrese teslim" : `Mağazadan teslim · ${branch?.shortName ?? "—"}`}</Field>
-              <Field label="Gün ve saat">
-                {formatCartDate(o.deliveryDate)} · {o.deliverySlot}
-              </Field>
-              {isDelivery && (
-                <Field label="Adres">
-                  {lines.length ? lines.map((l) => <span key={l} className="block">{l}</span>) : "—"}
-                  {o.address?.note && <span className="mt-1 block text-neutral-600">Adres tarifi: {o.address.note}</span>}
-                </Field>
-              )}
-            </dl>
-          </Panel>
-
-          <Panel title="Tutar">
+          <Panel title="Ödeme">
             <dl className="grid gap-1.5 px-4 py-3 text-[13px]">
-              <div className="flex justify-between"><dt className="text-neutral-600">Ara toplam</dt><dd className="tabular-nums">{formatTL(o.subtotal)}</dd></div>
-              <div className="flex justify-between"><dt className="text-neutral-600">Teslimat</dt><dd className="tabular-nums">{formatTL(o.deliveryFee)}</dd></div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-neutral-600">Yöntem</dt>
+                <dd className="text-right font-medium">{paymentMethodText(o)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-neutral-600">Durum</dt>
+                <dd className="text-right font-semibold">{paymentStatusText(o)}</dd>
+              </div>
+              <div className="mt-1.5 flex justify-between border-t border-neutral-100 pt-1.5"><dt className="text-neutral-600">Ürünler</dt><dd className="tabular-nums">{formatTL(o.subtotal)}</dd></div>
               {o.discount > 0 && (
                 <div className="flex justify-between"><dt className="text-neutral-600">İndirim</dt><dd className="tabular-nums">− {formatTL(o.discount)}</dd></div>
               )}
+              <div className="flex justify-between"><dt className="text-neutral-600">Teslimat ücreti</dt><dd className="tabular-nums">{formatTL(o.deliveryFee)}</dd></div>
               <div className="mt-1 flex justify-between border-t border-neutral-200 pt-1.5 font-semibold"><dt>Toplam</dt><dd className="tabular-nums">{formatTL(o.total)}</dd></div>
-              <div className="mt-1 flex justify-between gap-3 text-[12.5px]">
-                <dt className="text-neutral-600">Ödeme yöntemi</dt>
-                <dd className="text-right font-medium">{o.paymentMethod ? PAYMENT_METHOD_LABEL[o.paymentMethod] : <span className="font-normal text-neutral-500">Kayıtlı değil</span>}</dd>
-              </div>
-              <p className="text-[12px] text-neutral-500">{PAYMENT_LABEL[o.paymentStatus]}</p>
             </dl>
           </Panel>
 
@@ -217,6 +245,7 @@ export function AdminOrderDetail({ order: o, backHref }: { order: StoredOrder; b
                     {o.invoice.taxOffice} · {o.invoice.taxNumber}
                   </Field>
                   {o.invoice.address && <Field label="Fatura adresi">{o.invoice.address}</Field>}
+                  <Field label="E-posta">{o.customer.email}</Field>
                 </>
               ) : (
                 <p className="text-[13px] text-neutral-600">Bireysel · sipariş verenin adına</p>
@@ -226,93 +255,9 @@ export function AdminOrderDetail({ order: o, backHref }: { order: StoredOrder; b
         </div>
       </div>
 
-      {/* printable slips — hidden on screen, see globals.css @media print */}
+      {/* 57 mm slips — hidden on screen, see globals.css @media print */}
       <PreparationSlip order={o} />
-      <DeliverySlip order={o} lines={lines} receiver={receiver} />
+      <DeliverySlip order={o} />
     </>
-  );
-}
-
-function SlipHead({ o, title }: { o: StoredOrder; title: string }) {
-  const branch = getBranch(o.branchId);
-  return (
-    <>
-      <p className="fnd-slip-brand">FUNDA 1959 · {branch?.name.replace("Funda 1959 ", "") ?? ""}</p>
-      <p className="fnd-slip-title">{title}</p>
-      <p className="fnd-slip-code">{o.orderNumber}</p>
-      <p className="fnd-slip-when">
-        {o.fulfillmentType === "delivery" ? "ADRESE TESLİM" : "MAĞAZADAN TESLİM"} · {formatCartDate(o.deliveryDate)} · {o.deliverySlot}
-      </p>
-    </>
-  );
-}
-
-function PreparationSlip({ order: o }: { order: StoredOrder }) {
-  return (
-    <div className="fnd-slip" data-slip-kind="hazirlik" aria-hidden>
-      <SlipHead o={o} title="HAZIRLIK FİŞİ" />
-      <ol className="fnd-slip-items">
-        {o.items.map((i, n) => (
-          <li key={n}>
-            <p className="fnd-slip-item">
-              <b>{i.quantity} ×</b> {i.productName}
-              {i.variantLabel ? ` — ${i.variantLabel}` : ""}
-            </p>
-            {itemDetails(i).map((t) => (
-              <p key={t} className="fnd-slip-sub">
-                {t}
-              </p>
-            ))}
-          </li>
-        ))}
-      </ol>
-      {o.orderNote && <p className="fnd-slip-note">Sipariş notu: {o.orderNote}</p>}
-      {o.giftNote && <p className="fnd-slip-note">Hediye kartı: “{o.giftNote}”</p>}
-      <p className="fnd-slip-foot">Hazırlayan: ____________ · Kontrol: ____________</p>
-    </div>
-  );
-}
-
-function DeliverySlip({
-  order: o,
-  lines,
-  receiver,
-}: {
-  order: StoredOrder;
-  lines: string[];
-  receiver: { fullName: string; phone: string };
-}) {
-  const units = o.items.reduce((n, i) => n + i.quantity, 0);
-  return (
-    <div className="fnd-slip" data-slip-kind="teslimat" aria-hidden>
-      <SlipHead o={o} title={o.fulfillmentType === "delivery" ? "TESLİMAT FİŞİ" : "TESLİM FİŞİ"} />
-      <p className="fnd-slip-label">Teslim alacak</p>
-      <p className="fnd-slip-big">{receiver.fullName}</p>
-      <p className="fnd-slip-big">{receiver.phone}</p>
-      {o.recipient && (
-        <p className="fnd-slip-sub">
-          Sipariş veren: {o.customer.fullName} · {o.customer.phone}
-        </p>
-      )}
-      {o.fulfillmentType === "delivery" && (
-        <>
-          <p className="fnd-slip-label">Adres</p>
-          {lines.map((l) => (
-            <p key={l} className="fnd-slip-item">
-              {l}
-            </p>
-          ))}
-          {o.address?.note && <p className="fnd-slip-sub">Adres tarifi: {o.address.note}</p>}
-        </>
-      )}
-      {o.deliveryNote && <p className="fnd-slip-note">Teslimat notu: {o.deliveryNote}</p>}
-      <p className="fnd-slip-label">Paket</p>
-      <p className="fnd-slip-item">
-        {o.items.length} kalem · {units} adet · Toplam {formatTL(o.total)}
-        {o.paymentMethod ? ` · ${PAYMENT_METHOD_LABEL[o.paymentMethod]}` : ""}
-        {o.paymentStatus !== "paid" ? " · ödeme: bekleniyor" : ""}
-      </p>
-      <p className="fnd-slip-foot">Teslim eden: ____________ · Teslim alan imza: ____________</p>
-    </div>
   );
 }

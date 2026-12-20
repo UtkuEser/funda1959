@@ -35,3 +35,27 @@ export function requestNeedsExtras(body: unknown): boolean {
   const inv = b.invoice as Record<string, unknown> | null | undefined;
   return b.recipient != null || (inv != null && inv.type !== "individual");
 }
+
+/**
+ * Is migration 0026 (the short order flow, card message in the order lists)
+ * in the connected database? Until it is, update_order_status (0011) still
+ * walks Hazırlanıyor → Teslime Hazır, so the panel offers that long flow and
+ * never a step the database would refuse. Asked with the service role through
+ * the marker function order_flow_v2_supported() (0026); a positive answer is
+ * kept, a negative one is asked again after a minute. Without Supabase (local
+ * in-memory store) the short flow is used.
+ */
+let flowKnown: { ok: boolean; at: number } | null = null;
+
+export async function orderFlowV2Supported(): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+  if (flowKnown && (flowKnown.ok || Date.now() - flowKnown.at < RECHECK_MS)) return flowKnown.ok;
+  let ok = false;
+  try {
+    ok = (await supabaseRest<unknown>("/rpc/order_flow_v2_supported", { method: "POST", body: "{}" })) === true;
+  } catch {
+    ok = false;
+  }
+  flowKnown = { ok, at: Date.now() };
+  return ok;
+}

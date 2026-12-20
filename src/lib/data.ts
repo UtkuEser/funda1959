@@ -1,4 +1,5 @@
 import { imageFromFolders, PRODUCT_PLACEHOLDER_IMAGE, productImage } from "./product-images";
+import { BIRTHDAY_CARD_OPTION } from "./birthday-card";
 import type { AllergenInfo } from "./catalog/allergens";
 import { LEGACY_WORLD_CATEGORY, sortMarks, type TagMark } from "./catalog/tags";
 import { currentSizeKey, KG_KEY, sellsByWeight, withWeightOptions } from "./catalog/weight";
@@ -373,6 +374,7 @@ export const deliveryTimeSlots = [
   "14:00 – 16:00",
   "16:00 – 18:00",
   "18:00 – 20:00",
+  "20:00 – 22:00",
 ];
 
 /* sizes, smallest first: [id, label] */
@@ -854,7 +856,10 @@ export function getProductDetail(slug: string): ProductDetail | undefined {
     imageLabels: ["Ön Görünüm", "Detay", "Kesit", "Servis"],
     maxCakeMessageLength: meta.maxCakeMessageLength ?? (base.customizable ? 40 : null),
     availableDeliveryTypes: meta.availableDeliveryTypes ?? ["address", "pickup"],
-    extraOptions: meta.extraOptions ?? (kind === "serving" ? ["Mum Ekle", "Doğum Günü Kartı", "Hediye Notu"] : []),
+    // Adet Pastalar: the birthday card (with its message, 2026-12) — nothing else added
+    extraOptions:
+      meta.extraOptions ??
+      (kind === "serving" ? ["Mum Ekle", BIRTHDAY_CARD_OPTION, "Hediye Notu"] : base.categorySlug === "adet-pastalar" ? [BIRTHDAY_CARD_OPTION] : []),
     allergens: meta.allergens ?? "",
     ingredients: extra?.ingredients ?? meta.ingredients ?? "",
     allergenInfo: extra ? extra.allergens : null,

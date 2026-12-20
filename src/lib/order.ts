@@ -32,7 +32,7 @@ export type OrderItem = {
   unitPrice: number;
   quantity: number;
   lineTotal: number;
-  customization: { message?: string; note?: string; extras: string[] };
+  customization: { message?: string; note?: string; extras: string[]; cardMessage?: string };
 };
 
 export type OrderDelivery = {
@@ -76,6 +76,15 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   // customer-facing name is "Kapıda Ödeme" for pickup too (2026-12); value stays pay_at_store
   pay_at_store: "Kapıda Ödeme",
 };
+
+/**
+ * What a new order may use: online only, delivery and pickup alike
+ * (2026-12). The other methods stay readable for older orders' history.
+ */
+export const ACCEPTED_PAYMENT_METHODS: readonly PaymentMethod[] = ["online"];
+export function isAcceptedPaymentMethod(v: unknown): v is PaymentMethod {
+  return (ACCEPTED_PAYMENT_METHODS as readonly unknown[]).includes(v);
+}
 
 export function isPaymentMethod(v: unknown): v is PaymentMethod {
   return v === "online" || v === "cash_on_delivery" || v === "pay_at_store";
@@ -152,6 +161,8 @@ export type CreateOrderRequestItem = {
   cakeMessage?: string;
   extras?: string[];
   note?: string;
+  /** "Doğum Günü Kartı" message (lib/birthday-card.ts) */
+  cardMessage?: string;
 };
 
 export type CreateOrderRequest = {

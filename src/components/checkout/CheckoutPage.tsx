@@ -1,5 +1,6 @@
 "use client";
 
+import { BIRTHDAY_CARD_OPTION } from "@/lib/birthday-card";
 import { isServiceArea } from "@/lib/customers/validation";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -26,7 +27,6 @@ import { LEGAL_CONSENT_ACTIVE } from "@/lib/legal/consent";
 import { useCartFlow } from "@/components/cart/CartFlowProvider";
 import { CartSuggestions } from "@/components/cart/CartSuggestions";
 import { EMPTY_ORDER_CONSENT, OrderConsents, type OrderConsentValue } from "@/components/legal/ConsentGroups";
-import { EMPTY_CARD, PaymentForm, validateCard, type CardFormErrors, type CardFormValue } from "@/components/payment/PaymentForm";
 import { FundaPointsRedeem } from "./FundaPointsRedeem";
 import { CheckoutSummary, MobileSummary } from "./CheckoutSummary";
 import { TextAreaField } from "./fields";
@@ -44,7 +44,6 @@ import {
   type ContactInfo,
   type InvoiceErrors,
   type InvoiceValue,
-  type PaymentChoice,
   type RecipientErrors,
   type RecipientValue,
 } from "./sections";
@@ -93,16 +92,10 @@ const FIELD_ORDER = [
   "taxOffice",
   "taxNumber",
   "invoiceAddress",
-  "paymentMethod",
-  "cc-name",
-  "cc-number",
-  "cc-exp",
-  "cc-csc",
   "order-preinfo",
   "order-distance-sales",
 ];
 
-const CARD_FIELD_ID: Record<keyof CardFormValue, string> = { name: "cc-name", number: "cc-number", expiry: "cc-exp", cvv: "cc-csc" };
 
 const slotStartOf = (label: string | null) => label?.match(/(\d{2}:\d{2})/)?.[1];
 
@@ -149,10 +142,7 @@ export function CheckoutPage({
   const [savedOpen, setSavedOpen] = useState(false);
   const [recipient, setRecipient] = useState<RecipientValue>(EMPTY_RECIPIENT);
   const [invoice, setInvoice] = useState<InvoiceValue>(EMPTY_INVOICE);
-  const [card, setCard] = useState<CardFormValue>(EMPTY_CARD);
   // no default: the customer picks the payment method themselves
-  const [payChoice, setPayChoice] = useState<PaymentChoice | null>(null);
-  const [payChoiceError, setPayChoiceError] = useState<string | undefined>(undefined);
   const [consent, setConsent] = useState<OrderConsentValue>(EMPTY_ORDER_CONSENT);
   const [orderNote, setOrderNote] = useState("");
   const [showNote, setShowNote] = useState(false);
@@ -161,7 +151,6 @@ export function CheckoutPage({
   const [addressErrors, setAddressErrors] = useState<AddressErrors>({});
   const [recipientErrors, setRecipientErrors] = useState<RecipientErrors>({});
   const [invoiceErrors, setInvoiceErrors] = useState<InvoiceErrors>({});
-  const [cardErrors, setCardErrors] = useState<CardFormErrors>({});
   const [consentErrors, setConsentErrors] = useState<Partial<Record<keyof OrderConsentValue, string>>>({});
   const [showErrorHint, setShowErrorHint] = useState(false);
 
@@ -354,7 +343,7 @@ export function CheckoutPage({
 
   /* ------------------------------------------------------------- validation */
 
-  const validateAll = (withCard: boolean) => {
+  const validateAll = () => {
     const c: ContactErrors = {};
     if (!isValidFullName(contact.fullName)) c.fullName = "Ad ve soyadınızı girin.";
     if (!isValidPhone(contact.phone)) c.phone = "Geçerli bir telefon numarası girin.";
@@ -379,9 +368,6 @@ export function CheckoutPage({
       if (!/^\d{10,11}$/.test(invoice.taxNumber.replace(/\s/g, ""))) inv.taxNumber = "Vergi numarası 10, T.C. kimlik numarası 11 haneli olmalıdır.";
     }
 
-    const payErr = payChoice ? undefined : "Lütfen bir ödeme yöntemi seçin.";
-    setPayChoiceError(payErr);
-    const k: CardFormErrors = withCard && payChoice === "online" ? validateCard(card) : {};
     const cons: Partial<Record<keyof OrderConsentValue, string>> = {};
     if (LEGAL_CONSENT_ACTIVE) {
       if (!consent.preInfo) cons.preInfo = "Devam etmek için Ön Bilgilendirme Formu’nu onaylayın.";
@@ -392,7 +378,6 @@ export function CheckoutPage({
     setAddressErrors(a);
     setRecipientErrors(r);
     setInvoiceErrors(inv);
-    setCardErrors(k);
     setConsentErrors(cons);
 
     const failed = new Set<string>([
@@ -400,8 +385,6 @@ export function CheckoutPage({
       ...Object.keys(a),
       ...Object.keys(r),
       ...Object.keys(inv),
-      ...(payErr ? ["paymentMethod"] : []),
-      ...Object.keys(k).map((f) => CARD_FIELD_ID[f as keyof CardFormValue]),
       ...(cons.preInfo ? ["order-preinfo"] : []),
       ...(cons.distanceSales ? ["order-distance-sales"] : []),
       ...(shipping.status === "blocked" ? ["shipTime"] : []),
@@ -454,6 +437,8 @@ export function CheckoutPage({
         cakeMessage: ci.customization.message || undefined,
         extras: ci.customization.extras.length > 0 ? ci.customization.extras : undefined,
         note: ci.customization.note || undefined,
+        // only with the extra still ticked — the server checks the same
+        cardMessage: ci.customization.extras.includes(BIRTHDAY_CARD_OPTION) ? ci.customization.cardMessage || undefined : undefined,
       })),
       orderNote: orderNote.trim() || undefined,
       recipient: extrasEnabled && recipient.enabled
@@ -475,7 +460,8 @@ export function CheckoutPage({
               address: invoice.address.trim() || undefined,
             }
           : { type: "individual" },
-      paymentMethod: payChoice === "online" ? "online" : pickup ? "pay_at_store" : "cash_on_delivery",
+      // online only (2026-12), delivery and pickup alike
+      paymentMethod: "online",
       ...(pointsInfo && pointsToRedeem > 0 ? { pointsToRedeem } : {}),
     };
   };
@@ -483,19 +469,15 @@ export function CheckoutPage({
   const blockedBy = minimumError || feeBlocked || shipping.status === "checking";
 
   /**
-   * "Siparişi Tamamla": everything checked. Paying at the door or in the store
-   * needs no payment provider, so where orders are taken (local + Preview) the
-   * order is placed; a card can't be charged until a provider is integrated —
-   * the customer is pointed to "Demo Ödeme".
+   * "Siparişi Tamamla": everything checked. Payment is online only and no
+   * provider is connected yet, so no card is charged and no order is placed
+   * here; where demo orders are taken (local + Preview) the customer is
+   * pointed to "Demo Ödeme" (order created, payment pending, D8).
    */
   const completeOrder = () => {
     if (submitting || blockedBy) return;
     setOrderError(null);
-    if (demoOrdersEnabled && payChoice !== null && payChoice !== "online") {
-      void demoComplete();
-      return;
-    }
-    if (!validateAll(true)) {
+    if (!validateAll()) {
       setShowErrorHint(true);
       setPaymentPending(false);
       return;
@@ -509,7 +491,7 @@ export function CheckoutPage({
     if (submitting || blockedBy) return;
     setOrderError(null);
     setPaymentPending(false);
-    if (!validateAll(false)) {
+    if (!validateAll()) {
       setShowErrorHint(true);
       return;
     }
@@ -712,28 +694,7 @@ export function CheckoutPage({
           )}
 
           <div className="border-t border-sand-light pt-8">
-            <PaymentMethodSection
-              value={payChoice}
-              pickup={pickup}
-              error={payChoiceError}
-              onChange={(v) => {
-                setPayChoice(v);
-                setPayChoiceError(undefined);
-                setPaymentPending(false);
-                if (v !== "online") setCardErrors({});
-              }}
-            >
-              <PaymentForm
-                value={card}
-                errors={cardErrors}
-                onChange={(p) => {
-                  setCard((c) => ({ ...c, ...p }));
-                  setCardErrors((e) => without(e, Object.keys(p)));
-                  setPaymentPending(false);
-                }}
-                onBlurField={(f) => setCardErrors((e) => ({ ...e, [f]: validateCard(card)[f] }))}
-              />
-            </PaymentMethodSection>
+            <PaymentMethodSection demo={demoOrdersEnabled} />
           </div>
 
           <div className="rounded-xl border border-sand-light bg-white/50 px-4 py-4 sm:px-5">

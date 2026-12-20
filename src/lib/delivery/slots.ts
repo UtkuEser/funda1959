@@ -46,6 +46,7 @@ export const STANDARD_WINDOWS: SlotWindow[] = [
   { startTime: "14:00", endTime: "16:00" },
   { startTime: "16:00", endTime: "18:00" },
   { startTime: "18:00", endTime: "20:00" },
+  { startTime: "20:00", endTime: "22:00" }, // last window 21:00 – 22:00 (every branch closes at 22:00 or later)
 ];
 
 /** "10:00 – 11:00" — the label stored on cart lines and orders. */

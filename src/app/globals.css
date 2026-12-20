@@ -198,38 +198,56 @@ html {
   [class*="animate-[cart-pop"], [class*="animate-[fade-in"], [class*="animate-[sheet-in"] { animation: none !important; }
 }
 
-/* ── admin order slips (AdminOrderDetail + PrintSlipButton) ──
-   Hidden on screen. While a slip is printing (html[data-print-slip]),
-   only that slip is printed: black on white, large and readable. */
+/* ── admin order slips, 57 mm thermal (OrderSlips + PrintSlipButton) ──
+   Hidden on screen. While a slip is printing (html[data-print-slip]) only
+   that slip is printed, and nothing of the admin screen: pure black on
+   white (no grey, no shadow), 48 mm of text on 57 mm paper, as long as the
+   content. Print with margins "None" on a 57/58 mm roll. */
 .fnd-slip { display: none; }
 @media print {
+  @page { margin: 0; }
+  html[data-print-slip], html[data-print-slip] body { background: #fff !important; }
   html[data-print-slip] body * { visibility: hidden !important; }
   html[data-print-slip="hazirlik"] .fnd-slip[data-slip-kind="hazirlik"],
   html[data-print-slip="teslimat"] .fnd-slip[data-slip-kind="teslimat"] {
     display: block !important;
-    position: absolute; left: 0; top: 0; width: 100%;
-    padding: 6mm;
+    position: absolute; left: 0; right: 0; top: 0;
+    width: 48mm; margin: 0 auto; padding: 3mm 0 6mm;
     color: #000; background: #fff;
-    font: 12pt/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font: 600 9pt/1.3 "Helvetica Neue", Arial, system-ui, sans-serif;
+    overflow-wrap: anywhere; word-break: break-word; hyphens: manual;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   html[data-print-slip="hazirlik"] .fnd-slip[data-slip-kind="hazirlik"],
   html[data-print-slip="hazirlik"] .fnd-slip[data-slip-kind="hazirlik"] *,
   html[data-print-slip="teslimat"] .fnd-slip[data-slip-kind="teslimat"],
-  html[data-print-slip="teslimat"] .fnd-slip[data-slip-kind="teslimat"] * { visibility: visible !important; }
-  .fnd-slip-brand { font-size: 10pt; letter-spacing: .06em; }
-  .fnd-slip-title { margin-top: 1mm; font-size: 11pt; font-weight: 700; letter-spacing: .08em; }
-  .fnd-slip-code { margin: 2mm 0 1mm; font-size: 26pt; font-weight: 800; letter-spacing: .03em; font-variant-numeric: tabular-nums; }
-  .fnd-slip-when { padding-bottom: 2mm; border-bottom: 1.5pt solid #000; font-weight: 700; }
-  .fnd-slip-items { margin: 3mm 0 0; padding: 0; list-style: none; }
-  .fnd-slip-items li { padding: 2mm 0; border-bottom: .5pt dashed #000; }
-  .fnd-slip-item { font-size: 13pt; }
-  .fnd-slip-sub { font-size: 11pt; padding-left: 4mm; }
-  .fnd-slip-label { margin-top: 3mm; font-size: 9pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-  .fnd-slip-big { font-size: 15pt; font-weight: 700; }
-  .fnd-slip-note { margin-top: 3mm; padding: 2mm; border: 1pt solid #000; font-weight: 600; }
-  .fnd-slip-foot { margin-top: 6mm; font-size: 10pt; }
-  @page { margin: 8mm; }
+  html[data-print-slip="teslimat"] .fnd-slip[data-slip-kind="teslimat"] * {
+    visibility: visible !important; color: #000 !important; box-shadow: none !important; text-shadow: none !important;
+  }
 }
+/* the slip's own layout — also used by the 57 mm PDF previews */
+.fnd-slip p { margin: 0; }
+.fnd-slip b { font-weight: 800; }
+.fnd-slip-logo { display: block; width: 34mm; height: auto; margin: 0 auto 2mm; }
+.fnd-slip-title { text-align: center; font-size: 11pt; font-weight: 800; letter-spacing: .1em; }
+.fnd-slip-center { text-align: center; }
+.fnd-slip-strong { font-weight: 800; }
+.fnd-slip-code { margin: 2mm 0 1.5mm; padding: 1.5mm 0; border-top: 1.2pt solid #000; border-bottom: 1.2pt solid #000; text-align: center; font-size: 19pt; font-weight: 900; letter-spacing: .02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.fnd-slip-row { display: flex; justify-content: space-between; gap: 2mm; }
+.fnd-slip-row > span:last-child { text-align: right; }
+.fnd-slip-row > span:first-child { flex-shrink: 0; }
+.fnd-slip-nowrap { white-space: nowrap; }
+.fnd-slip-when { margin-top: 1mm; padding: 1.5mm 0; border-bottom: 1.2pt solid #000; text-align: center; font-size: 10.5pt; font-weight: 800; }
+.fnd-slip-label { margin-top: 3mm; padding-bottom: .8mm; border-bottom: .8pt solid #000; font-size: 8.5pt; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.fnd-slip-items { margin: 0; padding: 0; list-style: none; }
+.fnd-slip-items li { padding: 1.5mm 0; border-bottom: .8pt dashed #000; }
+.fnd-slip-item { font-size: 10pt; }
+.fnd-slip-sub { padding-left: 3mm; font-size: 9pt; white-space: pre-line; }
+.fnd-slip-big { font-size: 11.5pt; font-weight: 800; }
+.fnd-slip-note { margin-top: 2.5mm; padding: 1.5mm; border: 1.2pt solid #000; white-space: pre-line; }
+.fnd-slip-total { margin-top: 1mm; padding-top: 1mm; border-top: 1.2pt solid #000; font-size: 11pt; font-weight: 900; }
+.fnd-slip-sign { margin-top: 5mm; }
+.fnd-slip-foot { margin-top: 4mm; text-align: center; font-size: 7.5pt; font-weight: 600; }
 
 /* ── image protection (ImageProtection.tsx) ──
    Images can't be selected or dragged, and iOS Safari shows no long-press

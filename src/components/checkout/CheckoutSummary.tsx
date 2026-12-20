@@ -16,6 +16,11 @@ function Lines({ items }: { items: CartItem[] }) {
           <div className="min-w-0">
             <p className="truncate font-sans text-[13px] font-medium text-espresso">{item.productName}</p>
             {item.variantLabel && <p className="font-sans text-[12px] text-taupe">{item.variantLabel}</p>}
+            {item.customization.cardMessage && (
+              <p className="whitespace-pre-line break-words font-sans text-[12px] text-taupe">
+                Kart mesajı: &ldquo;{item.customization.cardMessage}&rdquo;
+              </p>
+            )}
           </div>
           <span className="shrink-0 font-sans text-[13px] text-espresso">
             {item.quantity} × {formatTL(item.unitPrice)}

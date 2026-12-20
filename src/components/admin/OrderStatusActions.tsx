@@ -8,7 +8,8 @@ import {
   CANCEL_REASON_MIN,
   canCancelOrder,
   nextOrderStatus,
-  orderStatusLabel,
+  nextStepAction,
+  type OrderFlow,
 } from "@/lib/order-status";
 
 /**
@@ -20,10 +21,13 @@ export function OrderStatusActions({
   orderNumber,
   status,
   deliveryType,
+  flow = "short",
 }: {
   orderNumber: string;
   status: OrderStatus;
   deliveryType: "delivery" | "pickup";
+  /** "legacy" until migration 0026 is in the database (orderFlowV2Supported) */
+  flow?: OrderFlow;
 }) {
   const router = useRouter();
   const [cancelling, setCancelling] = useState(false);
@@ -32,7 +36,7 @@ export function OrderStatusActions({
   const [error, setError] = useState<string | null>(null);
 
   if (!canCancelOrder(status)) return null;
-  const next = nextOrderStatus(status, deliveryType);
+  const next = nextOrderStatus(status, deliveryType, flow);
 
   async function send(toStatus: OrderStatus, cancelReason?: string) {
     setBusy(true);
@@ -74,7 +78,7 @@ export function OrderStatusActions({
               onClick={() => send(next)}
               className="min-h-[32px] rounded-md bg-neutral-900 px-2.5 text-[12px] font-semibold text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {orderStatusLabel(next)}
+              {nextStepAction(next)}
             </button>
           )}
           <button

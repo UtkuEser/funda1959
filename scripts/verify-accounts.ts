@@ -128,7 +128,7 @@ async function partOrders() {
     customer,
     items: [{ productSlug: "test-macaron", quantity: 2 }],
     delivery: { type: "pickup", branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" },
-    paymentMethod: "pay_at_store",
+    paymentMethod: "online",
     // a browser trying to set the account itself:
     customerUserId: "11111111-1111-4111-8111-111111111111",
     customer_user_id: "11111111-1111-4111-8111-111111111111",
