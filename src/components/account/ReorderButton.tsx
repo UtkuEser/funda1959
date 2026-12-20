@@ -18,6 +18,8 @@ type Line = {
   quantity: number;
   quantityEnabled: boolean;
   customization: { message?: string; note?: string; extras: string[] };
+  /** the old order's cake writing / product note — added only when the customer ticks it */
+  previous: { message?: string; note?: string } | null;
   previousUnitPrice: number | null;
 };
 type Notice = { productName: string; variantLabel: string | null; kind: "removed" | "variant_missing"; href: string | null };
@@ -41,6 +43,7 @@ type State =
  */
 export function ReorderButton({ orderNumber }: { orderNumber: string }) {
   const [state, setState] = useState<State>({ kind: "idle" });
+  const [withTexts, setWithTexts] = useState(false);
   const { requestAdd } = useCartFlow();
   const { isResolved, openSelector } = useDelivery();
 
@@ -57,6 +60,7 @@ export function ReorderButton({ orderNumber }: { orderNumber: string }) {
         setState({ kind: "error", message: data?.error ?? "Ürünler şu an hazırlanamadı. Lütfen tekrar deneyin." });
         return;
       }
+      setWithTexts(false);
       setState({ kind: "review", lines: data.lines ?? [], notices: data.notices ?? [] });
     } catch {
       setState({ kind: "error", message: "Bağlantı kurulamadı. Lütfen tekrar deneyin." });
@@ -72,8 +76,10 @@ export function ReorderButton({ orderNumber }: { orderNumber: string }) {
     let added = 0;
     const failed: { name: string; message: string }[] = [];
     for (const l of lines) {
-      const { previousUnitPrice: _ignored, ...line } = l;
+      const { previousUnitPrice: _ignored, previous, ...rest } = l;
       void _ignored;
+      // the old texts only on the customer's choice
+      const line = withTexts && previous ? { ...rest, customization: { ...rest.customization, ...previous } } : rest;
       const r = await requestAdd({ line });
       if (r.ok) added++;
       else {
@@ -166,8 +172,8 @@ export function ReorderButton({ orderNumber }: { orderNumber: string }) {
     <div className="mt-4 rounded-lg border border-sand-light bg-cream px-4 py-3.5">
       <p className="font-sans text-[14px] font-semibold text-espresso">Tekrar sipariş</p>
       <p className="mt-1 font-sans text-[12.5px] leading-relaxed text-warm-brown">
-        Ürünler bugünkü fiyatlarıyla eklenir; sepetinizdeki ürünler korunur. Teslimat gününü ve saatini yeniden seçersiniz, siparişinizi kontrol
-        ederek tamamlarsınız.
+        Ürünler bugünkü fiyatlarıyla eklenir; stok ve teslimat yeniden kontrol edilir, sepetinizdeki ürünler korunur. Teslimat gününü ve
+        saatini yeniden seçersiniz; kart mesajı ve kişisel yazılar kendiliğinden taşınmaz.
       </p>
       {lines.length > 0 && (
         <ul className="mt-3 divide-y divide-sand-light/80">
@@ -177,6 +183,13 @@ export function ReorderButton({ orderNumber }: { orderNumber: string }) {
                 {l.productName}
                 {l.variantLabel && <span className="text-warm-brown"> · {l.variantLabel}</span>}
                 <span className="text-taupe"> · {l.quantity} adet</span>
+                {l.previous && (
+                  <span className="block font-sans text-[12px] text-taupe">
+                    {l.previous.message && <>Önceki pasta yazısı: “{l.previous.message}”</>}
+                    {l.previous.message && l.previous.note && " · "}
+                    {l.previous.note && <>Önceki ürün notu: “{l.previous.note}”</>}
+                  </span>
+                )}
                 {l.previousUnitPrice !== null && (
                   <span className="block font-sans text-[12px] text-chocolate-light">
                     Fiyat değişti: {formatTL(l.previousUnitPrice)} → {formatTL(l.unitPrice)}
@@ -187,6 +200,21 @@ export function ReorderButton({ orderNumber }: { orderNumber: string }) {
             </li>
           ))}
         </ul>
+      )}
+      {lines.some((l) => l.previous) && (
+        <label className="mt-3 flex cursor-pointer items-start gap-2.5 font-sans text-[13px] leading-snug text-espresso">
+          <input
+            type="checkbox"
+            checked={withTexts}
+            disabled={adding}
+            onChange={(e) => setWithTexts(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-burgundy"
+          />
+          <span>
+            Önceki pasta yazısı ve ürün notlarını da ekle
+            <span className="block text-[12px] text-taupe">İşaretlemezseniz bu yazılar eklenmez; sepette yeniden yazabilirsiniz.</span>
+          </span>
+        </label>
       )}
       {noticeList}
       <div className="mt-3 flex flex-wrap items-center gap-2">

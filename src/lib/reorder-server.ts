@@ -12,7 +12,10 @@
  *     sold is reported, never swapped for another;
  *   - the price is today's (the cart and checkout charge it); a change is
  *     reported with the price paid;
- *   - personalisation (cake message, note, extras) is carried over as ordered.
+ *   - the extras still offered are carried over; personal texts (cake writing,
+ *     product note) are not: they are returned apart as `previous`, and the
+ *     customer adds them back only by choosing to (a card message is never
+ *     carried — it belonged to that occasion).
  * Stock and the branch's day are checked when each line is added (the cart
  * flow's availability check), and again at checkout.
  */
@@ -44,6 +47,8 @@ export type ReorderLine = {
   quantity: number;
   quantityEnabled: boolean;
   customization: CartCustomization;
+  /** the old order's personal texts, offered — never added — again */
+  previous: { message?: string; note?: string } | null;
   /** the unit price on the old order, when it differs from today's */
   previousUnitPrice: number | null;
 };
@@ -133,11 +138,16 @@ export async function planReorder(order: AccountOrder): Promise<{ lines: Reorder
       quantity: detail.quantityEnabled ? item.quantity : 1,
       quantityEnabled: detail.quantityEnabled,
       customization: {
-        ...(item.cakeMessage && detail.customizable ? { message: item.cakeMessage } : {}),
-        ...(item.note ? { note: item.note } : {}),
         // under their current names, and only those the product still offers ("Hediye Notu" is gone)
         extras: currentExtras(item.extras).filter((x) => detail.extraOptions.includes(x)),
       },
+      previous:
+        (item.cakeMessage && detail.customizable) || item.note
+          ? {
+              ...(item.cakeMessage && detail.customizable ? { message: item.cakeMessage } : {}),
+              ...(item.note ? { note: item.note } : {}),
+            }
+          : null,
       previousUnitPrice: paid !== null && Math.abs(paid - unitPrice) >= 0.01 ? paid : null,
     });
   }
