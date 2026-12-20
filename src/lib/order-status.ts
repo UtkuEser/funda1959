@@ -1,7 +1,7 @@
 import type { OrderStatus } from "./order";
 
 const LABELS: Record<OrderStatus, string> = {
-  new: "Sipariş Alındı",
+  new: "Bekliyor",
   confirmed: "Onaylandı",
   preparing: "Hazırlanıyor",
   ready: "Teslime Hazır",
@@ -32,22 +32,26 @@ export const STATUS_TONE_CLASS: Record<StatusTone, string> = {
 };
 
 /*
- * The order flow (2026-12): Sipariş Alındı → Onaylandı → Yolda → Teslim
+ * The order flow (2026-12 revize): Bekliyor → Onaylandı → Yolda → Teslim
  * Edildi; a pickup order has no "Yolda". "Hazırlanıyor" and "Teslime Hazır"
- * are no longer steps of their own: an order still in one of them (from
- * before) reads as "Onaylandı" on the customer's timeline and moves on from
- * there in one click. Their labels stay for the records that carry them.
+ * are not part of the flow: an order still recorded in one of them (from
+ * before) is shown as "Onaylandı" — to the customer and in the panel alike —
+ * and moves on from there in one click. Their labels stay for the records.
+ * Only the current status is shown; the history stays in the database.
  */
-export const DELIVERY_TIMELINE: OrderStatus[] = ["new", "confirmed", "out_for_delivery", "delivered"];
-export const PICKUP_TIMELINE: OrderStatus[] = ["new", "confirmed", "delivered"];
 
 /** the former long flow — what update_order_status allows until migration 0026 */
-export const LEGACY_DELIVERY_TIMELINE: OrderStatus[] = ["new", "confirmed", "preparing", "ready", "out_for_delivery", "delivered"];
-export const LEGACY_PICKUP_TIMELINE: OrderStatus[] = ["new", "confirmed", "preparing", "ready", "delivered"];
+const LEGACY_DELIVERY_FLOW: OrderStatus[] = ["new", "confirmed", "preparing", "ready", "out_for_delivery", "delivered"];
+const LEGACY_PICKUP_FLOW: OrderStatus[] = ["new", "confirmed", "preparing", "ready", "delivered"];
 
-/** the step of the short flow a status is shown at (preparing / ready -> confirmed) */
+/** the status of the short flow a record is shown as (preparing / ready -> confirmed) */
 export function timelineStatus(status: OrderStatus): OrderStatus {
   return status === "preparing" || status === "ready" ? "confirmed" : status;
+}
+
+/** the label customers and staff both see for an order's status */
+export function displayStatusLabel(status: OrderStatus): string {
+  return orderStatusLabel(timelineStatus(status));
 }
 
 /** Statuses that count as "still in progress" (the former in-between ones too). */
@@ -66,23 +70,15 @@ export const ACTIVE_STATUSES: OrderStatus[] = [
  * the DB function; these copies drive the panel and the local in-memory
  * store.
  *
- * "short" is the 2026-12 flow (migration 0026); "legacy" is the one the
- * database allows before 0026, so the panel never offers a step the
- * database would refuse.
+ * The panel offers only the short flow. "legacy" names a database without
+ * migration 0026, whose update_order_status still walks Hazırlanıyor →
+ * Teslime Hazır: there a short step it would refuse is shown, but locked
+ * (stepAllowed), never as if it worked.
  */
 export type OrderFlow = "short" | "legacy";
 
-/** The single next step; null once delivered or cancelled. */
-export function nextOrderStatus(
-  status: OrderStatus,
-  deliveryType: "delivery" | "pickup",
-  flow: OrderFlow = "short",
-): OrderStatus | null {
-  if (flow === "legacy") {
-    const timeline = deliveryType === "pickup" ? LEGACY_PICKUP_TIMELINE : LEGACY_DELIVERY_TIMELINE;
-    const i = timeline.indexOf(status);
-    return i >= 0 && i < timeline.length - 1 ? timeline[i + 1] : null;
-  }
+/** The single next step of the short flow; null once delivered or cancelled. */
+export function nextOrderStatus(status: OrderStatus, deliveryType: "delivery" | "pickup"): OrderStatus | null {
   switch (status) {
     case "new":
       return "confirmed";
@@ -95,6 +91,19 @@ export function nextOrderStatus(
     default:
       return null;
   }
+}
+
+/** Does the connected database accept this step? Before 0026 only the long flow's own steps. */
+export function stepAllowed(
+  status: OrderStatus,
+  next: OrderStatus,
+  deliveryType: "delivery" | "pickup",
+  flow: OrderFlow,
+): boolean {
+  if (flow === "short") return true;
+  const legacy = deliveryType === "pickup" ? LEGACY_PICKUP_FLOW : LEGACY_DELIVERY_FLOW;
+  const i = legacy.indexOf(status);
+  return i >= 0 && legacy[i + 1] === next;
 }
 
 /** the admin button for the next step — a verb, so it reads as an action */

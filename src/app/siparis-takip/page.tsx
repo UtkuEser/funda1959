@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Container } from "@/components/shared/Container";
-import { OrderTimeline } from "@/components/account/OrderTimeline";
+import { OrderStatusHero } from "@/components/account/OrderStatusHero";
 import { getPublicOrder } from "@/lib/orders";
 import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { OrderCode } from "@/components/shared/OrderCode";
@@ -104,8 +104,8 @@ export default async function OrderTrackingPage({ searchParams }: Props) {
 
           <div className="mt-8">
             <h2 className="font-serif text-[18px] font-medium text-burgundy">Sipariş Durumu</h2>
-            <div className="mt-4">
-              <OrderTimeline status={summary.status} deliveryType={summary.deliveryType} />
+            <div className="mt-4 rounded-xl border border-sand-light bg-cream-light">
+              <OrderStatusHero status={summary.status} deliveryType={summary.deliveryType} />
             </div>
           </div>
 

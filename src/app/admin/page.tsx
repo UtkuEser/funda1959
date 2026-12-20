@@ -33,7 +33,7 @@ import {
 import { refreshProductPrices } from "@/lib/pricing/prices-server";
 import { ProductPricesTable, type ProductPriceProduct } from "@/components/admin/ProductPricesTable";
 import { getOrderRepository, type OrderPage, type StoredOrder } from "@/lib/orders";
-import { orderStatusLabel, type OrderFlow } from "@/lib/order-status";
+import { displayStatusLabel, type OrderFlow } from "@/lib/order-status";
 import { OrderStatusActions } from "@/components/admin/OrderStatusActions";
 import { AdminOrderDetail } from "@/components/admin/AdminOrderDetail";
 import { canonicalOrderCode } from "@/lib/orders/order-code";
@@ -277,7 +277,7 @@ async function OverviewSection({ scope, date }: { scope: AdminScope; date: strin
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label="Bugün Teslimat" value={todayTotal ?? "—"} />
-        <Metric label="Yeni" value={count("new")} />
+        <Metric label="Bekliyor" value={count("new")} />
         {/* the short flow: an order still in a former in-between step counts as approved */}
         <Metric label="Onaylandı" value={latest ? Number(count("confirmed")) + Number(count("preparing")) + Number(count("ready")) : "—"} />
         <Metric label="Yolda" value={count("out_for_delivery")} />
@@ -311,7 +311,7 @@ async function OverviewSection({ scope, date }: { scope: AdminScope; date: strin
                     <Td>{dayTime(o.createdAt)}</Td>
                     <Td>{getBranch(o.branchId)?.name.replace("Funda 1959 ", "") ?? "—"}</Td>
                     <Td>{formatTL(o.total)}</Td>
-                    <Td><Badge>{orderStatusLabel(o.orderStatus)}</Badge></Td>
+                    <Td><Badge>{displayStatusLabel(o.orderStatus)}</Badge></Td>
                   </Row>
                 ))}
               </tbody>
@@ -544,7 +544,7 @@ async function OrdersSection({
                       <p className="text-[11.5px] text-neutral-500">{paymentStatusText(o)}</p>
                     </Td>
                     <Td>
-                      <Badge strong>{orderStatusLabel(o.orderStatus)}</Badge>
+                      <Badge strong>{displayStatusLabel(o.orderStatus)}</Badge>
                       {o.cancellation && <p className="mt-1 max-w-[200px] text-[11.5px] text-neutral-500">Gerekçe: {o.cancellation.reason}</p>}
                     </Td>
                     <Td>
@@ -567,7 +567,7 @@ async function OrdersSection({
                   <Link href={adminOrderHref(o.orderNumber)} className="text-[16px] font-bold tabular-nums underline underline-offset-2">
                     {o.orderNumber}
                   </Link>
-                  <Badge strong>{orderStatusLabel(o.orderStatus)}</Badge>
+                  <Badge strong>{displayStatusLabel(o.orderStatus)}</Badge>
                   {o.isDemo && <Badge>Demo</Badge>}
                 </span>
                 <span className="text-[14px] font-semibold tabular-nums">{formatTL(o.total)}</span>

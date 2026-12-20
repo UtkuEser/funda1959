@@ -16,7 +16,7 @@ import { resolveZone } from "@/lib/delivery/zones";
 import { allCatalogProducts, getProductDetail } from "@/lib/data";
 import { installTestCatalog } from "./test-catalog";
 import { storedCardMessage } from "@/lib/birthday-card";
-import { nextOrderStatus } from "@/lib/order-status";
+import { nextOrderStatus, stepAllowed } from "@/lib/order-status";
 import { requireTestEnvironmentForWrites } from "./test-environment-guard";
 import { installMemoryFeeStore } from "./test-fee-store";
 import { installMemoryPriceStore } from "./test-price-store";
@@ -420,9 +420,9 @@ async function main() {
     check(`old '${status}' (${type}) -> ${next} in one click, history kept`, moved.ok && moved.order.orderStatus === next && moved.order.statusHistory.length === 2 && moved.order.statusHistory[0].toStatus === status);
   }
 
-  // the panel's long flow until migration 0026 is in the database
-  check("legacy flow (before 0026): confirmed -> preparing", nextOrderStatus("confirmed", "delivery", "legacy") === "preparing");
-  check("legacy flow: ready -> out_for_delivery / pickup ready -> delivered", nextOrderStatus("ready", "delivery", "legacy") === "out_for_delivery" && nextOrderStatus("ready", "pickup", "legacy") === "delivered");
+  // before migration 0026 the database walks the long flow: the panel locks the short steps it would refuse
+  check("before 0026: Onayla allowed, confirmed -> Yolda / Teslim Edildi locked", stepAllowed("new", "confirmed", "delivery", "legacy") && !stepAllowed("confirmed", "out_for_delivery", "delivery", "legacy") && !stepAllowed("confirmed", "delivered", "pickup", "legacy") && !stepAllowed("preparing", "out_for_delivery", "delivery", "legacy"));
+  check("before 0026: old ready -> Yolda / pickup -> Teslim Edildi still allowed; after 0026 every short step", stepAllowed("ready", "out_for_delivery", "delivery", "legacy") && stepAllowed("ready", "delivered", "pickup", "legacy") && stepAllowed("out_for_delivery", "delivered", "delivery", "legacy") && stepAllowed("confirmed", "out_for_delivery", "delivery", "short"));
   check("short flow: confirmed -> out_for_delivery / pickup -> delivered", nextOrderStatus("confirmed", "delivery") === "out_for_delivery" && nextOrderStatus("confirmed", "pickup") === "delivered");
   check("short flow: nothing after delivered / cancelled", nextOrderStatus("delivered", "delivery") === null && nextOrderStatus("cancelled", "pickup") === null);
 

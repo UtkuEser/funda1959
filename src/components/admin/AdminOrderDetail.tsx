@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { StoredOrder } from "@/lib/orders";
 import { getBranch } from "@/lib/branch";
-import { orderStatusLabel, type OrderFlow } from "@/lib/order-status";
+import { displayStatusLabel, type OrderFlow } from "@/lib/order-status";
 import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { dayTime } from "@/lib/admin/format";
 import {
@@ -25,8 +25,8 @@ import { DeliverySlip, PreparationSlip } from "./OrderSlips";
  * One order as the branch prepares and hands it over: the delivery first
  * (day, time, address with call / copy / map), then every line with its
  * size, extras, cake writing and card message, the notes, the people, the
- * money and the history. The two 57 mm slips are on the page too, hidden on
- * screen. Server-safe; the caller checked that this account may see it.
+ * money and the current status (the history stays in the database). The two
+ * 57 mm slips are on the page too, hidden on screen. Server-safe; the caller checked that this account may see it.
  */
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -92,7 +92,7 @@ export function AdminOrderDetail({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="font-sans! text-[24px] font-semibold tabular-nums tracking-[0.01em] text-neutral-900">{o.orderNumber}</h1>
           <CopyButton text={o.orderNumber} label="Kodu kopyala" />
-          <Badge strong>{orderStatusLabel(o.orderStatus)}</Badge>
+          <Badge strong>{displayStatusLabel(o.orderStatus)}</Badge>
           {o.isDemo && <Badge>Demo</Badge>}
           {o.recipient && <Badge strong>Başkasına gönderiliyor</Badge>}
         </div>
@@ -102,6 +102,13 @@ export function AdminOrderDetail({
         <p className="mt-0.5 text-[13px] text-neutral-600">
           {branch?.name ?? "Şube yok"} · {isDelivery ? "Adrese teslim" : "Mağazadan teslim"} · oluşturma {dayTime(o.createdAt)}
         </p>
+        {/* only the current status is shown; the history stays in the database */}
+        {o.orderStatus === "cancelled" && o.cancellation && (
+          <p className="mt-2 text-[13px] text-neutral-700">
+            <span className="font-semibold text-neutral-900">İptal gerekçesi:</span> {o.cancellation.reason}
+            <span className="text-neutral-500"> · {o.cancellation.by} · {dayTime(o.cancellation.at)}</span>
+          </p>
+        )}
         <div className="mt-3">
           <OrderStatusActions orderNumber={o.orderNumber} status={o.orderStatus} deliveryType={o.fulfillmentType} flow={flow} />
         </div>
@@ -186,26 +193,6 @@ export function AdminOrderDetail({
               </dl>
             </Panel>
           )}
-
-          <Panel title="Durum Geçmişi">
-            {o.statusHistory.length === 0 ? (
-              <p className="px-4 py-3 text-[13px] text-neutral-500">Henüz durum değişikliği yok.</p>
-            ) : (
-              <ol className="divide-y divide-neutral-100">
-                {o.statusHistory.map((e, n) => (
-                  <li key={n} className="flex flex-wrap justify-between gap-2 px-4 py-2.5 text-[13px]">
-                    <span>
-                      {orderStatusLabel(e.fromStatus)} → <span className="font-semibold">{orderStatusLabel(e.toStatus)}</span>
-                      {e.reason && <span className="text-neutral-600"> · Gerekçe: {e.reason}</span>}
-                    </span>
-                    <span className="text-neutral-500">
-                      {e.actorName} · {dayTime(e.at)}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Panel>
         </div>
 
         <div className="space-y-4">

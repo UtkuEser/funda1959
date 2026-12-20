@@ -9,13 +9,17 @@ import {
   canCancelOrder,
   nextOrderStatus,
   nextStepAction,
+  stepAllowed,
   type OrderFlow,
 } from "@/lib/order-status";
 
 /**
- * Row actions for the admin order list: one step forward, or cancel with a
- * reason. The server decides whether this account may touch the order
- * (api/admin/orders); the buttons only offer what the order's status allows.
+ * Order actions in the panel: the one next step of Bekliyor → Onaylandı →
+ * Yolda → Teslim Edildi, or cancel with a reason. Nothing for a delivered or
+ * cancelled order. The server decides whether this account may touch the
+ * order (api/admin/orders). Until migration 0026 the database refuses
+ * Onaylandı → Yolda / Teslim Edildi: that button is shown locked, with the
+ * reason, never as if it worked.
  */
 export function OrderStatusActions({
   orderNumber,
@@ -36,7 +40,8 @@ export function OrderStatusActions({
   const [error, setError] = useState<string | null>(null);
 
   if (!canCancelOrder(status)) return null;
-  const next = nextOrderStatus(status, deliveryType, flow);
+  const next = nextOrderStatus(status, deliveryType);
+  const allowed = next ? stepAllowed(status, next, deliveryType, flow) : false;
 
   async function send(toStatus: OrderStatus, cancelReason?: string) {
     setBusy(true);
@@ -74,7 +79,8 @@ export function OrderStatusActions({
           {next && (
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !allowed}
+              aria-describedby={allowed ? undefined : `step-locked-${orderNumber}`}
               onClick={() => send(next)}
               className="min-h-[32px] rounded-md bg-neutral-900 px-2.5 text-[12px] font-semibold text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -126,6 +132,11 @@ export function OrderStatusActions({
             </button>
           </div>
         </div>
+      )}
+      {next && !allowed && !cancelling && (
+        <p id={`step-locked-${orderNumber}`} className="max-w-[260px] text-[11.5px] leading-snug text-neutral-600">
+          Bu adım, veritabanı güncellemesi (0026) uygulandığında açılır.
+        </p>
       )}
       {error && (
         <p role="alert" className="text-[11.5px] text-neutral-900">

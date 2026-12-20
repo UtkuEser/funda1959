@@ -48,7 +48,8 @@ export async function PATCH(request: Request) {
 
   const orderNumber = typeof body.orderNumber === "string" ? body.orderNumber.trim() : "";
   const toStatus = STATUSES.find((s) => s === body.toStatus);
-  if (!orderNumber || orderNumber.length > 40 || !toStatus || toStatus === "new") {
+  // the flow is Bekliyor → Onaylandı → Yolda → Teslim Edildi: Hazırlanıyor / Teslime Hazır are never a step to move to
+  if (!orderNumber || orderNumber.length > 40 || !toStatus || toStatus === "new" || toStatus === "preparing" || toStatus === "ready") {
     return NextResponse.json({ error: "Geçersiz istek." }, { status: 400 });
   }
 

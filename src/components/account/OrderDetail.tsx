@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { AccountOrder } from "@/lib/account-service";
 import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { StatusBadge } from "./StatusBadge";
-import { OrderTimeline } from "./OrderTimeline";
+import { OrderStatusHero } from "./OrderStatusHero";
 import { ReorderButton } from "./ReorderButton";
 import { OrderCode } from "@/components/shared/OrderCode";
 import { PAYMENT_METHOD_LABEL, type PaymentStatus } from "@/lib/order";
@@ -93,7 +93,7 @@ export function OrderDetail({ order }: { order: AccountOrder }) {
       <div className="mt-6 space-y-6">
         {/* B — progress */}
         <Section title="Sipariş Durumu">
-          <OrderTimeline status={order.status} deliveryType={order.deliveryType} placedAt={order.placedAt} events={order.statusEvents} />
+          <OrderStatusHero status={order.status} deliveryType={order.deliveryType} />
           {order.status === "cancelled" && order.cancelReason && (
             <p className="mt-3 font-sans text-[13.5px] leading-relaxed text-warm-brown">
               <span className="font-semibold text-espresso">İptal gerekçesi:</span> {order.cancelReason}

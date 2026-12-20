@@ -15,7 +15,7 @@ import { randomInt } from "node:crypto";
 import type { CheckoutAddress, OrderInvoice, OrderStatus, OrderSummary, PaymentMethod, PaymentStatus, SalesChannel } from "../order";
 import { getBranch } from "../branch";
 import { newOrderCode, orderCodeMatches, type OrderCodeState } from "./order-code";
-import { CANCEL_REASON_MIN, canCancelOrder, nextOrderStatus, type OrderFlow } from "../order-status";
+import { CANCEL_REASON_MIN, canCancelOrder, nextOrderStatus } from "../order-status";
 
 export type StoredOrderItem = {
   productId: string;
@@ -172,14 +172,14 @@ const nowISO = () => new Date().toISOString();
  * (0026: the short flow; an order left in Hazırlanıyor / Teslime Hazır moves
  * on to Yolda or Teslim Edildi).
  */
-export function checkStatusChange(order: StoredOrder | null, req: StatusChangeRequest, flow: OrderFlow = "short"): StatusChangeError | null {
+export function checkStatusChange(order: StoredOrder | null, req: StatusChangeRequest): StatusChangeError | null {
   if (!order) return "NOT_FOUND";
   if (req.branchIds && !(order.branchId && req.branchIds.includes(order.branchId))) return "FORBIDDEN";
   if (!canCancelOrder(order.orderStatus)) return "ORDER_CLOSED";
   if (req.toStatus === "cancelled") {
     return (req.reason?.trim().length ?? 0) >= CANCEL_REASON_MIN ? null : "REASON_REQUIRED";
   }
-  return req.toStatus === nextOrderStatus(order.orderStatus, order.fulfillmentType, flow) ? null : "INVALID_TRANSITION";
+  return req.toStatus === nextOrderStatus(order.orderStatus, order.fulfillmentType) ? null : "INVALID_TRANSITION";
 }
 
 /**
