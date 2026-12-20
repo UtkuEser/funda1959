@@ -56,7 +56,7 @@ export function itemDetails(i: Item): { label: string; text: string }[] {
   if (extras.length > 0) out.push({ label: "Ek", text: extras.join(", ") });
   if (i.cakeMessage) out.push({ label: "Pasta yazısı", text: `“${i.cakeMessage}”` });
   if (i.cardMessage) out.push({ label: "Kart mesajı", text: `“${i.cardMessage}”` });
-  if (i.note) out.push({ label: "Not", text: i.note });
+  if (i.note) out.push({ label: "Ürün notu", text: i.note });
   return out;
 }
 

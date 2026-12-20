@@ -121,6 +121,18 @@ export function addToCart(input: Omit<CartItem, "id">): void {
   write([...read(), item]);
 }
 
+/**
+ * Sepette "Düzenle" (2026-12-20): the edited line keeps its id and its place
+ * in the cart — no second line is made. Lines that only look alike (same
+ * product, another size, card message or writing) are never merged.
+ */
+export function replaceItem(id: string, next: Omit<CartItem, "id">): boolean {
+  const items = read();
+  if (!items.some((i) => i.id === id)) return false;
+  write(items.map((i) => (i.id === id ? { ...next, id } : i)));
+  return true;
+}
+
 export function updateQuantity(id: string, quantity: number): void {
   const q = Math.max(1, Math.min(20, Math.round(quantity)));
   write(read().map((i) => (i.id === id ? { ...i, quantity: q } : i)));

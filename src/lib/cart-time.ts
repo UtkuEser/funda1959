@@ -75,9 +75,10 @@ async function checkAt(context: DeliveryContext, items: CartItem[], line: NewLin
 const worksAt = (res: CartAvailabilityResult | null, time: DeliveryTime) =>
   Boolean(res?.available && res.requestedDate === time.date && res.branchId);
 
-export async function checkTimeFit(input: { line: NewLine; context: DeliveryContext; chosen: DeliveryTime }): Promise<TimeFit> {
+export async function checkTimeFit(input: { line: NewLine; context: DeliveryContext; chosen: DeliveryTime; exceptId?: string }): Promise<TimeFit> {
   const { line, context, chosen } = input;
-  const items = getCart();
+  // a line being edited is checked as its new self: the rest of the cart + the edited line
+  const items = getCart().filter((i) => i.id !== input.exceptId);
 
   if (!timeStillOpen(chosen)) {
     return { kind: "error", message: "Seçtiğiniz teslimat saati geçti; lütfen yeni bir gün ve saat seçin." };

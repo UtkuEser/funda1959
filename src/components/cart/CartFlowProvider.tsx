@@ -16,7 +16,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { addToCart, getCart, type CartItem } from "@/lib/cart";
+import { addToCart, getCart, replaceItem, type CartItem } from "@/lib/cart";
 import { keepCartFulfillment, stampCartFulfillment, toCartDeliveryType } from "@/lib/cart-fulfillment";
 import { checkTimeFit, openCartTime, sameTime, type DeliveryTime, type NewLine, type TimeFit } from "@/lib/cart-time";
 import { useDelivery } from "@/lib/delivery/context";
@@ -30,8 +30,11 @@ export type LineInput = Omit<CartItem, "id" | "deliveryType" | "deliveryDate" | 
 export type AddResult = { ok: true } | { ok: false; message?: string };
 
 type Api = {
-  /** add a line through the delivery-time flow; resolves once added, refused or cancelled */
-  requestAdd: (input: { line: LineInput; time?: DeliveryTime | null }) => Promise<AddResult>;
+  /**
+   * add a line through the delivery-time flow; resolves once added, refused or cancelled.
+   * `replaceId` (sepette "Düzenle"): the same checks, then that line is updated in place — no second line.
+   */
+  requestAdd: (input: { line: LineInput; time?: DeliveryTime | null; replaceId?: string }) => Promise<AddResult>;
   openMiniCart: () => void;
   closeMiniCart: () => void;
   /** the customer changes the whole order's method / place / day + window (mini cart, checkout) */
@@ -61,28 +64,37 @@ export function CartFlowProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const commit = useCallback((line: LineInput, time: DeliveryTime, branchId: string, moveAll: boolean) => {
+  const commit = useCallback((line: LineInput, time: DeliveryTime, branchId: string, moveAll: boolean, replaceId?: string): boolean => {
     const { context, rememberTime } = live.current;
     const stamp = { branchId, deliveryType: context.fulfillmentType, date: time.date, slotLabel: time.slotLabel };
-    if (getCart().length > 0) {
+    const old = replaceId ? getCart().find((i) => i.id === replaceId) : undefined;
+    if (replaceId && !old) return false;
+    if (getCart().some((i) => i.id !== replaceId)) {
       // the customer agreed to move the order: every line goes out at the new time; otherwise only the branch / type are stamped
       if (moveAll) stampCartFulfillment(stamp);
       else keepCartFulfillment(stamp);
     }
-    addToCart({
+    const next = {
       ...line,
       deliveryType: toCartDeliveryType(context.fulfillmentType),
       deliveryDate: time.date,
       deliveryTime: time.slotLabel,
       branch: branchId,
-      addedAt: Date.now(),
-    });
+      addedAt: old?.addedAt ?? Date.now(),
+    };
+    if (replaceId) {
+      if (!replaceItem(replaceId, next)) return false;
+    } else addToCart(next);
     rememberTime(time.date, time.slotLabel);
-    setMiniOpen(true);
+    // an edit goes back to the cart page (the caller); an add opens the mini cart
+    if (!replaceId) setMiniOpen(true);
+    return true;
   }, []);
 
   const requestAdd = useCallback<Api["requestAdd"]>(
-    async ({ line, time: given }) => {
+    async ({ line, time: given, replaceId }) => {
+      const lost = { ok: false as const, message: "Düzenlediğiniz ürün sepetinizde bulunamadı; sepet sayfasından tekrar deneyin." };
+      const saveLabel = replaceId ? "Bu Zamanla Kaydet" : "Bu Zamanla Sepete Ekle";
       if (busy.current) return { ok: false };
       const { isResolved, openSelector, chosenTime } = live.current;
       if (!isResolved) {
@@ -92,23 +104,23 @@ export function CartFlowProvider({ children }: { children: ReactNode }) {
       busy.current = true;
       try {
         const newLine = toNewLine(line);
-        let time: DeliveryTime | null = given ?? openCartTime() ?? (chosenTime ? { date: chosenTime.date, slotLabel: chosenTime.slotLabel } : null);
+        const others = replaceId ? getCart().filter((i) => i.id !== replaceId) : undefined;
+        let time: DeliveryTime | null = given ?? openCartTime(others) ?? (chosenTime ? { date: chosenTime.date, slotLabel: chosenTime.slotLabel } : null);
         if (!time) {
           time = await pickTime({
             line: newLine,
             title: "Teslimat zamanı seçin",
             lead: `${line.productName} için teslimat gününü ve saatini seçin. Seçiminiz sonraki ürünlerde de kullanılır.`,
-            confirmLabel: "Bu Zamanla Sepete Ekle",
+            confirmLabel: saveLabel,
             initial: null,
           });
           if (!time) return { ok: false };
         }
         for (let round = 0; round < 3; round += 1) {
-          const fit = await checkTimeFit({ line: newLine, context: live.current.context, chosen: time });
+          const fit = await checkTimeFit({ line: newLine, context: live.current.context, chosen: time, exceptId: replaceId });
           if (fit.kind === "error") return { ok: false, message: fit.message };
           if (fit.kind === "fits") {
-            commit(line, fit.time, fit.branchId, false);
-            return { ok: true };
+            return commit(line, fit.time, fit.branchId, false, replaceId) ? { ok: true } : lost;
           }
           const choice = await new Promise<ConflictChoice>((resolve) => setConflict({ fit, productName: line.productName, resolve }));
           if (!choice) return { ok: false };
@@ -117,7 +129,7 @@ export function CartFlowProvider({ children }: { children: ReactNode }) {
               line: newLine,
               title: "Teslimat zamanı seçin",
               lead: "Yalnızca siparişinizin tamamının birlikte gönderilebileceği saatler seçilebilir.",
-              confirmLabel: "Bu Zamanla Sepete Ekle",
+              confirmLabel: saveLabel,
               initial: time,
             });
             if (!picked) return { ok: false };
@@ -127,8 +139,7 @@ export function CartFlowProvider({ children }: { children: ReactNode }) {
           // the chosen option was checked for the whole order a moment ago; a time that is not the
           // cart's own moves every line, with the customer's consent given just now
           if (!fit.branchId) return { ok: false, message: "Uygunluk kontrol edilemedi. Lütfen tekrar deneyin." };
-          commit(line, choice.time, fit.branchId, choice.moveAll && !sameTime(choice.time, fit.cartTime));
-          return { ok: true };
+          return commit(line, choice.time, fit.branchId, choice.moveAll && !sameTime(choice.time, fit.cartTime), replaceId) ? { ok: true } : lost;
         }
         return { ok: false, message: "Teslimat zamanı belirlenemedi. Lütfen tekrar deneyin." };
       } finally {

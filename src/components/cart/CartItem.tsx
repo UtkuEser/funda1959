@@ -120,11 +120,12 @@ function CardMessageEditor({ id, value }: { id: string; value: string }) {
   );
 }
 
-function Actions({ slug, onRemove }: { slug: string; onRemove: () => void }) {
+/** "Düzenle" opens the product page with this line's choices; saving there updates this same line */
+function Actions({ slug, lineId, onRemove }: { slug: string; lineId: string; onRemove: () => void }) {
   return (
     <div className="flex items-center gap-3 font-sans text-[13px]">
       <Link
-        href={`/urunler/${slug}`}
+        href={`/urunler/${slug}?duzenle=${encodeURIComponent(lineId)}`}
         className="font-semibold text-burgundy transition-colors hover:text-chocolate-light"
       >
         Düzenle
@@ -159,7 +160,7 @@ export function CartItemRow({
   // delivery type (+ store for pickup); the date/slot line is rendered below in the product-page format
   const delivery = deliverySummary({ ...item, deliveryDate: null, deliveryTime: null });
   const earliest = deliveryLabel(verdict);
-  const { message, note, extras, cardMessage } = item.customization;
+  const { message, note, extras = [], cardMessage } = item.customization ?? {};
   // the editor shows for a Pastalar line with "Kutlama Kartı" ticked (or one that already carries a message)
   const cardOn = extras.includes(CARD_OPTION) && (cardMessageCategoryName(item.categoryName) || Boolean(cardMessage));
 
@@ -226,7 +227,7 @@ export function CartItemRow({
               </p>
             )}
             {extras && extras.length > 0 && <p>Ek: {extras.join(", ")}</p>}
-            {note && <p className="text-taupe">Not: {note}</p>}
+            {note && <p className="text-taupe">Ürün notu: {note}</p>}
           </div>
         )}
         {cardOn && <CardMessageEditor id={item.id} value={cardMessage ?? ""} />}
@@ -249,7 +250,7 @@ export function CartItemRow({
           ) : (
             <span className="font-sans text-[13px] text-taupe">Adet: {item.quantity}</span>
           )}
-          <Actions slug={item.slug} onRemove={onRemove} />
+          <Actions slug={item.slug} lineId={item.id} onRemove={onRemove} />
         </div>
 
         {/* Controls — mobile */}
@@ -260,7 +261,7 @@ export function CartItemRow({
             <span className="font-sans text-[13px] text-taupe">Adet: {item.quantity}</span>
           )}
           <span className="font-sans text-[14px] font-semibold text-burgundy">{formatTL(total)}</span>
-          <Actions slug={item.slug} onRemove={onRemove} />
+          <Actions slug={item.slug} lineId={item.id} onRemove={onRemove} />
         </div>
       </div>
     </div>

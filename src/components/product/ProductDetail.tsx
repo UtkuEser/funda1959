@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Container } from "@/components/shared/Container";
 import { ProductCardGrid } from "@/components/catalog/ProductCardGrid";
@@ -10,6 +11,7 @@ import { formatTL } from "@/lib/cart-utils";
 import { oldPriceShown, productMainCategory, type ProductDetail as ProductDetailType } from "@/lib/data";
 import { useDelivery } from "@/lib/delivery/context";
 import { cartHasBranchConflict } from "@/lib/cart-fulfillment";
+import { getCart } from "@/lib/cart";
 import { earliestLabel } from "@/lib/delivery/labels";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { ProductFulfillment, type FulfillmentSelection } from "./ProductFulfillment";
@@ -17,7 +19,7 @@ import { ProductAllergenSection } from "./ProductAllergenSection";
 import { ProductMarks } from "@/components/catalog/ProductMarks";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
-import { CARD_OPTION, CARD_MESSAGE_MAX, cardMessageCategory, cardMessageLength, normalizeCardMessage } from "@/lib/birthday-card";
+import { CARD_OPTION, CARD_MESSAGE_MAX, cardMessageCategory, cardMessageLength, currentExtras, normalizeCardMessage } from "@/lib/birthday-card";
 
 const VARIANT_TITLE: Record<string, string> = {
   serving: "Boyut Seçin",
@@ -41,8 +43,9 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const hasVariants = product.variants.length > 0;
   const showCakeFields = product.variantKind === "serving" || product.customizable;
 
-  const { context: deliveryContext, isResolved, openSelector } = useDelivery();
+  const { context: deliveryContext, isResolved, openSelector, rememberTime } = useDelivery();
   const { requestAdd } = useCartFlow();
+  const router = useRouter();
 
   const [activeImage, setActiveImage] = useState(0);
   // a product sold only by weight opens with 500 g chosen (its first option); any other waits for a choice.
@@ -58,6 +61,35 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const uid = useId();
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
+  // sepette "Düzenle" (2026-12-20): /urunler/<slug>?duzenle=<line id> opens the page with that
+  // line's choices; saving updates the same line (no second one), "Vazgeç" leaves the cart as it was
+  const [editing, setEditing] = useState<{ id: string } | "missing" | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("duzenle");
+    if (!id) return;
+    const line = getCart().find((i) => i.id === id && i.slug === product.slug);
+    // the URL is read once on arrival — a cart line is outside React state, so this is an external sync
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (!line) {
+      setEditing("missing");
+      return;
+    }
+    setEditing({ id });
+    if (line.selectedVariant && product.variants.some((v) => v.id === line.selectedVariant)) {
+      setVariantChoice({ productId: product.id, id: line.selectedVariant });
+    }
+    setMessage(line.customization.message ?? "");
+    setNote(line.customization.note ?? "");
+    setExtras(currentExtras(line.customization.extras).filter((x) => product.extraOptions.includes(x)));
+    setCardMessage(line.customization.cardMessage ?? "");
+    setQty(line.quantity);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    // the line's own day and window show as chosen (they were the customer's choice, not ours)
+    if (line.deliveryDate && line.deliveryTime) rememberTime(line.deliveryDate, line.deliveryTime);
+    // once per product page
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product.id]);
+  const editId = editing && editing !== "missing" ? editing.id : null;
   const [fulfillment, setFulfillment] = useState<FulfillmentSelection | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -86,6 +118,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
     if (!isResolved) return { disabled: false, label: "Adresinizi Girin", selectAddress: true };
     if (!fulfillment?.canAddToCart) return { disabled: true, label: "Teslimat Seçin" };
     if (checking) return { disabled: true, label: "Kontrol ediliyor…" };
+    if (editId) return { disabled: false, label: "Değişiklikleri Kaydet" };
     return { disabled: false, label: added ? "Sepete Eklendi ✓" : "Sepete Ekle" };
   })();
 
@@ -101,7 +134,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
     setAddError(null);
 
     // one order = one branch
-    if (cartHasBranchConflict(fulfillment.branchId)) {
+    if (cartHasBranchConflict(fulfillment.branchId, editId ? getCart().filter((i) => i.id !== editId) : undefined)) {
       setAddError(
         "Sepetinizde başka bir şubeden ürün var. Önce mevcut siparişi tamamlayın ya da sepeti boşaltın.",
       );
@@ -158,7 +191,8 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         quantity: qty,
         quantityEnabled: product.quantityEnabled,
         customization: {
-          message: message.trim() || undefined,
+          // the cake writing only where the product takes one (an edited line keeps nothing stale)
+          message: hasCakeMessage ? message.trim() || undefined : undefined,
           note: note.trim() || undefined,
           extras,
           // only while "Kutlama Kartı" is ticked — unticked, the text stays on the page but isn't ordered
@@ -166,9 +200,14 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         },
       },
       time: fulfillment.date && fulfillment.slotLabel ? { date: fulfillment.date, slotLabel: fulfillment.slotLabel } : null,
+      replaceId: editId ?? undefined,
     });
     if (!result.ok) {
       if (result.message) setAddError(result.message);
+      return;
+    }
+    if (editId) {
+      router.push("/sepet");
       return;
     }
     setAdded(true);
@@ -417,6 +456,16 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
 
           {/* 08 CTA */}
           <div ref={ctaRef} className="mt-6">
+            {editId && (
+              <p className="mb-3 rounded-md border border-burgundy/20 bg-burgundy/[0.04] px-3.5 py-2.5 font-sans text-[13px] leading-relaxed text-warm-brown">
+                Sepetinizdeki bu ürünü düzenliyorsunuz. Kaydettiğinizde sepetteki aynı satır güncellenir.
+              </p>
+            )}
+            {editing === "missing" && (
+              <p className="mb-3 font-sans text-[12.5px] leading-relaxed text-taupe">
+                Düzenlemek istediğiniz ürün sepetinizde bulunamadı; seçimleriniz yeni ürün olarak eklenir.
+              </p>
+            )}
             <button
               type="button"
               onClick={handleAdd}
@@ -429,6 +478,14 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
             >
               {cta.label}
             </button>
+            {editId && (
+              <Link
+                href="/sepet"
+                className="mt-2 flex h-11 w-full items-center justify-center rounded-md border border-sand font-sans text-[14px] font-semibold text-warm-brown transition-colors hover:border-burgundy/40 hover:text-burgundy"
+              >
+                Vazgeç
+              </Link>
+            )}
             {qty > 1 && !cta.disabled && (
               <p className="mt-2 text-center font-sans text-[13px] text-warm-brown">
                 Toplam <span className="font-semibold text-burgundy">{tl(total)}</span>
@@ -446,6 +503,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
             {product.extraOptions.length > 0 && (
               <Disclosure
                 title="Ek Seçenekler"
+                openWhen={Boolean(editId) && extras.length > 0}
                 hint="İsteğe bağlı"
                 meta={extras.length > 0 ? `${extras.length} seçili` : undefined}
               >
@@ -493,7 +551,13 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
             )}
 
             {showCakeFields && (
-              <Disclosure title="Sipariş Notu" hint="İsteğe bağlı" meta={noteFilled ? "Eklendi" : undefined}>
+              // the cake writing and this product's own note — the order-wide gift note is on the payment page
+              <Disclosure
+                title={hasCakeMessage ? "Pasta Yazısı ve Ürün Notu" : "Ürün Notu"}
+                hint="İsteğe bağlı"
+                meta={noteFilled ? "Eklendi" : undefined}
+                openWhen={Boolean(editId) && noteFilled}
+              >
                 <div className="space-y-4">
                   {hasCakeMessage && (
                     <div>
@@ -514,12 +578,12 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                     </div>
                   )}
                   <label className="block font-sans text-[13px] font-semibold text-espresso">
-                    Notunuz
+                    Ürün Notu
                     <textarea
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
                       rows={3}
-                      placeholder="Hazırlık veya teslimatla ilgili notunuzu ekleyebilirsiniz."
+                      placeholder="Bu ürünün hazırlığıyla ilgili notunuzu ekleyebilirsiniz."
                       className="mt-1.5 w-full resize-none rounded-md border border-sand bg-cream-light px-3.5 py-2.5 font-sans text-[14px] font-normal text-espresso placeholder:text-taupe/60 focus:border-burgundy focus:outline-none"
                     />
                   </label>
@@ -601,14 +665,21 @@ function Disclosure({
   title,
   hint,
   meta,
+  openWhen = false,
   children,
 }: {
   title: string;
   hint?: string;
   meta?: string;
+  /** opens it once this turns true (sepette "Düzenle": a section with the line's choices) */
+  openWhen?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opened by the parent's prop, once
+    if (openWhen) setOpen(true);
+  }, [openWhen]);
   const id = useId();
   return (
     <div className="border-b border-sand-light">

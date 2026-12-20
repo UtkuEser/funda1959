@@ -307,8 +307,8 @@ export function RecipientSection({
               <TextField id="recipientPhone" value={value.phone} onChange={(v) => onChange({ phone: v })} type="tel" inputMode="tel" autoComplete="off" placeholder="05XX XXX XX XX" error={errors.recipientPhone} />
             </Field>
           </div>
-          <Field label="Hediye Kartı Notu" htmlFor="giftNote" optional error={errors.giftNote}>
-            <TextAreaField id="giftNote" rows={2} value={value.giftNote} onChange={(v) => onChange({ giftNote: v.slice(0, NOTE_MAX) })} placeholder="Kartın üzerine yazılacak mesaj" error={errors.giftNote} />
+          <Field label="Hediye Notu" htmlFor="giftNote" optional error={errors.giftNote}>
+            <TextAreaField id="giftNote" rows={2} value={value.giftNote} onChange={(v) => onChange({ giftNote: v.slice(0, NOTE_MAX) })} placeholder="Siparişle birlikte alıcıya iletilecek not (Kutlama Kartı mesajından ayrıdır)" error={errors.giftNote} />
             <Counter value={value.giftNote} />
           </Field>
           <Field label="Teslimat Notu" htmlFor="deliveryNote" optional error={errors.deliveryNote}>
