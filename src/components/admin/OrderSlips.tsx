@@ -2,14 +2,8 @@ import type { StoredOrder } from "@/lib/orders";
 import { getBranch } from "@/lib/branch";
 import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { dayTime } from "@/lib/admin/format";
-import {
-  addressLines,
-  branchShortName,
-  itemDetails,
-  paymentMethodText,
-  paymentStatusText,
-  receiverOf,
-} from "@/lib/admin/order-view";
+import { addressLines, branchShortName, paymentMethodText, paymentStatusText, receiverOf } from "@/lib/admin/order-view";
+import { currentExtras } from "@/lib/birthday-card";
 
 /**
  * The two 57 mm thermal slips of an order (2026-12): black on white, no grey,
@@ -23,6 +17,48 @@ import {
  * Teslimat: who receives it, where, the products and the money as recorded;
  * a pickup order shows no address and no courier line.
  */
+
+/**
+ * Print text: a thermal head has no emoji (it prints a blank box), so they
+ * are dropped here — the slips are print-only; the panel still shows them.
+ * A text that was only emoji says so instead of printing nothing.
+ */
+const EMOJI = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0e\ufe0f\u20e3]/gu;
+export function slipText(text: string | null | undefined): string {
+  if (!text) return "";
+  const clean = text.replace(EMOJI, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").trim();
+  return clean || (text.trim() ? "(yalnızca emoji — panelde görün)" : "");
+}
+
+/** a quoted customer text: the quotes stay on the words (a word joiner), never alone on a line */
+const WJ = "\u2060";
+const quoted = (text: string) => `“${WJ}${text}${WJ}”`;
+
+/** each preparation detail of a line, in the order the kitchen reads it (print form of itemDetails) */
+function slipDetails(i: StoredOrder["items"][number]): { label: string; text: string }[] {
+  const out: { label: string; text: string }[] = [];
+  const extras = currentExtras(i.extras);
+  if (extras.length > 0) out.push({ label: "Ek", text: extras.join(", ") });
+  const cake = slipText(i.cakeMessage);
+  if (cake) out.push({ label: "Pasta yazısı", text: quoted(cake) });
+  const card = slipText(i.cardMessage);
+  if (card) out.push({ label: "Kart mesajı", text: quoted(card) });
+  const note = slipText(i.note);
+  if (note) out.push({ label: "Ürün notu", text: note });
+  return out;
+}
+
+/** a phone number is one unbreakable piece */
+const Phone = ({ value }: { value: string }) => <span className="fnd-slip-nowrap">{value}</span>;
+
+/** a long address line splits at its commas (street / site / door), each part kept whole where it fits */
+function addressParts(line: string): string[] {
+  if (line.length <= 30) return [line];
+  return line
+    .split(/,\s*/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
 
 function Logo() {
   return (
@@ -61,7 +97,7 @@ export function PreparationSlip({ order: o }: { order: StoredOrder }) {
       <When o={o} />
 
       <p className="fnd-slip-label">
-        Ürünler · {o.items.length} kalem · {units} adet
+        Ürünler · <span className="fnd-slip-nowrap">{o.items.length} kalem</span> · <span className="fnd-slip-nowrap">{units} adet</span>
       </p>
       <ol className="fnd-slip-items">
         {o.items.map((i, n) => (
@@ -70,7 +106,7 @@ export function PreparationSlip({ order: o }: { order: StoredOrder }) {
               <b>{i.quantity} ×</b> {i.productName}
             </p>
             {i.variantLabel && <p className="fnd-slip-sub fnd-slip-strong">{i.variantLabel}</p>}
-            {itemDetails(i).map((d) => (
+            {slipDetails(i).map((d) => (
               <p key={d.label} className="fnd-slip-sub">
                 <b>{d.label}:</b> {d.text}
               </p>
@@ -78,14 +114,14 @@ export function PreparationSlip({ order: o }: { order: StoredOrder }) {
           </li>
         ))}
       </ol>
-      {o.giftNote && (
+      {slipText(o.giftNote) && (
         <p className="fnd-slip-note">
-          <b>Hediye notu:</b> “{o.giftNote}”
+          <b>Hediye notu:</b> {quoted(slipText(o.giftNote))}
         </p>
       )}
-      {o.orderNote && (
+      {slipText(o.orderNote) && (
         <p className="fnd-slip-note">
-          <b>Sipariş notu:</b> {o.orderNote}
+          <b>Sipariş notu:</b> {slipText(o.orderNote)}
         </p>
       )}
       <p className="fnd-slip-sign">Hazırlayan: ______________</p>
@@ -108,39 +144,49 @@ export function DeliverySlip({ order: o }: { order: StoredOrder }) {
       {branch && (
         <>
           <p className="fnd-slip-center fnd-slip-strong">{branch.name}</p>
-          {branch.phone && <p className="fnd-slip-center">Tel: {branch.phone}</p>}
+          {branch.phone && (
+            <p className="fnd-slip-center">
+              Tel: <Phone value={branch.phone} />
+            </p>
+          )}
         </>
       )}
       <p className="fnd-slip-code">{o.orderNumber}</p>
       <When o={o} />
 
       <p className="fnd-slip-label">{isDelivery ? "Alıcı" : "Teslim alacak"}</p>
-      <p className="fnd-slip-big">{receiver.fullName}</p>
-      <p className="fnd-slip-big">{receiver.phone}</p>
+      <p className="fnd-slip-big">{slipText(receiver.fullName)}</p>
+      <p className="fnd-slip-big">
+        <Phone value={receiver.phone} />
+      </p>
       {o.recipient && (
         <p className="fnd-slip-sub">
-          Sipariş veren: {o.customer.fullName} · {o.customer.phone}
+          Sipariş veren: {slipText(o.customer.fullName)} · <Phone value={o.customer.phone} />
         </p>
       )}
 
       {isDelivery && (
         <>
           <p className="fnd-slip-label">Adres</p>
-          {lines.map((l, n) => (
-            <p key={n} className={n === 0 ? "fnd-slip-item fnd-slip-strong" : "fnd-slip-item"}>
-              {l}
-            </p>
-          ))}
-          {o.address?.note && (
+          <div className="fnd-slip-addr">
+            {lines.map((l, n) =>
+              (n === 1 ? addressParts(slipText(l)) : [slipText(l)]).map((part, k) => (
+                <p key={`${n}-${k}`} className={n === 0 ? "fnd-slip-strong" : undefined}>
+                  {part}
+                </p>
+              )),
+            )}
+          </div>
+          {slipText(o.address?.note) && (
             <p className="fnd-slip-sub">
-              <b>Adres tarifi:</b> {o.address.note}
+              <b>Adres tarifi:</b> {slipText(o.address?.note)}
             </p>
           )}
         </>
       )}
-      {o.deliveryNote && (
+      {slipText(o.deliveryNote) && (
         <p className="fnd-slip-note">
-          <b>Teslimat notu:</b> {o.deliveryNote}
+          <b>Teslimat notu:</b> {slipText(o.deliveryNote)}
         </p>
       )}
 

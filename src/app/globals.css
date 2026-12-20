@@ -263,6 +263,9 @@ html {
 .fnd-slip-row > span:last-child { text-align: right; }
 .fnd-slip-row > span:first-child { flex-shrink: 0; }
 .fnd-slip-nowrap { white-space: nowrap; }
+/* the address: whole words (only a word longer than the line breaks), a little more air between lines */
+.fnd-slip-addr { margin-top: .5mm; font-size: 10pt; line-height: 1.38; overflow-wrap: break-word; word-break: normal; }
+.fnd-slip-addr p + p { margin-top: .4mm; }
 .fnd-slip-when { margin-top: 1mm; padding: 1.5mm 0; border-bottom: 1.2pt solid #000; text-align: center; font-size: 10.5pt; font-weight: 800; }
 .fnd-slip-label { margin-top: 3mm; padding-bottom: .8mm; border-bottom: .8pt solid #000; font-size: 8.5pt; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .fnd-slip-items { margin: 0; padding: 0; list-style: none; }
