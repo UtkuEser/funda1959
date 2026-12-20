@@ -161,7 +161,7 @@ export type CreateOrderRequestItem = {
   cakeMessage?: string;
   extras?: string[];
   note?: string;
-  /** "Doğum Günü Kartı" message (lib/birthday-card.ts) */
+  /** "Kutlama Kartı" message (lib/birthday-card.ts) */
   cardMessage?: string;
 };
 

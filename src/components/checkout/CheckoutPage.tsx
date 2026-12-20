@@ -1,6 +1,6 @@
 "use client";
 
-import { BIRTHDAY_CARD_OPTION } from "@/lib/birthday-card";
+import { CARD_OPTION } from "@/lib/birthday-card";
 import { isServiceArea } from "@/lib/customers/validation";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -438,7 +438,7 @@ export function CheckoutPage({
         extras: ci.customization.extras.length > 0 ? ci.customization.extras : undefined,
         note: ci.customization.note || undefined,
         // only with the extra still ticked — the server checks the same
-        cardMessage: ci.customization.extras.includes(BIRTHDAY_CARD_OPTION) ? ci.customization.cardMessage || undefined : undefined,
+        cardMessage: ci.customization.extras.includes(CARD_OPTION) ? ci.customization.cardMessage || undefined : undefined,
       })),
       orderNote: orderNote.trim() || undefined,
       recipient: extrasEnabled && recipient.enabled

@@ -17,7 +17,7 @@ import { ProductAllergenSection } from "./ProductAllergenSection";
 import { ProductMarks } from "@/components/catalog/ProductMarks";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
-import { BIRTHDAY_CARD_OPTION, CARD_MESSAGE_MAX, cardMessageCategory, cardMessageLength, normalizeCardMessage } from "@/lib/birthday-card";
+import { CARD_OPTION, CARD_MESSAGE_MAX, cardMessageCategory, cardMessageLength, normalizeCardMessage } from "@/lib/birthday-card";
 
 const VARIANT_TITLE: Record<string, string> = {
   serving: "Boyut Seçin",
@@ -161,8 +161,8 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
           message: message.trim() || undefined,
           note: note.trim() || undefined,
           extras,
-          // only while "Doğum Günü Kartı" is ticked — unticked, the text stays on the page but isn't ordered
-          cardMessage: cardField && extras.includes(BIRTHDAY_CARD_OPTION) ? normalizeCardMessage(cardMessage) || undefined : undefined,
+          // only while "Kutlama Kartı" is ticked — unticked, the text stays on the page but isn't ordered
+          cardMessage: cardField && extras.includes(CARD_OPTION) ? normalizeCardMessage(cardMessage) || undefined : undefined,
         },
       },
       time: fulfillment.date && fulfillment.slotLabel ? { date: fulfillment.date, slotLabel: fulfillment.slotLabel } : null,
@@ -187,8 +187,8 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
     { title: "Teslimat Bilgileri", body: product.deliveryInfo },
   ].filter((section) => section.body.trim().length > 0);
   const hasCakeMessage = Boolean(product.customizable && product.maxCakeMessageLength);
-  // Pastalar (Yaş / Adet / Baton) with the "Doğum Günü Kartı" extra: a card message under it
-  const cardField = cardMessageCategory(product.categorySlug) && product.extraOptions.includes(BIRTHDAY_CARD_OPTION);
+  // Pastalar (Yaş / Adet / Baton) with the "Kutlama Kartı" extra: a card message under it
+  const cardField = cardMessageCategory(product.categorySlug) && product.extraOptions.includes(CARD_OPTION);
   const noteFilled = message.trim().length > 0 || note.trim().length > 0;
 
   // mobile: a compact buy bar while the product is on screen but its main CTA isn't
@@ -461,10 +461,10 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                         />
                         {o}
                       </label>
-                      {o === BIRTHDAY_CARD_OPTION && cardField && extras.includes(o) && (
+                      {o === CARD_OPTION && cardField && extras.includes(o) && (
                         <div className="mb-2 ml-[26px]">
                           <label htmlFor={`${uid}-card`} className="mb-1.5 block font-sans text-[13px] font-semibold text-espresso">
-                            Doğum Günü Kartı Mesajınız
+                            Kutlama Kartı Mesajınız
                           </label>
                           <textarea
                             id={`${uid}-card`}

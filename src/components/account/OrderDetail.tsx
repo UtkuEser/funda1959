@@ -7,6 +7,7 @@ import { OrderTimeline } from "./OrderTimeline";
 import { ReorderButton } from "./ReorderButton";
 import { OrderCode } from "@/components/shared/OrderCode";
 import { PAYMENT_METHOD_LABEL, type PaymentStatus } from "@/lib/order";
+import { currentExtras } from "@/lib/birthday-card";
 
 const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
   pending: "Ödeme bekleniyor",
@@ -132,7 +133,7 @@ export function OrderDetail({ order }: { order: AccountOrder }) {
                       <p className="mt-0.5 break-words font-sans text-[12.5px] text-warm-brown">Pasta yazısı: &ldquo;{item.cakeMessage}&rdquo;</p>
                     )}
                     {item.extras && item.extras.length > 0 && (
-                      <p className="font-sans text-[12.5px] text-warm-brown">Ek seçenekler: {item.extras.join(", ")}</p>
+                      <p className="font-sans text-[12.5px] text-warm-brown">Ek seçenekler: {currentExtras(item.extras).join(", ")}</p>
                     )}
                     {item.note && <p className="break-words font-sans text-[12.5px] text-taupe">Ürün notu: {item.note}</p>}
                     {item.cardMessage && (

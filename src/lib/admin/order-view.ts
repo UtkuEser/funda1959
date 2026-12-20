@@ -6,6 +6,7 @@
 import type { StoredOrder } from "@/lib/orders";
 import { getBranch } from "@/lib/branch";
 import { PAYMENT_METHOD_LABEL } from "@/lib/order";
+import { currentExtras } from "@/lib/birthday-card";
 
 type Item = StoredOrder["items"][number];
 
@@ -51,7 +52,8 @@ export const branchShortName = (id: string | null | undefined) =>
 /** each preparation detail of a line, in the order the kitchen reads it */
 export function itemDetails(i: Item): { label: string; text: string }[] {
   const out: { label: string; text: string }[] = [];
-  if (i.extras && i.extras.length > 0) out.push({ label: "Ek", text: i.extras.join(", ") });
+  const extras = currentExtras(i.extras);
+  if (extras.length > 0) out.push({ label: "Ek", text: extras.join(", ") });
   if (i.cakeMessage) out.push({ label: "Pasta yazısı", text: `“${i.cakeMessage}”` });
   if (i.cardMessage) out.push({ label: "Kart mesajı", text: `“${i.cardMessage}”` });
   if (i.note) out.push({ label: "Not", text: i.note });

@@ -59,34 +59,57 @@ async function main() {
   check("…unit price from the catalog (browser sent 1)", pickupOk.ok && (pickupOk.payload.items as { unit_price: number }[])[0].unit_price === 45);
   check("…total = 2 × 45", pickupOk.ok && pickupOk.payload.total === 90 && pickupOk.payload.subtotal === 90);
 
-  console.log("\n── birthday card message (2026-12) ──");
+  console.log("\n── Kutlama Kartı message (2026-12) ──");
   {
     const pickup = { type: "pickup" as const, branchSlug: "gop", date: TODAY, timeSlot: "16:00 – 17:00" };
     const cake = (extra: Record<string, unknown>) => ({ productSlug: "test-pasta", variantId: "4-6", quantity: 1, ...extra });
     const items = (b: Built) => (b.ok ? (b.payload.items as Record<string, unknown>[]) : []);
     const card = (b: Built, i = 0) => storedCardMessage(items(b)[i]?.customization);
-    const ok = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "  İyi ki doğdun\r\nEce 🎂  ", cakeMessage: "Ece 7 yaşında" })], delivery: pickup }, { now: NOW });
+    const ok = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Kutlama Kartı"], cardMessage: "  İyi ki doğdun\r\nEce 🎂  ", cakeMessage: "Ece 7 yaşında" })], delivery: pickup }, { now: NOW });
     check("card + ticked extra -> accepted", ok.ok, reasonOf(ok));
     check("card kept on customization.card_message (trimmed, CRLF -> LF)", card(ok) === "İyi ki doğdun\nEce 🎂", JSON.stringify(card(ok)));
     check("card is not the cake writing", items(ok)[0]?.cake_message === "Ece 7 yaşında");
-    const max = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "ş".repeat(250) })], delivery: pickup }, { now: NOW });
+    const max = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Kutlama Kartı"], cardMessage: "ş".repeat(250) })], delivery: pickup }, { now: NOW });
     check("250 Turkish characters -> accepted", max.ok, reasonOf(max));
-    const emoji = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "🎂".repeat(250) })], delivery: pickup }, { now: NOW });
+    const emoji = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Kutlama Kartı"], cardMessage: "🎂".repeat(250) })], delivery: pickup }, { now: NOW });
     check("250 emoji (one character each) -> accepted", emoji.ok, reasonOf(emoji));
-    const long = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "a".repeat(251) })], delivery: pickup }, { now: NOW });
+    const long = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Kutlama Kartı"], cardMessage: "a".repeat(251) })], delivery: pickup }, { now: NOW });
     check("251 characters -> refused", !long.ok && /250/.test(reasonOf(long)), reasonOf(long));
     const noExtra = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Mum Ekle"], cardMessage: "Mesaj" })], delivery: pickup }, { now: NOW });
     check("card text without the extra -> refused", !noExtra.ok, reasonOf(noExtra));
-    const wrongCat = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron({ extras: ["Doğum Günü Kartı"], cardMessage: "Mesaj" })], delivery: pickup }, { now: NOW });
+    const wrongCat = buildOrderPayload({ customer, paymentMethod: "online", items: [macaron({ extras: ["Kutlama Kartı"], cardMessage: "Mesaj" })], delivery: pickup }, { now: NOW });
     check("card on a non-Pastalar product -> refused", !wrongCat.ok, reasonOf(wrongCat));
-    const notText = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: { x: 1 } })], delivery: pickup }, { now: NOW });
+    const notText = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Kutlama Kartı"], cardMessage: { x: 1 } })], delivery: pickup }, { now: NOW });
     check("card that is not text -> refused", !notText.ok, reasonOf(notText));
-    const blank = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "   " })], delivery: pickup }, { now: NOW });
+    const blank = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Kutlama Kartı"], cardMessage: "   " })], delivery: pickup }, { now: NOW });
     check("blank card with the extra -> accepted, nothing kept", blank.ok && card(blank) === null, reasonOf(blank));
-    const two = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "Ece'ye" }), cake({ extras: ["Doğum Günü Kartı"], cardMessage: "Ali'ye" })], delivery: pickup }, { now: NOW });
+    const two = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Kutlama Kartı"], cardMessage: "Ece'ye" }), cake({ extras: ["Kutlama Kartı"], cardMessage: "Ali'ye" })], delivery: pickup }, { now: NOW });
     check("two lines of the same cake keep their own messages", two.ok && card(two, 0) === "Ece'ye" && card(two, 1) === "Ali'ye", reasonOf(two));
     const none = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({})], delivery: pickup }, { now: NOW });
     check("no card -> customization has no card_message", none.ok && card(none) === null);
+    check("card text without the extra -> the error names “Kutlama Kartı”", /Kutlama Kartı/.test(reasonOf(noExtra) ?? ""), reasonOf(noExtra));
+    // an older cart still carries the former name: accepted, stored under the new one
+    const former = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Doğum Günü Kartı"], cardMessage: "Eski sepet" })], delivery: pickup }, { now: NOW });
+    const formerItem = items(former)[0] as { extras?: string[]; customization?: { extras?: string[] } } | undefined;
+    check("former name “Doğum Günü Kartı” + message -> accepted", former.ok && card(former) === "Eski sepet", reasonOf(former));
+    check("…stored as “Kutlama Kartı” (extras and customization)", JSON.stringify(formerItem?.extras) === '["Kutlama Kartı"]' && JSON.stringify(formerItem?.customization?.extras) === '["Kutlama Kartı"]', JSON.stringify(formerItem?.extras));
+    const both = buildOrderPayload({ customer, paymentMethod: "online", items: [cake({ extras: ["Mum Ekle", "Doğum Günü Kartı", "Kutlama Kartı"] })], delivery: pickup }, { now: NOW });
+    check("former + new name together -> one “Kutlama Kartı”", JSON.stringify((items(both)[0] as { extras?: string[] })?.extras) === '["Mum Ekle","Kutlama Kartı"]', JSON.stringify((items(both)[0] as { extras?: string[] })?.extras));
+  }
+
+  console.log("\n── Ek Seçenekler on the product page (2026-12-20) ──");
+  {
+    const opts = (slug: string) => JSON.stringify(getProductDetail(slug)?.extraOptions ?? null);
+    const two = '["Mum Ekle","Kutlama Kartı"]';
+    check("Yaş Pastalar (test-pasta): Mum Ekle + Kutlama Kartı only", opts("test-pasta") === two, opts("test-pasta"));
+    check("non-Pastalar product (test-macaron): no extras", opts("test-macaron") === "[]", opts("test-macaron"));
+    for (const sub of ["adet-pastalar", "baton-pastalar"]) {
+      const p = allCatalogProducts().find((x) => x.categorySlug === sub);
+      if (p) check(`${sub} (${p.slug}): Mum Ekle + Kutlama Kartı only`, opts(p.slug) === two, opts(p.slug));
+      else console.log(`  (no ${sub} product in this catalog — checked on Preview)`);
+    }
+    const stale = allCatalogProducts().filter((p) => (getProductDetail(p.slug)?.extraOptions ?? []).some((o) => o === "Hediye Notu" || o === "Doğum Günü Kartı"));
+    check("no product offers “Hediye Notu” or “Doğum Günü Kartı”", stale.length === 0, stale.map((p) => p.slug).join(", "));
   }
 
   console.log("\n── payment: online only (2026-12) ──");

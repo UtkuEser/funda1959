@@ -29,7 +29,7 @@ export type StoredOrderItem = {
   cakeMessage?: string | null;
   extras?: string[] | null;
   note?: string | null;
-  /** "Doğum Günü Kartı" message — the Supabase lists return it from migration 0026 */
+  /** "Kutlama Kartı" message — the Supabase lists return it from migration 0026 */
   cardMessage?: string | null;
 };
 

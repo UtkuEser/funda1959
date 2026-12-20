@@ -22,6 +22,7 @@ import type { CartCustomization } from "./cart";
 import { refreshCatalog } from "./catalog/server";
 import { allCatalogProducts, getProductDetail, type CatalogProduct } from "./data";
 import { currentSizeKey } from "./catalog/weight";
+import { currentExtras } from "./birthday-card";
 import { normalizeName } from "./catalog/allergens";
 import { refreshProductPrices } from "./pricing/prices-server";
 import { applyPriceToDetail, displayPriceMap, priceRowsForDisplay } from "./pricing/prices";
@@ -134,7 +135,8 @@ export async function planReorder(order: AccountOrder): Promise<{ lines: Reorder
       customization: {
         ...(item.cakeMessage && detail.customizable ? { message: item.cakeMessage } : {}),
         ...(item.note ? { note: item.note } : {}),
-        extras: item.extras ?? [],
+        // under their current names, and only those the product still offers ("Hediye Notu" is gone)
+        extras: currentExtras(item.extras).filter((x) => detail.extraOptions.includes(x)),
       },
       previousUnitPrice: paid !== null && Math.abs(paid - unitPrice) >= 0.01 ? paid : null,
     });

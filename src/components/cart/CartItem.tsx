@@ -9,7 +9,7 @@ import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { isRetiredSize } from "@/lib/catalog/weight";
 import { setCardMessage } from "@/lib/cart";
 import {
-  BIRTHDAY_CARD_OPTION,
+  CARD_OPTION,
   CARD_MESSAGE_MAX,
   cardMessageCategoryName,
   cardMessageLength,
@@ -51,7 +51,7 @@ function QtyControl({
   );
 }
 
-/** the line's own "Doğum Günü Kartı" message — shown, and editable in place */
+/** the line's own "Kutlama Kartı" message — shown, and editable in place */
 function CardMessageEditor({ id, value }: { id: string; value: string }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -82,7 +82,7 @@ function CardMessageEditor({ id, value }: { id: string; value: string }) {
   return (
     <div className="mt-2 max-w-[420px]">
       <label htmlFor={fieldId} className="mb-1 block font-sans text-[13px] font-semibold text-espresso">
-        Doğum Günü Kartı Mesajınız
+        Kutlama Kartı Mesajınız
       </label>
       <textarea
         id={fieldId}
@@ -160,8 +160,8 @@ export function CartItemRow({
   const delivery = deliverySummary({ ...item, deliveryDate: null, deliveryTime: null });
   const earliest = deliveryLabel(verdict);
   const { message, note, extras, cardMessage } = item.customization;
-  // the editor shows for a Pastalar line with "Doğum Günü Kartı" ticked (or one that already carries a message)
-  const cardOn = extras.includes(BIRTHDAY_CARD_OPTION) && (cardMessageCategoryName(item.categoryName) || Boolean(cardMessage));
+  // the editor shows for a Pastalar line with "Kutlama Kartı" ticked (or one that already carries a message)
+  const cardOn = extras.includes(CARD_OPTION) && (cardMessageCategoryName(item.categoryName) || Boolean(cardMessage));
 
   return (
     <div className="flex gap-4 border-b border-sand-light py-6">

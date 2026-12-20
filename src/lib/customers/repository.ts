@@ -115,7 +115,7 @@ type OrderRow = {
     cake_message: string | null;
     extras: string[] | null;
     note: string | null;
-    /** from migration 0026 (customer_order_json): the "Doğum Günü Kartı" message; absent before it */
+    /** from migration 0026 (customer_order_json): the "Kutlama Kartı" message; absent before it */
     card_message?: string | null;
   }[];
 };

@@ -6,12 +6,13 @@
  */
 
 import { currentSizeKey } from "./catalog/weight";
+import { currentExtraName, currentExtras } from "./birthday-card";
 
 export type CartCustomization = {
   message?: string;
   note?: string;
   extras: string[];
-  /** "Doğum Günü Kartı" message — only with that extra ticked, Pastalar only (lib/birthday-card.ts) */
+  /** "Kutlama Kartı" message — only with that extra ticked, Pastalar only (lib/birthday-card.ts) */
   cardMessage?: string;
 };
 
@@ -73,7 +74,11 @@ function read(): CartItem[] {
 function currentLine(item: CartItem): CartItem {
   const key = item?.selectedVariant ?? null;
   const now = currentSizeKey(key);
-  return now === key ? item : { ...item, selectedVariant: now, variantLabel: "1 kg" };
+  const sized = now === key ? item : { ...item, selectedVariant: now, variantLabel: "1 kg" };
+  // an extra under its former name ("Doğum Günü Kartı") reads as "Kutlama Kartı", its card message kept
+  const extras = sized?.customization?.extras;
+  if (!Array.isArray(extras) || extras.every((x) => currentExtraName(x) === x)) return sized;
+  return { ...sized, customization: { ...sized.customization, extras: currentExtras(extras) } };
 }
 
 function write(items: CartItem[]): void {
@@ -145,7 +150,7 @@ export function patchEachItem(patch: (item: CartItem) => Partial<Omit<CartItem, 
 }
 
 /**
- * The "Doğum Günü Kartı" message of ONE line (cart edit). Empty text removes
+ * The "Kutlama Kartı" message of ONE line (cart edit). Empty text removes
  * it; the extra stays ticked. Other lines — the same cake too — keep theirs.
  */
 export function setCardMessage(id: string, message: string): void {

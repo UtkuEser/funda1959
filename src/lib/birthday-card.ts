@@ -1,8 +1,10 @@
 /**
- * "Doğum Günü Kartı" message (2026-12) — the text written on the card that
+ * "Kutlama Kartı" message (2026-12) — the text written on the card that
  * goes with a cake. Offered on the product pages of the Pastalar main
- * category (Yaş, Adet and Baton Pastalar) when the "Doğum Günü Kartı" extra
- * is ticked; it is NOT the writing on the cake (`cakeMessage`).
+ * category (Yaş, Adet and Baton Pastalar) when the "Kutlama Kartı" extra
+ * is ticked; it is NOT the writing on the cake (`cakeMessage`). Until
+ * 2026-12-20 the extra was called "Doğum Günü Kartı": carts and orders that
+ * still carry that name read as "Kutlama Kartı" (`currentExtras`).
  *
  * One line in the cart carries its own message, so two of the same cake
  * with different cards stay apart. The same rules run in the browser (product
@@ -13,7 +15,24 @@
  */
 import { subCategoriesOf, subCategory } from "./catalog/taxonomy";
 
-export const BIRTHDAY_CARD_OPTION = "Doğum Günü Kartı";
+export const CARD_OPTION = "Kutlama Kartı";
+/** the extras every Pastalar product offers (product page "Ek Seçenekler") */
+export const CAKE_EXTRA_OPTIONS: readonly string[] = ["Mum Ekle", CARD_OPTION];
+/** former names of the card extra, still found in older carts and orders */
+const FORMER_CARD_OPTIONS: readonly string[] = ["Doğum Günü Kartı"];
+
+/** a stored extra under its current name ("Doğum Günü Kartı" → "Kutlama Kartı") */
+export const currentExtraName = (name: string): string => (FORMER_CARD_OPTIONS.includes(name) ? CARD_OPTION : name);
+
+/** a line's extras under their current names, each once, in their order */
+export function currentExtras(extras: readonly string[] | null | undefined): string[] {
+  const out: string[] = [];
+  for (const x of extras ?? []) {
+    const name = currentExtraName(x);
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
 export const CARD_MESSAGE_MAX = 250;
 
 /** the product's category is under Pastalar (Yaş / Adet / Baton Pastalar) */
@@ -59,17 +78,17 @@ export type CardMessageCheck = { ok: true; message: string | null } | { ok: fals
  */
 export function checkCardMessage(input: { raw: unknown; categorySlug: string; extras: string[]; productName: string }): CardMessageCheck {
   if (input.raw == null || input.raw === "") return { ok: true, message: null };
-  if (typeof input.raw !== "string") return { ok: false, error: "Doğum günü kartı mesajı geçersiz." };
+  if (typeof input.raw !== "string") return { ok: false, error: "Kutlama kartı mesajı geçersiz." };
   const message = normalizeCardMessage(input.raw);
   if (!message) return { ok: true, message: null };
   if (!cardMessageCategory(input.categorySlug)) {
-    return { ok: false, error: `${input.productName} için doğum günü kartı mesajı eklenemez.` };
+    return { ok: false, error: `${input.productName} için kutlama kartı mesajı eklenemez.` };
   }
-  if (!input.extras.includes(BIRTHDAY_CARD_OPTION)) {
-    return { ok: false, error: `${input.productName}: kart mesajı için “${BIRTHDAY_CARD_OPTION}” seçeneğini işaretleyin.` };
+  if (!currentExtras(input.extras).includes(CARD_OPTION)) {
+    return { ok: false, error: `${input.productName}: kart mesajı için “${CARD_OPTION}” seçeneğini işaretleyin.` };
   }
   if (cardMessageLength(message) > CARD_MESSAGE_MAX) {
-    return { ok: false, error: `Doğum günü kartı mesajı en fazla ${CARD_MESSAGE_MAX} karakter olabilir.` };
+    return { ok: false, error: `Kutlama kartı mesajı en fazla ${CARD_MESSAGE_MAX} karakter olabilir.` };
   }
   return { ok: true, message };
 }

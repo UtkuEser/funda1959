@@ -32,7 +32,7 @@ import { allCatalogProducts, catalogWithHidden, getProductDetail } from "./data"
 import { getBranch, listBranches } from "./branch";
 import { findArea } from "./delivery/zones";
 import { isAcceptedPaymentMethod, isPaymentMethod, paymentMethodFits, type OrderQuote } from "./order";
-import { checkCardMessage } from "./birthday-card";
+import { checkCardMessage, currentExtras } from "./birthday-card";
 import { deliveryMinimumShortfall, MIN_DELIVERY_ORDER_TL, roundMoney } from "./order-rules";
 import { formatTL } from "./cart-utils";
 import {
@@ -174,9 +174,8 @@ export function buildOrderPayload(
     const totalPrice = money(unitPrice * quantity);
     subtotal = money(subtotal + totalPrice);
 
-    const extras = Array.isArray(r.extras)
-      ? r.extras.filter((x): x is string => typeof x === "string")
-      : [];
+    // a former extra name (an older cart: "Doğum Günü Kartı") is kept under its current one
+    const extras = currentExtras(Array.isArray(r.extras) ? r.extras.filter((x): x is string => typeof x === "string") : []);
     const cakeMessage = str(r.cakeMessage).trim();
     const note = str(r.note).trim();
     const card = checkCardMessage({ raw: r.cardMessage, categorySlug: product.categorySlug, extras, productName: product.name });
