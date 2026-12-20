@@ -120,22 +120,22 @@ export function ProductFulfillment({
     setSlotNotice("Daha önce seçtiğiniz teslimat zamanı geçti; lütfen yeni bir gün ve saat seçin.");
   }, [chosenTimeExpired]);
 
-  // keep the choice valid: a date that is no longer bookable falls back to the
-  // earliest one; a slot that is no longer open is cleared
+  // keep the choice valid. Nothing is ever chosen for the customer: no date is
+  // picked until they pick one, and a date that is no longer bookable is cleared
+  // (with a note) instead of jumping to another day.
   useEffect(() => {
-    if (!availability) return;
+    if (!availability || !selectedDate) return;
     const day = availability.dates.find((d) => d.date === selectedDate);
-    if (!selectedDate || !day?.available) {
-      const next = availability.earliestAvailableDate;
-      if (next !== selectedDate) {
-        if (pendingSlot && selectedDate) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect
-          setSlotNotice(`Daha önce seçtiğiniz ${dateSlotText(selectedDate, pendingSlot)} bu ürün için uygun değil; lütfen yeni bir gün ve saat seçin.`);
-          setPendingSlot(null);
-        }
-        setSelectedDate(next);
-        setSelectedSlotId(null);
-      }
+    if (!day?.available) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSlotNotice(
+        pendingSlot
+          ? `Daha önce seçtiğiniz ${dateSlotText(selectedDate, pendingSlot)} bu ürün için uygun değil; lütfen yeni bir gün ve saat seçin.`
+          : `${longDateTR(selectedDate)} bu ürün için uygun değil; lütfen başka bir gün seçin.`,
+      );
+      setPendingSlot(null);
+      setSelectedDate(null);
+      setSelectedSlotId(null);
       return;
     }
     if (availability.requestedDate !== selectedDate) return; // slots for the new date still loading
@@ -204,11 +204,14 @@ export function ProductFulfillment({
     setSelectedDate(iso);
     setSelectedSlotId(null);
     setPendingSlot(null);
+    setSlotNotice(null);
   };
 
   const cardDays = availability?.dates.slice(0, CARD_DAYS) ?? [];
   const selectedBeyondCards = Boolean(selectedDate && !cardDays.some((d) => d.date === selectedDate));
   const topLabel = availability?.earliestAvailableDate ? earliestLabel(availability.earliestAvailableDate) : null;
+  // the first bookable window, shown (never selected) until the customer picks a day
+  const firstSlot = availability?.earliestAvailableSlot ?? null;
 
   return (
     <div className="rounded-lg border border-sand-light bg-cream-light p-4">
@@ -399,7 +402,16 @@ export function ProductFulfillment({
             <p id="delivery-slot-label" className="font-sans text-[12px] font-semibold uppercase tracking-[0.08em] text-burgundy/60">
               Teslimat saati
             </p>
-            {!current || loading ? (
+            {!selectedDate ? (
+              <p className="mt-2 font-sans text-[12.5px] leading-relaxed text-warm-brown">
+                {firstSlot && (
+                  <>
+                    İlk uygun zaman: <span className="font-semibold text-burgundy">{dateSlotText(firstSlot.date, firstSlot.label)}</span>.{" "}
+                  </>
+                )}
+                Saatleri görmek için bir gün seçin.
+              </p>
+            ) : !current || loading ? (
               <div aria-hidden className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {Array.from({ length: 8 }, (_, i) => (
                   <div key={i} className="h-10 animate-pulse rounded-md bg-sand-light/70" />
