@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Container } from "@/components/shared/Container";
 import { useDelivery } from "@/lib/delivery/context";
 import { AddressPicker, AreasUnavailableNotice, NotServedNotice } from "@/components/delivery/AddressPicker";
+import { PickupStorePicker } from "@/components/delivery/PickupStorePicker";
 
 function PinIcon({ className = "h-6 w-6" }: { className?: string }) {
   return (
@@ -26,7 +27,7 @@ function PinIcon({ className = "h-6 w-6" }: { className?: string }) {
  * stored address is restored by the context.
  */
 export function AddressBar() {
-  const { context, isHydrated, addressStatus, setFulfillmentType } = useDelivery();
+  const { context, isHydrated, addressStatus, branchName, setFulfillmentType } = useDelivery();
   const [editing, setEditing] = useState(false);
 
   const hasAddress = addressStatus !== "none";
@@ -58,7 +59,7 @@ export function AddressBar() {
               <div aria-hidden className="h-12 rounded-lg border border-sand-light bg-cream-light/60" />
             ) : showPicker ? (
               <div>
-                <AddressPicker idPrefix="bar" layout="row" onDone={() => setEditing(false)} />
+                <AddressPicker idPrefix="bar" layout="row" onDone={() => setEditing(false)} onPickup={() => setEditing(false)} />
                 <div className="mt-2 flex min-h-[20px] flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <p className="font-sans text-[12.5px] text-taupe">Açık adresinizi sipariş adımında alacağız.</p>
                   {editing && hasAddress && (
@@ -74,7 +75,18 @@ export function AddressBar() {
               </div>
             ) : isPickup ? (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sand-light bg-cream-light px-4 py-3">
-                <p className="font-sans text-[14px] text-espresso">Mağazadan teslim alacaksınız.</p>
+                <div className="min-w-0">
+                  <p className="font-sans text-[14px] text-espresso">
+                    {branchName ? (
+                      <>
+                        Mağazadan teslim alacaksınız · <span className="font-semibold">{branchName}</span>
+                      </>
+                    ) : (
+                      "Teslim alacağınız mağazayı seçin."
+                    )}
+                  </p>
+                  {!branchName && <PickupStorePicker className="mt-2" />}
+                </div>
                 <button
                   type="button"
                   onClick={() => setFulfillmentType("delivery")}
@@ -98,7 +110,14 @@ export function AddressBar() {
                 </div>
                 <div className="mt-2 flex min-h-[20px] flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1">
                   {addressStatus === "unserved" ? (
-                    <NotServedNotice />
+                    <NotServedNotice
+                      onPickup={() => setEditing(false)}
+                      onChangeAddress={() => {
+                        setEditing(true);
+                        // the picker renders on this click; then take the customer to the district
+                        requestAnimationFrame(() => document.getElementById("bar-district")?.focus());
+                      }}
+                    />
                   ) : addressStatus === "unknown" ? (
                     <AreasUnavailableNotice />
                   ) : (

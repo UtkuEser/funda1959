@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useCart } from "@/lib/use-cart";
 import { useDelivery } from "@/lib/delivery/context";
 import { revalidateCart } from "@/lib/cart-fulfillment";
+import { NOT_SERVED_TEXT } from "@/components/delivery/AddressPicker";
 
 /** these pages check the cart against the address themselves (banner / checkout notice) */
 const SELF_CHECKING = ["/sepet", "/checkout", "/hizli-siparis-odeme", "/admin", "/merkez-giris"];
@@ -21,8 +22,10 @@ const SELF_CHECKING = ["/sepet", "/checkout", "/hizli-siparis-odeme", "/admin", 
 export function CartAddressWatcher() {
   const items = useCart();
   const pathname = usePathname() ?? "";
-  const { context, addressStatus, branchChangeToken, isHydrated } = useDelivery();
+  const { context, addressStatus, branchChangeToken, isHydrated, setFulfillmentType, openSelector } = useDelivery();
   const [notice, setNotice] = useState<string | null>(null);
+  // the address is outside every zone: offer pickup / another address instead of "go to cart"
+  const [unserved, setUnserved] = useState(false);
   const seen = useRef<number | null>(null);
   const latest = useRef({ items, context, addressStatus, pathname });
   useEffect(() => {
@@ -41,9 +44,11 @@ export function CartAddressWatcher() {
     if (cart.length === 0 || SELF_CHECKING.some((p) => path.startsWith(p))) return;
 
     if (ctx.fulfillmentType === "delivery" && status === "unserved") {
-      setNotice("Seçtiğiniz adrese teslimat yapamıyoruz; sepetinizdeki ürünler bu adrese gönderilemez. Mağazadan teslim alabilir veya başka bir adres seçebilirsiniz.");
+      setUnserved(true);
+      setNotice(NOT_SERVED_TEXT);
       return;
     }
+    setUnserved(false);
     if (!ctx.branchId) return;
     let cancelled = false;
     revalidateCart(ctx, cart).then((r) => {
@@ -63,16 +68,45 @@ export function CartAddressWatcher() {
         aria-live="polite"
         className="pointer-events-auto flex w-full max-w-xl items-start gap-3 rounded-xl border border-burgundy/20 bg-cream-light px-4 py-3 shadow-[0_12px_40px_-12px_rgba(42,35,32,0.35)]"
       >
-        <p className="min-w-0 flex-1 font-sans text-[13.5px] leading-relaxed text-warm-brown">
-          {notice}{" "}
-          <Link
-            href="/sepet"
-            onClick={() => setNotice(null)}
-            className="font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-2 hover:decoration-burgundy"
-          >
-            Sepete git
-          </Link>
-        </p>
+        <div className="min-w-0 flex-1">
+          <p className="font-sans text-[13.5px] leading-relaxed text-warm-brown">
+            {notice}{" "}
+            {!unserved && (
+              <Link
+                href="/sepet"
+                onClick={() => setNotice(null)}
+                className="font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-2 hover:decoration-burgundy"
+              >
+                Sepete git
+              </Link>
+            )}
+          </p>
+          {unserved && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null);
+                  setFulfillmentType("pickup");
+                  openSelector(); // the selector offers the stores in pickup mode
+                }}
+                className="inline-flex min-h-[40px] items-center rounded-md bg-burgundy px-3.5 font-sans text-[13px] font-semibold text-cream-light transition-colors hover:bg-chocolate-light"
+              >
+                Mağazadan Teslim Al
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null);
+                  openSelector();
+                }}
+                className="inline-flex min-h-[40px] items-center rounded-md border border-sand bg-cream-light px-3.5 font-sans text-[13px] font-semibold text-burgundy transition-colors hover:border-burgundy/40"
+              >
+                Adresimi Değiştir
+              </button>
+            </div>
+          )}
+        </div>
         <button
           type="button"
           onClick={() => setNotice(null)}

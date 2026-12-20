@@ -8,7 +8,7 @@ import { pickupBranches } from "@/lib/branch";
  * Pickup only: the customer chooses which store to collect from. (For
  * delivery the branch is never chosen — it follows from the address.)
  */
-export function PickupStorePicker({ className = "" }: { className?: string }) {
+export function PickupStorePicker({ className = "", onPicked }: { className?: string; onPicked?: () => void }) {
   const { context, selectPickupBranch } = useDelivery();
   const stores = useMemo(() => pickupBranches(), []);
   return (
@@ -20,7 +20,10 @@ export function PickupStorePicker({ className = "" }: { className?: string }) {
             key={b.id}
             type="button"
             aria-pressed={on}
-            onClick={() => selectPickupBranch(b.id)}
+            onClick={() => {
+              selectPickupBranch(b.id);
+              onPicked?.();
+            }}
             className={`min-h-[40px] rounded-md border px-3 py-1.5 font-sans text-[13px] font-medium transition-colors ${
               on ? "border-burgundy bg-burgundy/[0.05] text-burgundy" : "border-sand text-warm-brown hover:border-burgundy/40"
             }`}

@@ -36,7 +36,8 @@ export type ReasonCode =
 const MESSAGES: Record<ReasonCode, string> = {
   OK: "Uygun.",
   LOCATION_REQUIRED: "Teslimat için önce ilçe ve mahalle seçin.",
-  DELIVERY_ZONE_NOT_FOUND: "Bu adrese şu an teslimat yapamıyoruz. Mağazadan teslim alabilirsiniz.",
+  DELIVERY_ZONE_NOT_FOUND:
+    "Bu bölgeye henüz teslimat gerçekleştiremiyoruz. Siparişinizi size en yakın mağazamızdan teslim alabilirsiniz.",
   BRANCH_REQUIRED: "Lütfen bir şube seçin.",
   BRANCH_CLOSED: "Seçtiğiniz gün mağaza kapalı.",
   BRANCH_DISABLED: "Bu mağaza şu an sipariş almıyor.",

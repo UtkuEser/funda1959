@@ -11,7 +11,6 @@
  */
 
 import { useState } from "react";
-import Link from "next/link";
 import { useDelivery } from "@/lib/delivery/context";
 import { addressDistricts, addressNeighborhoods, resolveZone } from "@/lib/delivery/zones";
 
@@ -37,15 +36,52 @@ function Chevron() {
   );
 }
 
-export function NotServedNotice({ className = "" }: { className?: string }) {
+export const NOT_SERVED_TEXT =
+  "Bu bölgeye henüz teslimat gerçekleştiremiyoruz. Siparişinizi size en yakın mağazamızdan teslim alabilirsiniz.";
+
+/**
+ * An address no branch serves: the message plus the two ways on — collect
+ * from a store (the customer then picks it) or change the address. The cart,
+ * the product choices and the address stay as they are.
+ */
+export function NotServedNotice({
+  className = "",
+  onChangeAddress,
+  onPickup,
+}: {
+  className?: string;
+  /** default: open the address selector */
+  onChangeAddress?: () => void;
+  /** after switching to pickup (default: open the selector, which then offers the stores) */
+  onPickup?: () => void;
+}) {
+  const { setFulfillmentType, openSelector } = useDelivery();
+  const action =
+    "inline-flex min-h-[40px] items-center rounded-md px-3.5 font-sans text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/30";
   return (
-    <p role="status" className={`font-sans text-[13px] leading-snug text-chocolate-light ${className}`}>
-      Bu adrese şu an teslimat yapamıyoruz. Siparişinizi{" "}
-      <Link href="/subeler" className="font-semibold underline decoration-chocolate-light/40 underline-offset-2 hover:decoration-chocolate-light">
-        mağazalarımızdan
-      </Link>{" "}
-      teslim alabilirsiniz.
-    </p>
+    <div role="status" className={className}>
+      <p className="font-sans text-[13px] leading-snug text-chocolate-light">{NOT_SERVED_TEXT}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setFulfillmentType("pickup");
+            if (onPickup) onPickup();
+            else openSelector();
+          }}
+          className={`${action} bg-burgundy text-cream-light hover:bg-chocolate-light`}
+        >
+          Mağazadan Teslim Al
+        </button>
+        <button
+          type="button"
+          onClick={() => (onChangeAddress ? onChangeAddress() : openSelector())}
+          className={`${action} border border-sand bg-cream-light text-burgundy hover:border-burgundy/40`}
+        >
+          Adresimi Değiştir
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -61,11 +97,14 @@ export function AreasUnavailableNotice({ className = "" }: { className?: string 
 
 export function AddressPicker({
   onDone,
+  onPickup,
   idPrefix = "addr",
   layout = "stacked",
 }: {
   /** called after a served address is committed */
   onDone?: () => void;
+  /** the customer chose "Mağazadan Teslim Al" on a not-served address */
+  onPickup?: () => void;
   idPrefix?: string;
   /** "row": the two selects side by side from sm up */
   layout?: "row" | "stacked";
@@ -143,7 +182,14 @@ export function AddressPicker({
           </span>
         </label>
       </div>
-      {notServed && <NotServedNotice className="mt-2.5" />}
+      {notServed && (
+        <NotServedNotice
+          className="mt-2.5"
+          // pickup keeps the address; the host (dialog / home bar) then shows the stores
+          onPickup={() => onPickup?.()}
+          onChangeAddress={() => document.getElementById(`${idPrefix}-district`)?.focus()}
+        />
+      )}
       {unknown && <AreasUnavailableNotice className="mt-2.5" />}
     </div>
   );

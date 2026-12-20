@@ -271,7 +271,16 @@ export function ProductFulfillment({
                 Değiştir
               </button>
             </p>
-            {addressStatus === "unserved" && <NotServedNotice className="mt-1.5" />}
+            {addressStatus === "unserved" && (
+              <NotServedNotice
+                className="mt-1.5"
+                // the store picker above replaces the address once pickup is on
+                onPickup={() => {
+                  setSelectedSlotId(null);
+                  setPendingSlot(null);
+                }}
+              />
+            )}
             {addressStatus === "unknown" && <AreasUnavailableNotice className="mt-1.5" />}
           </>
         )}

@@ -62,7 +62,7 @@ export function DeliveryContextControl({ className = "" }: { className?: string 
               {branch && <> · {branch.shortName} şubesinden hazırlanır</>}
             </p>
             {addressStatus === "unserved" ? (
-              <NotServedNotice className="mt-1" />
+              <NotServedNotice className="mt-1" onPickup={() => {}} />
             ) : addressStatus === "unknown" ? (
               <AreasUnavailableNotice className="mt-1" />
             ) : null}

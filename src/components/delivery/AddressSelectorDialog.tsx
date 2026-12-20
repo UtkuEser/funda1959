@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useDelivery, type SelectorReason } from "@/lib/delivery/context";
 import { AddressPicker } from "./AddressPicker";
+import { PickupStorePicker } from "./PickupStorePicker";
 
 const LEAD: Record<SelectorReason | "default", string> = {
   default: "Size uygun ürünleri ve teslimat seçeneklerini adresinize göre gösterelim.",
@@ -15,7 +16,9 @@ const LEAD: Record<SelectorReason | "default", string> = {
  * the header's "Adres" item and from any page that needs a location first.
  */
 export function AddressSelectorDialog() {
-  const { selector, closeSelector, context, addressStatus } = useDelivery();
+  const { selector, closeSelector, context, addressStatus, setFulfillmentType } = useDelivery();
+  // pickup (e.g. after "Mağazadan Teslim Al"): the store is chosen here instead of an address
+  const pickup = context.fulfillmentType === "pickup";
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,24 +62,51 @@ export function AddressSelectorDialog() {
           </svg>
         </button>
 
-        <h2 id="address-selector-title" className="pr-10 font-serif text-[25px] font-semibold leading-tight text-burgundy sm:text-[27px]">
-          Adresinizi girin
-        </h2>
-        <p className="mt-2 font-sans text-[14px] leading-relaxed text-warm-brown">{LEAD[selector.reason ?? "default"]}</p>
+        {pickup ? (
+          <>
+            <h2
+              id="address-selector-title"
+              className="pr-10 font-serif text-[25px] font-semibold leading-tight text-burgundy sm:text-[27px]"
+            >
+              Mağazanızı seçin
+            </h2>
+            <p className="mt-2 font-sans text-[14px] leading-relaxed text-warm-brown">
+              Siparişinizi teslim alacağınız mağazayı seçin; sepetiniz ve seçimleriniz korunur.
+            </p>
+            <PickupStorePicker className="mt-5" onPicked={closeSelector} />
+            <button
+              type="button"
+              onClick={() => setFulfillmentType("delivery")}
+              className="mt-4 font-sans text-[13px] font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-4 hover:decoration-burgundy"
+            >
+              Adrese teslim et
+            </button>
+          </>
+        ) : (
+          <>
+            <h2
+              id="address-selector-title"
+              className="pr-10 font-serif text-[25px] font-semibold leading-tight text-burgundy sm:text-[27px]"
+            >
+              Adresinizi girin
+            </h2>
+            <p className="mt-2 font-sans text-[14px] leading-relaxed text-warm-brown">{LEAD[selector.reason ?? "default"]}</p>
 
-        {addressStatus !== "none" && (
-          <p className="mt-4 rounded-lg bg-cream px-3 py-2 font-sans text-[13px] text-warm-brown">
-            Kayıtlı adresiniz: <span className="font-semibold text-espresso">{context.district}, {context.neighborhood}</span>
-          </p>
+            {addressStatus !== "none" && (
+              <p className="mt-4 rounded-lg bg-cream px-3 py-2 font-sans text-[13px] text-warm-brown">
+                Kayıtlı adresiniz:{" "}
+                <span className="font-semibold text-espresso">
+                  {context.district}, {context.neighborhood}
+                </span>
+              </p>
+            )}
+
+            <div className="mt-5">
+              <AddressPicker idPrefix="dialog" onDone={closeSelector} />
+            </div>
+            <p className="mt-3 font-sans text-[12.5px] leading-snug text-taupe">Açık adresinizi sipariş adımında alacağız.</p>
+          </>
         )}
-
-        <div className="mt-5">
-          <AddressPicker idPrefix="dialog" onDone={closeSelector} />
-        </div>
-        <p className="mt-3 font-sans text-[12.5px] leading-snug text-taupe">
-          Açık adresinizi sipariş adımında alacağız.
-        </p>
-
       </div>
     </div>
   );
