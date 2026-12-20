@@ -15,7 +15,7 @@ const QUIET =
 
 // the banner: "accept all" and "reject all" share one quiet outlined look (equal weight)
 const BANNER_CHOICE =
-  "h-11 whitespace-nowrap rounded-md border border-burgundy/75 bg-cream-light px-2 font-sans text-[13px] font-medium text-burgundy transition-colors duration-200 ease-out hover:border-burgundy hover:bg-burgundy hover:text-cream-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/30 focus-visible:ring-offset-2 focus-visible:ring-offset-cream-light min-[360px]:px-4 sm:h-10 sm:px-[18px]";
+  "h-11 whitespace-nowrap rounded-md border border-burgundy/75 bg-cream-light px-2 font-sans text-[13px] font-medium text-burgundy transition-colors duration-200 ease-out hover:border-burgundy hover:bg-burgundy hover:text-cream-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/30 focus-visible:ring-offset-2 focus-visible:ring-offset-cream-light min-[360px]:px-4 max-sm:h-10 max-sm:text-[12.5px] sm:h-10 sm:px-[18px]";
 
 /**
  * Height (px from the bottom of the window) of a visible fixed bottom bar —
@@ -97,16 +97,26 @@ export function CookieBanner({
       className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--bar)+max(12px,env(safe-area-inset-bottom)))] z-40 flex justify-center transition-[bottom] duration-300 ease-out motion-reduce:transition-none sm:inset-x-5 sm:bottom-[calc(var(--bar)+20px)]"
     >
       <div
-        className={`pointer-events-auto w-full max-w-[1080px] rounded-xl border border-sand/80 bg-[#F8F2E9] px-4 pb-2 pt-3.5 shadow-[0_10px_30px_-16px_rgba(42,35,32,0.28)] transition-[opacity,transform] motion-reduce:transition-none sm:px-6 sm:py-4 lg:flex lg:items-center lg:gap-8 ${motion}`}
+        className={`pointer-events-auto w-full max-w-[1080px] rounded-xl border border-sand/80 bg-[#F8F2E9] px-3.5 pb-3 pt-2.5 shadow-[0_10px_30px_-16px_rgba(42,35,32,0.28)] transition-[opacity,transform] motion-reduce:transition-none sm:px-6 sm:py-4 lg:flex lg:items-center lg:gap-8 ${motion}`}
       >
         <div className="min-w-0 flex-1">
-          <h2 className="font-serif text-[18px] font-semibold leading-tight text-burgundy">Çerez Tercihleriniz</h2>
-          <p className="mt-1 font-sans text-[13px] font-normal leading-[1.45] text-warm-brown">
+          {/* phones: the title row also carries "Tercihleri Yönet", so the panel stays short (2026-12-20) */}
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-serif text-[15.5px] font-semibold leading-tight text-burgundy sm:text-[18px]">Çerez Tercihleriniz</h2>
+            <button
+              type="button"
+              onClick={onManage}
+              className="-mr-1 inline-flex min-h-9 shrink-0 items-center px-1 font-sans text-[12.5px] font-medium text-burgundy underline decoration-burgundy/35 decoration-1 underline-offset-4 sm:hidden"
+            >
+              Tercihleri Yönet
+            </button>
+          </div>
+          <p className="mt-0.5 font-sans text-[12px] font-normal leading-[1.4] text-warm-brown sm:mt-1 sm:text-[13px] sm:leading-[1.45]">
             {COOKIE_BANNER_TEXT} Ayrıntılı bilgi için <LegalLink slug="cerez-politikasi">Çerez Politikası</LegalLink>’nı
             inceleyebilirsiniz.
           </p>
         </div>
-        <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-end sm:gap-4 lg:mt-0 lg:shrink-0">
+        <div className="mt-2.5 flex flex-col sm:mt-3 sm:flex-row sm:items-center sm:justify-end sm:gap-4 lg:mt-0 lg:shrink-0">
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <button type="button" onClick={() => closeThen(onAcceptAll)} className={BANNER_CHOICE}>
               Tümünü Kabul Et
@@ -118,7 +128,7 @@ export function CookieBanner({
           <button
             type="button"
             onClick={onManage}
-            className="mx-auto inline-flex min-h-11 items-center px-2 font-sans text-[13px] font-medium text-burgundy underline decoration-burgundy/35 decoration-1 underline-offset-4 transition-colors duration-200 hover:text-chocolate-light hover:decoration-burgundy sm:mx-0 sm:min-h-10"
+            className="mx-auto hidden min-h-11 items-center px-2 font-sans sm:inline-flex text-[13px] font-medium text-burgundy underline decoration-burgundy/35 decoration-1 underline-offset-4 transition-colors duration-200 hover:text-chocolate-light hover:decoration-burgundy sm:mx-0 sm:min-h-10"
           >
             Tercihleri Yönet
           </button>
