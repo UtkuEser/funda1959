@@ -14,6 +14,7 @@ import { isValidEmail, isValidFullName, isValidPhone } from "@/lib/checkout-util
 import type { CreateOrderRequest, CreateOrderResult } from "@/lib/order";
 import type { AccountAddress, CheckoutMember } from "@/lib/account-service";
 import { maxRedeemablePoints } from "@/lib/funda-points";
+import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
 import { cartDeliveryPlan } from "@/lib/cart-fulfillment";
 import { resolveZone } from "@/lib/delivery/zones";
 import { useDelivery } from "@/lib/delivery/context";
@@ -99,6 +100,79 @@ const FIELD_ORDER = [
 
 const slotStartOf = (label: string | null) => label?.match(/(\d{2}:\d{2})/)?.[1];
 
+/** names for the button's checklist */
+const FIELD_LABEL: Record<string, string> = {
+  fullName: "Ad Soyad",
+  phone: "Telefon",
+  email: "E-posta",
+  addressLine: "Açık adres",
+  recipientName: "Alıcı adı",
+  recipientPhone: "Alıcı telefonu",
+  giftNote: "Hediye notu",
+  deliveryNote: "Teslimat notu",
+  companyName: "Firma unvanı",
+  taxOffice: "Vergi dairesi",
+  taxNumber: "Vergi / T.C. kimlik no",
+  invoiceAddress: "Fatura adresi",
+  "order-preinfo": "Ön Bilgilendirme onayı",
+  "order-distance-sales": "Mesafeli Satış onayı",
+};
+
+type Blocker = {
+  key: string;
+  text: string;
+  /** a field id to take the customer to */
+  target?: string;
+  href?: string;
+  action?: string;
+  /** the missing / invalid fields: marked on the page when followed */
+  fields?: boolean;
+  /** a check still running — no action, it clears itself */
+  busy?: boolean;
+};
+
+function focusField(id: string) {
+  const el = document.getElementById(id);
+  el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (el instanceof HTMLElement) el.focus({ preventScroll: true });
+}
+
+/**
+ * The order's idempotency key (clientRequestId) is kept for the tab while the
+ * cart, method and time stay the same: a refresh, "back" or a retry after a
+ * dropped connection sends the same key, and the server returns the order it
+ * already made instead of a second one (unique index + lock, 0001/0007).
+ */
+const REQUEST_KEY = "funda-checkout-request";
+function requestSignature(items: { productId: string; selectedVariant?: string | null; quantity: number }[], method: string, date: string | null, slot: string | null) {
+  return JSON.stringify([method, date, slot, items.map((i) => [i.productId, i.selectedVariant ?? "", i.quantity])]);
+}
+function orderRequestId(signature: string): string {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(REQUEST_KEY) ?? "null") as { id?: string; sig?: string } | null;
+    if (saved?.id && saved.sig === signature) return saved.id;
+  } catch {
+    /* storage unavailable — a fresh key for this page */
+  }
+  const id =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  try {
+    window.sessionStorage.setItem(REQUEST_KEY, JSON.stringify({ id, sig: signature }));
+  } catch {
+    /* kept in memory only */
+  }
+  return id;
+}
+function forgetOrderRequestId() {
+  try {
+    window.sessionStorage.removeItem(REQUEST_KEY);
+  } catch {
+    /* nothing stored */
+  }
+}
+
 function Breadcrumb() {
   return (
     <nav className="flex flex-wrap items-center gap-1.5 font-sans text-[12px] text-taupe">
@@ -158,6 +232,8 @@ export function CheckoutPage({
   const [paymentPending, setPaymentPending] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const requestIdRef = useRef("");
+  // set synchronously: a second click in the same frame sees it before `submitting` re-renders
+  const inFlight = useRef(false);
 
   const pointsInfo = member?.points ?? null;
   const [pointsWanted, setPointsWanted] = useState(0);
@@ -333,17 +409,16 @@ export function CheckoutPage({
       ? `Adrese teslim için minimum sipariş tutarı ${formatTL(MIN_DELIVERY_ORDER_TL)} (teslimat ücreti hariç). ${formatTL(deliveryShortfall)} daha ekleyin veya “Mağazadan Teslim”i seçin.`
       : null;
   const fee = useDeliveryFee(context.fulfillmentType, district, neighborhood, isHydrated);
+  // current unit prices (D5) — one check for the page; the server prices the order again itself
+  const prices = useCartPriceSync(items);
   const addressGiven = !pickup && Boolean(district && neighborhood);
-  const feeBlocked = addressGiven && (fee.status === "loading" || fee.status === "refused");
   const pointsMax = pointsInfo ? maxRedeemablePoints({ subtotal: sub, discount: 0 }, pointsInfo.available) : 0;
   const pointsToRedeem = Math.min(pointsWanted, pointsMax);
-  const submitNote =
-    minimumError ??
-    (addressGiven && fee.status === "loading" ? "Teslimat ücreti hesaplanıyor…" : shipping.status === "checking" ? "Gönderim zamanı kontrol ediliyor…" : null);
 
   /* ------------------------------------------------------------- validation */
 
-  const validateAll = () => {
+  /** every field rule, without touching the page — read live for the button's checklist and on submit */
+  const collectErrors = () => {
     const c: ContactErrors = {};
     if (!isValidFullName(contact.fullName)) c.fullName = "Ad ve soyadınızı girin.";
     if (!isValidPhone(contact.phone)) c.phone = "Geçerli bir telefon numarası girin.";
@@ -374,6 +449,11 @@ export function CheckoutPage({
       if (!consent.distanceSales) cons.distanceSales = "Devam etmek için Mesafeli Satış Sözleşmesi’ni onaylayın.";
     }
 
+    return { c, a, r, inv, cons };
+  };
+
+  const validateAll = () => {
+    const { c, a, r, inv, cons } = collectErrors();
     setContactErrors(c);
     setAddressErrors(a);
     setRecipientErrors(r);
@@ -399,12 +479,7 @@ export function CheckoutPage({
   };
 
   const buildRequest = (): CreateOrderRequest => {
-    if (!requestIdRef.current) {
-      requestIdRef.current =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-    }
+    if (!requestIdRef.current) requestIdRef.current = orderRequestId(requestSignature(items, context.fulfillmentType, plan.date, plan.slotLabel));
     const zone = pickup ? null : resolveZone(district, neighborhood);
     return {
       clientRequestId: requestIdRef.current,
@@ -466,7 +541,37 @@ export function CheckoutPage({
     };
   };
 
-  const blockedBy = minimumError || feeBlocked || shipping.status === "checking";
+  /**
+   * Why "Siparişi Tamamla" cannot be used yet, in the page's order; each one
+   * leads to its field. The server checks all of it again on the order.
+   */
+  const live = collectErrors();
+  const missing = [
+    ...(Object.keys(live.c) as string[]),
+    ...Object.keys(live.a),
+    ...Object.keys(live.r),
+    ...Object.keys(live.inv),
+    ...(live.cons.preInfo ? ["order-preinfo"] : []),
+    ...(live.cons.distanceSales ? ["order-distance-sales"] : []),
+  ];
+  const blockers: Blocker[] = [];
+  if (minimumError) blockers.push({ key: "minimum", text: minimumError, href: "/sepet", action: "Sepete dön" });
+  // the zone map already says so: no need to wait for the server's answer (which says the same)
+  const zoneClosed = addressGiven && areasReady && !resolveZone(district, neighborhood);
+  if (zoneClosed) blockers.push({ key: "zone", text: reasonMessage("DELIVERY_ZONE_NOT_FOUND"), target: "shipTime", action: "Adresi değiştir" });
+  if (shipping.status === "blocked" && shipping.problem && !blockers.some((b) => b.text === shipping.problem))
+    blockers.push({ key: "ship", text: shipping.problem, target: "shipTime", action: "Düzenle" });
+  if (shipping.status === "checking" || shipping.status === "pending")
+    blockers.push({ key: "ship-check", text: "Gönderim zamanı ve stok kontrol ediliyor…", busy: true });
+  if (addressGiven && fee.status === "loading") blockers.push({ key: "fee", text: "Teslimat ücreti hesaplanıyor…", busy: true });
+  if (addressGiven && fee.status === "refused" && shipping.status !== "blocked")
+    blockers.push({ key: "fee", text: fee.message, target: "shipTime", action: "Düzenle" });
+  if (prices === "checking") blockers.push({ key: "prices", text: "Güncel fiyatlar kontrol ediliyor…", busy: true });
+  if (missing.length > 0) {
+    const names = [...new Set(FIELD_ORDER.filter((id) => missing.includes(id)).map((id) => FIELD_LABEL[id] ?? id))];
+    blockers.push({ key: "fields", text: `Eksik veya hatalı bilgi: ${names.join(", ")}.`, fields: true, action: "Alana git" });
+  }
+  const blockedBy = blockers.length > 0;
 
   /**
    * "Siparişi Tamamla": everything checked. Payment is online only and no
@@ -474,8 +579,24 @@ export function CheckoutPage({
    * here; where demo orders are taken (local + Preview) the customer is
    * pointed to "Demo Ödeme" (order created, payment pending, D8).
    */
+  /** a blocked button still answers: it marks the fields and takes the customer to the first problem */
+  const guideToBlocker = () => {
+    const first = blockers.find((b) => !b.busy);
+    if (!first) return;
+    if (first.fields) {
+      validateAll();
+      setShowErrorHint(true);
+      return;
+    }
+    if (first.target) focusField(first.target);
+  };
+
   const completeOrder = () => {
-    if (submitting || blockedBy) return;
+    if (submitting) return;
+    if (blockedBy) {
+      guideToBlocker();
+      return;
+    }
     setOrderError(null);
     if (!validateAll()) {
       setShowErrorHint(true);
@@ -488,7 +609,11 @@ export function CheckoutPage({
 
   /** local + Preview only: the order is created without payment (demo, stays "pending", D8) */
   const demoComplete = async () => {
-    if (submitting || blockedBy) return;
+    if (inFlight.current || submitting) return;
+    if (blockedBy) {
+      guideToBlocker();
+      return;
+    }
     setOrderError(null);
     setPaymentPending(false);
     if (!validateAll()) {
@@ -496,6 +621,7 @@ export function CheckoutPage({
       return;
     }
     setShowErrorHint(false);
+    inFlight.current = true;
     setSubmitting(true);
     try {
       const request = buildRequest();
@@ -508,14 +634,17 @@ export function CheckoutPage({
       const data = (await res.json().catch(() => null)) as CreateOrderResult | null;
       if (res.ok && data && data.ok) {
         if (plan.date && plan.slotLabel) rememberTime(plan.date, plan.slotLabel);
+        forgetOrderRequestId();
         clearCart();
         router.push(`/siparis-basarili?order=${encodeURIComponent(data.order.orderNumber)}`);
         return;
       }
       setOrderError(data && !data.ok && data.error ? data.error : "Siparişiniz oluşturulamadı. Lütfen tekrar deneyin.");
     } catch {
-      setOrderError("Siparişiniz oluşturulamadı. Lütfen tekrar deneyin.");
+      // the connection may have dropped after the order was made: the same request id is sent again on retry
+      setOrderError("Bağlantı kurulamadı. Lütfen tekrar deneyin; aynı sipariş iki kez oluşturulmaz.");
     }
+    inFlight.current = false;
     setSubmitting(false);
   };
 
@@ -534,23 +663,52 @@ export function CheckoutPage({
     <FundaPointsRedeem available={pointsInfo.available} max={pointsMax} value={pointsToRedeem} onChange={setPointsWanted} />
   ) : null;
 
-  const actions = (
+  // rendered twice (phone form end / desktop summary), so ids carry the place
+  const renderActions = (place: "m" | "d") => (
     <div>
       <button
         type="button"
         onClick={completeOrder}
-        disabled={submitting}
+        aria-disabled={blockedBy || submitting}
+        aria-describedby={blockedBy ? `order-blockers-${place}` : undefined}
         aria-busy={submitting}
-        className="h-12 w-full rounded-md bg-burgundy font-sans text-[15px] font-semibold text-cream-light transition-colors hover:bg-chocolate-light disabled:cursor-not-allowed disabled:bg-burgundy/45"
+        className={`h-12 w-full rounded-md font-sans text-[15px] font-semibold text-cream-light transition-colors ${
+          blockedBy || submitting ? "cursor-not-allowed bg-burgundy/45" : "bg-burgundy hover:bg-chocolate-light"
+        }`}
       >
         Siparişi Tamamla
       </button>
-      {submitNote && (
-        <p role="status" className="mt-2 font-sans text-[12.5px] leading-relaxed text-chocolate-light">
-          {submitNote}
-        </p>
+      {blockedBy && (
+        <div id={`order-blockers-${place}`} data-order-blockers role="status" className="mt-2.5">
+          <p className="font-sans text-[12.5px] font-semibold text-espresso">Siparişi tamamlamak için:</p>
+          <ul className="mt-1 space-y-1">
+            {blockers.map((b) => (
+              <li key={b.key} className={`font-sans text-[12.5px] leading-relaxed ${b.busy ? "text-taupe" : "text-chocolate-light"}`}>
+                {b.text}{" "}
+                {b.href ? (
+                  <Link href={b.href} className="font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-2 hover:decoration-burgundy">
+                    {b.action}
+                  </Link>
+                ) : b.action ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (b.fields) {
+                        validateAll();
+                        setShowErrorHint(true);
+                      } else if (b.target) focusField(b.target);
+                    }}
+                    className="font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-2 hover:decoration-burgundy"
+                  >
+                    {b.action}
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      {paymentPending && (
+      {paymentPending && !blockedBy && (
         <p role="status" className="mt-3 rounded-md border border-burgundy/15 bg-burgundy/[0.03] px-4 py-3 font-sans text-[13px] leading-relaxed text-warm-brown">
           {demoOrdersEnabled
             ? "Kartla ödeme henüz kullanıma açılmadı; kartınızdan çekim yapılmadı. Siparişinizi aşağıdaki “Demo Ödeme” ile tamamlayabilirsiniz."
@@ -561,8 +719,10 @@ export function CheckoutPage({
         <button
           type="button"
           onClick={demoComplete}
-          disabled={submitting}
-          className="mt-3 font-sans text-[12.5px] font-semibold text-taupe underline decoration-taupe/40 underline-offset-4 transition-colors hover:text-burgundy disabled:opacity-50"
+          aria-disabled={blockedBy || submitting}
+          className={`mt-3 font-sans text-[12.5px] font-semibold text-taupe underline decoration-taupe/40 underline-offset-4 transition-colors ${
+            blockedBy || submitting ? "cursor-not-allowed opacity-50" : "hover:text-burgundy"
+          }`}
         >
           {submitting ? "Sipariş oluşturuluyor…" : "Demo Ödeme ile Tamamla (ödeme alınmaz)"}
         </button>
@@ -714,7 +874,7 @@ export function CheckoutPage({
           <div className="lg:hidden">
             {pointsControl && <div className="mb-4">{pointsControl}</div>}
             <MobileSummary items={items} fee={fee} pointsRedeemed={pointsToRedeem} totalsOnly />
-            <div className="mt-4">{actions}</div>
+            <div className="mt-4">{renderActions("m")}</div>
           </div>
 
           <Link href="/sepet" className="inline-block font-sans text-[13px] font-semibold text-burgundy hover:text-chocolate-light">
@@ -724,8 +884,8 @@ export function CheckoutPage({
 
         <div className="hidden lg:block">
           <div className="lg:sticky lg:top-24">
-            <CheckoutSummary items={items} fee={fee} pointsRedeemed={pointsToRedeem} pointsControl={pointsControl}>
-              {actions}
+            <CheckoutSummary items={items} fee={fee} prices={prices} pointsRedeemed={pointsToRedeem} pointsControl={pointsControl}>
+              {renderActions("d")}
             </CheckoutSummary>
           </div>
         </div>

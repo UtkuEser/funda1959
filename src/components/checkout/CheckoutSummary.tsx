@@ -6,7 +6,7 @@ import { formatTL, subtotal } from "@/lib/cart-utils";
 import { feeAmount, type DeliveryFeeView } from "@/lib/delivery/use-delivery-fee";
 import { roundMoney } from "@/lib/order-rules";
 import { OrderTotals } from "@/components/cart/OrderTotals";
-import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
+import type { CartPriceStatus } from "@/lib/pricing/use-cart-prices";
 
 function Lines({ items }: { items: CartItem[] }) {
   return (
@@ -37,6 +37,7 @@ export function CheckoutSummary({
   fee,
   pointsRedeemed = 0,
   pointsControl = null,
+  prices,
   children,
 }: {
   items: CartItem[];
@@ -46,11 +47,11 @@ export function CheckoutSummary({
   pointsRedeemed?: number;
   /** the points control — rendered only while points are on (D41) */
   pointsControl?: ReactNode;
+  /** the page's price check (useCartPriceSync, D5); the server prices the order again itself */
+  prices: CartPriceStatus;
   /** "Siparişi Tamamla" and its notes */
   children: ReactNode;
 }) {
-  // current unit prices (D5); the server prices the order again itself
-  const prices = useCartPriceSync(items);
   const count = items.reduce((n, i) => n + i.quantity, 0);
   return (
     <div className="rounded-lg border border-sand-light bg-cream-light p-5 md:p-6">
