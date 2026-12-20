@@ -198,6 +198,32 @@ html {
   [class*="animate-[cart-pop"], [class*="animate-[fade-in"], [class*="animate-[sheet-in"] { animation: none !important; }
 }
 
+/* order tracking — the current step's mark (OrderTimeline). Bordo on krem;
+   still for reduced motion. */
+@keyframes ot-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+@keyframes ot-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes ot-spin { to { transform: rotate(360deg); } }
+@keyframes ot-wave {
+  0% { transform: scale(1); opacity: 0.45; }
+  70%, 100% { transform: scale(1.75); opacity: 0; }
+}
+.ot-dot { animation: ot-dot 1.4s ease-in-out infinite; }
+.ot-dot:nth-child(2) { animation-delay: 0.18s; }
+.ot-dot:nth-child(3) { animation-delay: 0.36s; }
+.ot-draw { stroke-dasharray: 24; stroke-dashoffset: 24; animation: ot-draw 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.15s forwards; }
+.ot-spin { animation: ot-spin 6s linear infinite; transform-origin: 50% 50%; }
+.ot-wave { animation: ot-wave 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.ot-wave-2 { animation-delay: 1.3s; }
+@media (prefers-reduced-motion: reduce) {
+  .ot-dot, .ot-spin, .ot-wave { animation: none !important; }
+  .ot-dot { opacity: 0.8; }
+  .ot-wave { opacity: 0; }
+  .ot-draw { animation: none !important; stroke-dashoffset: 0; }
+}
+
 /* ── admin order slips, 57 mm thermal (OrderSlips + PrintSlipButton) ──
    Hidden on screen. While a slip is printing (html[data-print-slip]) only
    that slip is printed, and nothing of the admin screen: pure black on

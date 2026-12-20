@@ -35,40 +35,48 @@ export function OrderConfirmation({ order }: { order: OrderSummary | null }) {
         Teşekkür ederiz. Siparişinizi hazırlamaya başlamak için gerekli bilgiler tarafımıza ulaştı.
       </p>
 
-      <div className="mt-8 space-y-5 rounded-lg border border-sand-light bg-cream-light p-5 md:p-6">
-        <Row label="Sipariş Kodu" value={<OrderCode code={order.orderNumber} />} />
-        <Row
-          label="Teslimat"
-          value={
-            <>
-              {formatCartDate(order.deliveryDate)}
-              {order.deliveryTimeSlot ? ` · ${order.deliveryTimeSlot}` : ""}
-            </>
-          }
-        />
-        {order.deliveryType === "pickup" ? (
-          <Row label="Mağaza" value={order.branchName ?? "—"} />
-        ) : (
-          <Row label="Teslimat Türü" value="Adrese Teslim" />
-        )}
-        <div className="border-t border-sand-light pt-4">
-          <Row
-            label="Toplam"
-            value={<span className="font-semibold text-burgundy">{formatTL(order.total)}</span>}
-          />
-        </div>
-      </div>
-
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+      {/* the code first, large, with the way to follow the order right under it */}
+      <div className="mt-8 rounded-xl border border-burgundy/20 bg-cream-light px-5 py-6 text-center md:px-8 md:py-7">
+        <p className="font-sans text-[11.5px] font-semibold uppercase tracking-[0.16em] text-burgundy/75">Sipariş Kodunuz</p>
+        <OrderCode code={order.orderNumber} className="mt-2 justify-center font-sans text-[28px] leading-none md:text-[32px]" />
+        <p className="mx-auto mt-3 max-w-sm font-sans text-[13px] leading-relaxed text-warm-brown">
+          Siparişinizi bu kodla takip edebilirsiniz; kodu not almanızı öneririz.
+        </p>
         <Link
           href={trackHref}
-          className="inline-flex h-12 items-center justify-center rounded-md bg-burgundy px-7 font-sans text-[15px] font-semibold text-cream-light transition-colors hover:bg-chocolate-light"
+          className="mt-5 inline-flex h-12 w-full items-center justify-center rounded-md bg-burgundy px-7 font-sans text-[15px] font-semibold text-cream-light transition-colors hover:bg-chocolate-light sm:w-auto"
         >
           Siparişimi Takip Et
         </Link>
+      </div>
+
+      <div className="mt-6 space-y-5 rounded-lg border border-sand-light bg-cream-light p-5 md:p-6">
+        <Row
+          label={order.deliveryType === "pickup" ? "Teslim Alma Zamanı" : "Teslimat Zamanı"}
+          value={
+            <span className="font-semibold text-espresso">
+              {formatCartDate(order.deliveryDate)}
+              {order.deliveryTimeSlot ? ` · ${order.deliveryTimeSlot}` : ""}
+            </span>
+          }
+        />
+        <Row
+          label="Teslimat Yöntemi"
+          value={
+            order.deliveryType === "pickup"
+              ? `Mağazadan Teslim${order.branchName ? ` · ${order.branchName}` : ""}`
+              : `Adrese Teslim${order.branchName ? ` · ${order.branchName} şubesinden` : ""}`
+          }
+        />
+        <div className="border-t border-sand-light pt-4">
+          <Row label="Toplam" value={<span className="font-semibold text-burgundy">{formatTL(order.total)}</span>} />
+        </div>
+      </div>
+
+      <div className="mt-7">
         <Link
           href="/lezzetlerimiz"
-          className="inline-flex items-center justify-center font-sans text-[14px] font-semibold text-burgundy transition-colors hover:text-chocolate-light"
+          className="inline-flex items-center font-sans text-[14px] font-semibold text-burgundy transition-colors hover:text-chocolate-light"
         >
           Alışverişe Dön
         </Link>
