@@ -48,7 +48,7 @@ export function RegistrationConsents({
       <ConsentCheckbox id={`${idPrefix}-email`} checked={value.email} onChange={(email) => onChange({ email })}>
         Kampanya ve fırsatlardan e-posta yoluyla haberdar olmak istiyorum.
       </ConsentCheckbox>
-      <ConsentPreviewNote />
+      {/* Üye Ol shows no "Önizleme" line (2026-12, Aşama 11); the consents stay inactive (LEGAL_CONSENT_ACTIVE) */}
     </fieldset>
   );
 }

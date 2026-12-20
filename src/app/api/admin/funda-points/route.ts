@@ -37,6 +37,8 @@ const ADJUST_MESSAGE: Record<AdjustPointsError, { status: number; error: string 
 export async function GET(request: Request) {
   const scope = await resolveAdminScope();
   if (!scope) return NextResponse.json({ error: "Oturum açmanız gerekiyor." }, { status: 401 });
+  // authorisation first: a branch account learns nothing about the input rules
+  if (scope.user.role !== "SUPER_ADMIN") return NextResponse.json(FORBIDDEN, { status: 403 });
   const params = new URL(request.url).searchParams;
   const search = params.get("search");
   if (search !== null) {

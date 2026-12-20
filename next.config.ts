@@ -54,7 +54,21 @@ const nextConfig: NextConfig = {
     // noindex on every response, robots.txt included — robots.txt itself
     // does not block crawling there, so this header can be read.
     const notProduction = process.env.VERCEL_ENV !== "production";
+    // Security headers on every response (2026-12, Aşama 11). The CSP is the
+    // part that cannot break a page: no framing by other sites, no plugins,
+    // no <base> hijack. A script-src policy needs per-request nonces (and the
+    // payment provider's domains) — left for the payment integration.
+    // No HSTS here: Vercel already serves HTTPS only; a long HSTS on the real
+    // domain is a domain decision, not a code one.
+    const security = [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
+      { key: "Content-Security-Policy", value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" },
+    ];
     return [
+      { source: "/:path*", headers: security },
       ...(notProduction ? [{ source: "/:path*", headers: noindex }] : []),
       { source: "/qr-menu", headers: noindex },
       { source: "/qr-menu/:path*", headers: noindex },
