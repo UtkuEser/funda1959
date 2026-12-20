@@ -264,19 +264,37 @@ export function CheckoutPage({
    * editable; nothing is saved back to the account.
    */
   const [filled, setFilled] = useState(false);
-  const fillFromAccount = () => {
+  const fillFromAccount = (auto = false) => {
     if (!member) return;
     const p = member.profile;
-    setContact((c) => ({ ...c, fullName: p.fullName, phone: p.phone, email: p.email }));
+    // on arrival only empty fields are filled; the button overwrites
+    setContact((c) =>
+      auto
+        ? { fullName: c.fullName || p.fullName, phone: c.phone || p.phone, email: c.email || p.email }
+        : { ...c, fullName: p.fullName, phone: p.phone, email: p.email },
+    );
     setContactErrors((e) => without(e, ["fullName", "phone", "email"]));
     if (!pickup) {
       const served = member.addresses.filter((a) => !areasReady || isServiceArea(a.district, a.neighborhood));
-      const pick =
-        served.find((a) => a.district === district && a.neighborhood === neighborhood) ?? served.find((a) => a.isDefault) ?? served[0];
-      if (pick) pickSaved(pick);
+      const sameArea = served.find((a) => a.district === district && a.neighborhood === neighborhood);
+      // on arrival the area the customer chose is never changed: only an address in it (or, with no area yet, the default)
+      const pick = auto
+        ? (sameArea ?? (!district ? (served.find((a) => a.isDefault) ?? served[0]) : undefined))
+        : (sameArea ?? served.find((a) => a.isDefault) ?? served[0]);
+      if (pick && !(auto && address.addressLine)) pickSaved(pick);
     }
     setFilled(true);
   };
+
+  // members: the saved details are filled on arrival (still editable; nothing is saved back)
+  const autoFilled = useRef(false);
+  useEffect(() => {
+    if (!member || !isHydrated || autoFilled.current) return;
+    autoFilled.current = true;
+    fillFromAccount(true);
+    // runs once, when the stored area is known
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [member, isHydrated]);
 
   // a changed address / method -> the cart is checked for it: serving branch, delivery fee and products offered there
   const regionKey = isHydrated ? `${context.fulfillmentType}|${district}|${neighborhood}` : null;
@@ -752,12 +770,12 @@ export function CheckoutPage({
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-burgundy/15 bg-burgundy/[0.03] px-4 py-3">
               <p className="min-w-0 font-sans text-[13px] leading-snug text-warm-brown">
                 {filled
-                  ? "Hesabınızdaki bilgiler dolduruldu; dilediğiniz alanı değiştirebilirsiniz."
+                  ? "Hesabınızdaki bilgiler dolduruldu; dilediğiniz alanı değiştirebilirsiniz. Değişiklikler hesabınıza kaydedilmez."
                   : `Ad, telefon, e-posta${!pickup && member.addresses.length > 0 ? " ve kayıtlı adresinizle" : " ile"} formu tek dokunuşla doldurun.`}
               </p>
               <button
                 type="button"
-                onClick={fillFromAccount}
+                onClick={() => fillFromAccount()}
                 className="inline-flex min-h-10 shrink-0 items-center rounded-md border border-burgundy px-4 font-sans text-[13px] font-semibold text-burgundy transition-colors hover:bg-burgundy hover:text-cream-light"
               >
                 Kayıtlı Bilgilerimle Doldur
