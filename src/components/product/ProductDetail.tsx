@@ -18,6 +18,7 @@ import { ProductFulfillment, type FulfillmentSelection } from "./ProductFulfillm
 import { ProductAllergenSection } from "./ProductAllergenSection";
 import { ProductMarks } from "@/components/catalog/ProductMarks";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
+import { sizeImage } from "@/lib/size-images";
 import { hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
 import { CARD_OPTION, CARD_MESSAGE_MAX, cardMessageCategory, cardMessageLength, currentExtras, normalizeCardMessage } from "@/lib/birthday-card";
 
@@ -109,6 +110,8 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const shownSize = selectedVariant ?? product.variants[0] ?? null;
   const oldPrice = shownSize?.oldPrice && oldPriceShown(shownSize.oldPrice, unitPrice) ? shownSize.oldPrice : null;
   const total = unitPrice * qty;
+  // a size with its own photo (Teneke Kutu Çikolata): shown, and put on the cart line
+  const variantImage = sizeImage(product.slug, selectedVariant?.id);
 
   const cta = (() => {
     if (hasVariants && !variantId)
@@ -184,7 +187,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         slug: product.slug,
         productName: product.name,
         categoryName: product.categoryName,
-        image: product.images[0],
+        image: variantImage ?? product.images[0],
         selectedVariant: variantId,
         variantLabel: selectedVariant?.label ?? null,
         unitPrice,
@@ -283,7 +286,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         <div className="lg:sticky lg:top-28 lg:self-start">
           <div className="lg:mx-auto lg:max-w-[calc((100svh-12rem)*0.8)]">
             {(() => {
-              const current = product.images[activeImage];
+              const current = variantImage ?? product.images[activeImage];
               const photo = isPhoto(current);
               return (
                 <div

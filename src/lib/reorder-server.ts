@@ -30,6 +30,7 @@ import { normalizeName } from "./catalog/allergens";
 import { refreshProductPrices } from "./pricing/prices-server";
 import { applyPriceToDetail, displayPriceMap, priceRowsForDisplay } from "./pricing/prices";
 import { PRODUCT_PLACEHOLDER_IMAGE } from "./product-images";
+import { sizeImage } from "./size-images";
 
 if (typeof window !== "undefined") {
   throw new Error("reorder-server.ts must never be imported on the client");
@@ -131,7 +132,7 @@ export async function planReorder(order: AccountOrder): Promise<{ lines: Reorder
       slug: detail.slug,
       productName: detail.name,
       categoryName: detail.categoryName,
-      image: detail.images[0] ?? detail.image ?? PRODUCT_PLACEHOLDER_IMAGE,
+      image: sizeImage(detail.slug, selectedVariant) ?? detail.images[0] ?? detail.image ?? PRODUCT_PLACEHOLDER_IMAGE,
       selectedVariant,
       variantLabel,
       unitPrice,
