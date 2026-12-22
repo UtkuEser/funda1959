@@ -20,7 +20,7 @@ import { MarkIcon, ProductMarks } from "@/components/catalog/ProductMarks";
 import { CountryFlag } from "@/components/catalog/CountryFlag";
 import { worldCountryFor, worldFlavourOf } from "@/lib/catalog/world-flavours";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
-import { sizeImage } from "@/lib/size-images";
+import { sizeGallery } from "@/lib/size-images";
 import { hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
 import { CARD_OPTION, CARD_MESSAGE_MAX, cardMessageCategory, cardMessageLength, currentExtras, normalizeCardMessage } from "@/lib/birthday-card";
 
@@ -50,7 +50,8 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const { requestAdd } = useCartFlow();
   const router = useRouter();
 
-  const [activeImage, setActiveImage] = useState(0);
+  // the chosen thumbnail, kept per gallery: another size's photos start from their first
+  const [activePick, setActivePick] = useState<{ gallery: string; index: number }>({ gallery: "", index: 0 });
   // a product sold only by weight opens with 500 g chosen (its first option); any other waits for a choice.
   // Kept per product: moving to another product page shows that product's own default.
   const defaultVariant = isWeightOnly(product.variants) ? product.variants[0].id : null;
@@ -112,8 +113,14 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const shownSize = selectedVariant ?? product.variants[0] ?? null;
   const oldPrice = shownSize?.oldPrice && oldPriceShown(shownSize.oldPrice, unitPrice) ? shownSize.oldPrice : null;
   const total = unitPrice * qty;
-  // a size with its own photo (Teneke Kutu Çikolata): shown, and put on the cart line
-  const variantImage = sizeImage(product.slug, selectedVariant?.id);
+  // a size with its own photos (lib/size-images): they become the gallery; the first goes on the cart line
+  const variantGallery = sizeGallery(product.slug, selectedVariant?.id);
+  const variantImage = variantGallery?.[0] ?? null;
+  const gallery = variantGallery ?? product.images;
+  const galleryKey = variantGallery ? `size:${selectedVariant?.id}` : "product";
+  const activeImage = activePick.gallery === galleryKey && activePick.index < gallery.length ? activePick.index : 0;
+  const setActiveImage = (index: number) => setActivePick({ gallery: galleryKey, index });
+  const imageLabel = (i: number) => (variantGallery ? `${product.name} ${i + 1}` : product.imageLabels[i] ?? product.name);
   const world = worldFlavourOf(product.id);
 
   const cta = (() => {
@@ -289,7 +296,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         <div className="lg:sticky lg:top-28 lg:self-start">
           <div className="lg:mx-auto lg:max-w-[calc((100svh-12rem)*0.8)]">
             {(() => {
-              const current = variantImage ?? product.images[activeImage];
+              const current = gallery[activeImage] ?? gallery[0];
               const photo = isPhoto(current);
               return (
                 <div
@@ -318,7 +325,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                         </span>
                       </div>
                       <span className="absolute bottom-3 left-4 font-sans text-[12px] text-espresso/50">
-                        {product.imageLabels[activeImage]}
+                        {imageLabel(activeImage)}
                       </span>
                     </>
                   )}
@@ -327,16 +334,16 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
               );
             })()}
 
-            {product.images.length > 1 && (
+            {gallery.length > 1 && (
               <div className="mt-3 grid grid-cols-4 gap-2 sm:gap-3">
-                {product.images.map((img, i) => {
+                {gallery.map((img, i) => {
                   const photo = isPhoto(img);
                   return (
                     <button
                       key={i}
                       type="button"
                       onClick={() => setActiveImage(i)}
-                      aria-label={`${product.imageLabels[i]} görselini göster`}
+                      aria-label={`${imageLabel(i)} görselini göster`}
                       className={`relative aspect-square overflow-hidden rounded-md bg-gradient-to-br ${
                         photo ? "bg-cream-dark" : img
                       } transition-opacity ${
