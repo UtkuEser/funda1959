@@ -31,8 +31,12 @@ function productsFor(page: CampaignPage): CatalogProduct[] {
       const slug = page.products.categorySlug;
       return all.filter((p) => p.categorySlug === slug);
     }
-    case "bestsellers":
-      return all.filter((p) => p.isBestSeller).slice(0, page.products.limit);
+    case "bestsellers": {
+      // the "Çok Satanlar" label first; fewer than the limit (or none yet) -> filled in the listing's own order
+      const best = all.filter((p) => p.isBestSeller);
+      const rest = all.filter((p) => !p.isBestSeller);
+      return [...best, ...rest].slice(0, page.products.limit);
+    }
     case "world": {
       // the collection is the "Dünya Lezzetleri" label (the same as the cards' icon); the brief's order first
       const rank = (id: string) => {
