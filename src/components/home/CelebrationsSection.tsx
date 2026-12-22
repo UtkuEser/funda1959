@@ -17,7 +17,7 @@ export function CelebrationsSection() {
           <FadeIn direction="scale">
             <figure className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-cream-dark">
               <Image
-                src="/home/hero/3.png"
+                src="/home/ozel-pasta/nisan-pastasi.webp"
                 alt="Pembe güller ve altın detaylarla süslenmiş iki katlı kutlama pastası"
                 fill
                 sizes="(min-width: 1024px) 600px, 100vw"

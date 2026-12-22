@@ -20,8 +20,9 @@ import { useNow } from "@/lib/time/use-now";
 const EMPTY: CustomCakeInput = { fullName: "", phone: "", celebration: "", guests: "", eventDate: "", note: "" };
 type Errors = Partial<Record<CustomCakeField | "image", string>>;
 
-const CAKE_PHOTO = "/home/hero/3.png";
-const CAKE_ALT = "Pembe güller ve altın detaylarla süslenmiş iki katlı kutlama pastası";
+/** 1448 × 1086 (4:3) — shown whole in a box of the same shape, never cropped */
+const CAKE_PHOTO = "/home/ozel-pasta/nisan-pastasi.webp";
+const CAKE_ALT = "Pembe güller ve altın yapraklarla süslenmiş, iki katlı krem rengi nişan pastası";
 
 /** The reference photo as it will be sent (a blob URL shows it before sending). */
 type Photo = { blob: Blob; name: string; bytes: number; previewUrl: string };
@@ -475,15 +476,14 @@ export function CustomCakeRequestSection({ open }: { open: boolean }) {
             <p className="mt-3 max-w-[26rem] font-sans text-[15px] leading-relaxed text-warm-brown md:text-[16px]">
               Hayalinizdeki pastayı birlikte planlayalım.
             </p>
-            {/* desktop: fills the column down to the form's end; phones keep the form first */}
-            <div className="relative mt-8 hidden min-h-[280px] flex-1 overflow-hidden rounded-2xl bg-cream-dark lg:block">
+            {/* every screen: the photo's own 4:3 shape, so the cake is shown whole (never cropped or stretched) */}
+            <div className="relative mt-6 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-cream-dark lg:mt-8">
               <Image
                 src={CAKE_PHOTO}
                 alt={CAKE_ALT}
                 fill
-                sizes="(min-width: 1320px) 470px, 36vw"
-                className="object-cover"
-                style={{ objectPosition: "52% 45%" }}
+                sizes="(min-width: 1320px) 470px, (min-width: 1024px) 36vw, 100vw"
+                className="object-contain"
               />
             </div>
           </div>

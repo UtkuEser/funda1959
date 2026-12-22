@@ -9,7 +9,7 @@ import type { CelebrationRecommendation } from "@/lib/recommendations";
 import { CELEBRATION_QUESTIONS, RESULTS_STEP } from "@/lib/celebration-finder";
 import { useCelebrationFinder } from "./useCelebrationFinder";
 
-const CAKE_PHOTO = "/home/hero/3.png";
+const CAKE_PHOTO = "/home/ozel-pasta/nisan-pastasi.webp";
 const CAKE_ALT = "Pembe güller ve altın detaylarla süslenmiş iki katlı kutlama pastası";
 
 /** One recommendation: photo, short description, the reasons it matched, actions. */

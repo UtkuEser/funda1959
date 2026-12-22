@@ -303,7 +303,7 @@ export const giftCollections = [
 
 /* Homepage — brand-story band. No dedicated archive photo yet; the "1959'dan
  * Bugüne" hero still is reused with a light warm/sepia treatment in the UI. */
-export const brandStoryImage = "/home/hero/1.png";
+export const brandStoryImage = "/home/hero/1959-dan-bugune.webp";
 
 /* Homepage — kısa marka zaman çizelgesi */
 export const homeStoryMilestones = [
