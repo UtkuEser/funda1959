@@ -13,6 +13,7 @@ import { usePricedProduct } from "@/lib/pricing/prices-context";
 import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
 import { CardCartButton } from "./CardCartButton";
 import { ProductMarks } from "./ProductMarks";
+import { worldCountryFor } from "@/lib/catalog/world-flavours";
 
 /** Merchandising label (one at most; Çok Satanlar is an icon mark). Delivery timing lives in the delivery pill. */
 function badgesFor(p: CatalogProduct): string[] {
@@ -131,7 +132,7 @@ export function ProductGridCard({
           older merchandising label as text; top-right: add to cart (sizes: a quick picker) */}
       {(marks.length > 0 || textLabel) && (
         <div className="pointer-events-none absolute left-2.5 right-11 top-2.5 z-[2] flex min-w-0 items-start gap-1.5 sm:left-3 sm:top-3">
-          <ProductMarks marks={marks} className="pointer-events-auto relative shrink-0" />
+          <ProductMarks marks={marks} country={worldCountryFor(product)} className="pointer-events-auto relative shrink-0" />
           {textLabel && (
             <span
               className={`min-w-0 truncate rounded-[3px] border border-burgundy/20 bg-cream-light/90 px-[7px] py-[3px] font-sans text-[10.5px] font-medium leading-[1.25] tracking-[0.02em] text-burgundy backdrop-blur-[2px] sm:text-[11px] ${

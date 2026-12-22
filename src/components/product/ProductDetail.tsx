@@ -16,7 +16,9 @@ import { earliestLabel } from "@/lib/delivery/labels";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { ProductFulfillment, type FulfillmentSelection } from "./ProductFulfillment";
 import { ProductAllergenSection } from "./ProductAllergenSection";
-import { ProductMarks } from "@/components/catalog/ProductMarks";
+import { MarkIcon, ProductMarks } from "@/components/catalog/ProductMarks";
+import { CountryFlag } from "@/components/catalog/CountryFlag";
+import { worldCountryFor, worldFlavourOf } from "@/lib/catalog/world-flavours";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { sizeImage } from "@/lib/size-images";
 import { hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
@@ -112,6 +114,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const total = unitPrice * qty;
   // a size with its own photo (Teneke Kutu Çikolata): shown, and put on the cart line
   const variantImage = sizeImage(product.slug, selectedVariant?.id);
+  const world = worldFlavourOf(product.id);
 
   const cta = (() => {
     if (hasVariants && !variantId)
@@ -319,7 +322,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                       </span>
                     </>
                   )}
-                  <ProductMarks marks={product.marks} size="detail" className="absolute left-3 top-3" />
+                  <ProductMarks marks={product.marks} country={worldCountryFor(product)} size="detail" className="absolute left-3 top-3" />
                 </div>
               );
             })()}
@@ -380,6 +383,31 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                   {b}
                 </span>
               ))}
+            </div>
+          )}
+
+          {/* Dünya Lezzetleri: the collection, the country and its line (lib/catalog/world-flavours) */}
+          {product.marks?.includes("world") && (
+            <div className="mt-4 flex items-start gap-3 rounded-lg border border-[#d8c08f]/60 bg-cream-light/70 px-3.5 py-3">
+              <span className="wm-disc relative grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#6E2230]">
+                <MarkIcon mark="world" className="h-[18px] w-[18px]" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-burgundy/70">Dünya Lezzetleri</p>
+                {world && (
+                  <p className="mt-1 flex items-center gap-2 font-sans text-[14px] font-medium text-espresso">
+                    <CountryFlag country={world.country} className="h-[13px] w-[19.5px]" />
+                    {world.countryName}
+                  </p>
+                )}
+                {world && <p className="mt-1 font-sans text-[13px] leading-relaxed text-warm-brown">{world.note}</p>}
+                <Link
+                  href="/kampanyalar/dunya-lezzetleri"
+                  className="mt-1.5 inline-flex items-center gap-1 font-sans text-[12.5px] font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-4 hover:decoration-burgundy"
+                >
+                  Koleksiyonu keşfedin <span aria-hidden>→</span>
+                </Link>
+              </div>
             </div>
           )}
 

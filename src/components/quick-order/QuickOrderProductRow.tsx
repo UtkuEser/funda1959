@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ProductMarks } from "@/components/catalog/ProductMarks";
+import { worldCountryFor } from "@/lib/catalog/world-flavours";
 import { useMemo, useState } from "react";
 import type { CatalogProduct } from "@/lib/data";
 import { formatTL } from "@/lib/cart-utils";
@@ -164,7 +165,7 @@ export function QuickOrderProductRow({
               </h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <p className="font-sans text-[12px] text-taupe">{helper}</p>
-                <ProductMarks marks={product.marks} size="small" className="relative" />
+                <ProductMarks marks={product.marks} country={worldCountryFor(product)} size="small" className="relative" />
               </div>
             </div>
             <span className="shrink-0 font-sans text-[14px] font-semibold text-burgundy">

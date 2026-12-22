@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { TAG_MARK_INFO, type TagMark } from "@/lib/catalog/tags";
+import { WORLD_COUNTRIES, type WorldCountry } from "@/lib/catalog/world-flavours";
+import { CountryFlag } from "./CountryFlag";
 
 /*
  * The icon labels on a product photo (lib/catalog/tags TagMark): Şefin Seçimi,
@@ -10,6 +12,10 @@ import { TAG_MARK_INFO, type TagMark } from "@/lib/catalog/tags";
  * under the row: on hover with a mouse, on focus, and on a tap on a phone
  * (a second tap or a tap elsewhere hides it; it never opens the product).
  * One tooltip for the row, anchored at its left edge, so it stays on the card.
+ *
+ * Dünya Lezzetleri (2026-12-22): its disc has a fine champagne-gold frame and,
+ * every few seconds, one soft light passing over it (globals.css .wm-*; none
+ * with reduced motion), plus the product's country flag on its corner.
  */
 
 const ICON: Record<TagMark, React.ReactNode> = {
@@ -42,22 +48,31 @@ export function MarkIcon({ mark, className = "h-[19px] w-[19px]" }: { mark: TagM
   );
 }
 
+/** "Dünya Lezzetleri · Fransa" when the country is known */
+function markName(m: TagMark, country: WorldCountry | null): string {
+  const name = TAG_MARK_INFO[m].name;
+  return m === "world" && country ? `${name} · ${WORLD_COUNTRIES[country].name}` : name;
+}
+
 const SIZES = {
   // product cards (listings, home, similar, search results page)
-  card: { disc: "h-[30px] w-[30px] sm:h-8 sm:w-8", icon: "h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]", gap: "gap-1 sm:gap-1.5" },
+  card: { disc: "h-[30px] w-[30px] sm:h-8 sm:w-8", icon: "h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]", gap: "gap-1 sm:gap-1.5", flag: "h-[9px] w-[13.5px] sm:h-[10px] sm:w-[15px]" },
   // the product page's photo
-  detail: { disc: "h-9 w-9", icon: "h-5 w-5", gap: "gap-2" },
+  detail: { disc: "h-9 w-9", icon: "h-5 w-5", gap: "gap-2", flag: "h-[11px] w-[16.5px]" },
   // small photos (cart suggestions)
-  small: { disc: "h-7 w-7", icon: "h-[17px] w-[17px]", gap: "gap-1" },
+  small: { disc: "h-7 w-7", icon: "h-[17px] w-[17px]", gap: "gap-1", flag: "h-[8px] w-[12px]" },
 } as const;
 
 export function ProductMarks({
   marks,
   size = "card",
   className = "",
+  country = null,
 }: {
   marks: readonly TagMark[] | undefined;
   size?: keyof typeof SIZES;
+  /** Dünya Lezzetleri: the product's country (lib/catalog/world-flavours), shown as a small flag */
+  country?: WorldCountry | null;
   /** placement (e.g. "absolute left-2.5 top-2.5") */
   className?: string;
 }) {
@@ -94,7 +109,7 @@ export function ProductMarks({
           <button
             key={m}
             type="button"
-            aria-label={TAG_MARK_INFO[m].name}
+            aria-label={markName(m, country)}
             onPointerEnter={(e) => {
               if (e.pointerType === "mouse" && !pinned) setShown(m);
             }}
@@ -117,9 +132,19 @@ export function ProductMarks({
                 setShown(m);
               }
             }}
-            className={`flex ${s.disc} items-center justify-center rounded-full bg-cream-light/80 text-[#6E2230] shadow-[0_1px_2px_rgba(60,40,30,0.10)] backdrop-blur-[2px] transition-colors duration-150 [@media(hover:hover)]:hover:bg-cream-light focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy`}
+            className={`relative flex ${s.disc} items-center justify-center rounded-full text-[#6E2230] backdrop-blur-[2px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy ${
+              m === "world"
+                ? "wm-disc"
+                : "bg-cream-light/80 shadow-[0_1px_2px_rgba(60,40,30,0.10)] [@media(hover:hover)]:hover:bg-cream-light"
+            }`}
           >
-            <MarkIcon mark={m} className={s.icon} />
+            {m === "world" && <span aria-hidden className="wm-shine" />}
+            <MarkIcon mark={m} className={`relative ${s.icon}`} />
+            {m === "world" && country && (
+              <span aria-hidden className="absolute -bottom-[3px] -right-[5px] rounded-[2px] shadow-[0_1px_2px_rgba(60,40,30,0.18)]">
+                <CountryFlag country={country} className={`block ${s.flag}`} />
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -129,7 +154,7 @@ export function ProductMarks({
           shown ? "opacity-100" : "opacity-0"
         }`}
       >
-        {shown ? TAG_MARK_INFO[shown].name : ""}
+        {shown ? markName(shown, country) : ""}
       </span>
     </div>
   );
