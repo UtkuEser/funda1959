@@ -43,6 +43,7 @@ function resolveSlides(): ResolvedHeroSlide[] {
     media: {
       type: "image",
       src: resolvePublicImage(slide.image),
+      mobileSrc: resolvePublicImage(slide.mobileImage),
       // the visual carries its own words: they are its text alternative
       alt: `${slide.eyebrow}: ${slide.headline.join(" ")} ${slide.text}`,
     },

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ResolvedHeroSlide } from "@/lib/hero-slides";
 import { HeroVisual } from "./HeroVisual";
@@ -30,6 +30,8 @@ function ArrowRight() {
 
 export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
   const count = slides.length;
+  // phone visuals only when every slide has one: the box keeps one shape across slides
+  const mobileArt = slides.length > 0 && slides.every((s) => s.media.src && s.media.mobileSrc);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reduced, setReduced] = useState(false);
@@ -105,8 +107,12 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
         Funda 1959 — {slides[0]?.headline.join(" ")}
       </h1>
       <div className="relative mx-auto max-w-[1920px]" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        {/* the visual — the same 7:3 box on every screen, shown whole */}
-        <div data-hero-photo className="relative aspect-[7/3] w-full overflow-hidden bg-cream-light">
+        {/* the visual — 7:3 on every screen, shown whole; with phone visuals for all
+            three slides: 4:5 below 640 px (its own picture), 7:3 above */}
+        <div
+          data-hero-photo
+          className={`relative w-full overflow-hidden bg-cream-light ${mobileArt ? "aspect-[4/5] sm:aspect-[7/3]" : "aspect-[7/3]"}`}
+        >
           {slides.map((slide, i) => {
             const on = i === index;
             return (
@@ -121,7 +127,16 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
                 }`}
               >
                 {slide.media.src ? (
-                  (i === 0 || on || warm) && (
+                  (i === 0 || on || warm) &&
+                  (mobileArt && slide.media.mobileSrc ? (
+                    <ArtDirectedImage
+                      desktop={slide.media.src}
+                      mobile={slide.media.mobileSrc}
+                      alt={slide.media.alt}
+                      priority={i === 0}
+                      onLoad={i === 0 ? () => setWarm(true) : undefined}
+                    />
+                  ) : (
                     <Image
                       src={slide.media.src}
                       alt={slide.media.alt}
@@ -131,7 +146,7 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
                       className="object-contain"
                       onLoad={i === 0 ? () => setWarm(true) : undefined}
                     />
-                  )
+                  ))
                 ) : (
                   <HeroVisual variant={slide.fallbackVisual} />
                 )}
@@ -188,7 +203,7 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
         </div>
 
         {/* Phones/tablets: the buttons and the progress, under the visual */}
-        <div className="px-5 pb-8 pt-5 sm:px-8 sm:pt-6 lg:hidden">
+        <div className="px-5 pb-6 pt-4 sm:px-8 sm:pb-8 sm:pt-6 lg:hidden">
           {/* slides share one grid cell, so nothing moves between slides */}
           <div className="grid">
             {slides.map((slide, i) => {
@@ -197,7 +212,9 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
                 <div
                   key={slide.id}
                   aria-hidden={!isActive}
-                  className={`flex flex-wrap items-center gap-x-5 gap-y-3 self-start [grid-area:1/1] transition-opacity duration-700 ease-out motion-reduce:transition-none ${
+                  // phones: button, then the link under it — the same height on every slide (no
+                  // empty space left by a longer slide's wrapped row); from 640 px side by side
+                  className={`flex flex-col items-start gap-y-2.5 self-start [grid-area:1/1] sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-3 transition-opacity duration-700 ease-out motion-reduce:transition-none ${
                     isActive ? "opacity-100" : "pointer-events-none opacity-0"
                   }`}
                 >
@@ -225,7 +242,7 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
           </div>
 
           {count > 1 && (
-            <div className="mt-5 flex items-center gap-4">
+            <div className="mt-3 flex items-center gap-4 sm:mt-5">
               <p className="font-sans text-[12.5px] tabular-nums text-burgundy/55">
                 <span className="font-serif text-[16px] font-medium text-burgundy">{pad2(index + 1)}</span> / {pad2(count)}
               </p>
@@ -255,5 +272,39 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * One slide's picture with its phone visual (art direction, next/image
+ * getImageProps): the 7:3 visual from 640 px, the 4:5 one below — each shown
+ * whole (object-contain), never cropped or stretched.
+ */
+function ArtDirectedImage({
+  desktop,
+  mobile,
+  alt,
+  priority,
+  onLoad,
+}: {
+  desktop: string;
+  mobile: string;
+  alt: string;
+  priority: boolean;
+  onLoad?: () => void;
+}) {
+  const common = { alt, fill: true, priority };
+  const {
+    props: { srcSet: desktopSet },
+  } = getImageProps({ ...common, src: desktop, sizes: "(min-width: 1920px) 1920px, 100vw" });
+  const {
+    props: { srcSet: mobileSet, ...rest },
+  } = getImageProps({ ...common, src: mobile, sizes: "100vw" });
+  return (
+    <picture>
+      <source media="(min-width: 640px)" srcSet={desktopSet} sizes="(min-width: 1920px) 1920px, 100vw" />
+      {/* eslint-disable-next-line jsx-a11y/alt-text -- next/image props (alt included) from getImageProps */}
+      <img {...rest} srcSet={mobileSet} className="object-contain" onLoad={onLoad} />
+    </picture>
   );
 }

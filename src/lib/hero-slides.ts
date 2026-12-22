@@ -7,6 +7,8 @@ export type HeroSlideMedia = {
   /** Public path (e.g. /home/hero/1959-dan-bugune.webp) or null when the file
    *  is missing — the slide then falls back to its gradient identity. */
   src: string | null;
+  /** The phone visual (4:5) when its file exists under /public, else null. */
+  mobileSrc: string | null;
   alt: string;
 };
 
@@ -28,6 +30,12 @@ export type HeroSlide = {
   mediaType: HeroMediaType;
   /** intended still image under /public (verified at build by resolveHeroSlides) */
   image: string;
+  /**
+   * The phone visual (< 640 px), drawn for phones: 1080 × 1350 px (4:5),
+   * words in the top part, products below. Used only once all three slides
+   * have one (the box keeps one shape); until then phones show `image`.
+   */
+  mobileImage: string;
   /** gradient identity used when the image is missing */
   fallbackVisual: "heritage" | "celebration" | "daily";
 };
@@ -52,6 +60,7 @@ export const heroSlides: HeroSlide[] = [
     ctaTop: "66%",
     mediaType: "image",
     image: "/home/hero/1959-dan-bugune.webp",
+    mobileImage: "/home/hero/mobil/1959-dan-bugune.webp",
     fallbackVisual: "heritage",
   },
   {
@@ -64,6 +73,7 @@ export const heroSlides: HeroSlide[] = [
     ctaTop: "61%",
     mediaType: "image",
     image: "/home/hero/ozel-gun-pastalari.webp",
+    mobileImage: "/home/hero/mobil/ozel-gun-pastalari.webp",
     fallbackVisual: "celebration",
   },
   {
@@ -76,6 +86,7 @@ export const heroSlides: HeroSlide[] = [
     ctaTop: "76%",
     mediaType: "image",
     image: "/home/hero/online-siparis.webp",
+    mobileImage: "/home/hero/mobil/online-siparis.webp",
     fallbackVisual: "daily",
   },
 ];
