@@ -22,6 +22,9 @@ const SORTS: { value: SortKey; label: string }[] = [
 ];
 
 const PAGE_SIZE = 12;
+/** a listing this small is shown whole (no "Daha Fazla" for a last few products, e.g. Dünya Lezzetleri's 13) */
+const SHOW_ALL_UP_TO = 16;
+const firstPage = (total: number) => (total <= SHOW_ALL_UP_TO ? Math.max(total, PAGE_SIZE) : PAGE_SIZE);
 
 /**
  * The one product listing: /lezzetlerimiz ("tumu") and every
@@ -54,7 +57,7 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
   // same source as each card's delivery label — so filter and label always agree
   const { isResolved, isHydrated, context, branchName, openSelector } = useDelivery();
   const [sort, setSort] = useState<SortKey>("recommended");
-  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [visible, setVisible] = useState(() => firstPage(listing.products.length));
 
   const mainLabel = tree.find((m) => m.slug === listing.mainSlug)?.label ?? listing.mainSlug;
 
@@ -94,7 +97,7 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
   const [prevSignature, setPrevSignature] = useState(signature);
   if (signature !== prevSignature) {
     setPrevSignature(signature);
-    setVisible(PAGE_SIZE);
+    setVisible(firstPage(listing.products.length));
   }
 
   // no address or store yet: never a default branch — ask for one; the filter applies once chosen
