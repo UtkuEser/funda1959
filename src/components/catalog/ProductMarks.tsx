@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { TAG_MARK_INFO, type TagMark } from "@/lib/catalog/tags";
 import { WORLD_COUNTRIES, type WorldCountry } from "@/lib/catalog/world-flavours";
-import { CountryFlag } from "./CountryFlag";
+import { WorldRibbon } from "./WorldRibbon";
 
 /*
  * The icon labels on a product photo (lib/catalog/tags TagMark): Şefin Seçimi,
@@ -13,9 +13,9 @@ import { CountryFlag } from "./CountryFlag";
  * (a second tap or a tap elsewhere hides it; it never opens the product).
  * One tooltip for the row, anchored at its left edge, so it stays on the card.
  *
- * Dünya Lezzetleri (2026-12-22): its disc has a fine champagne-gold frame and,
- * every few seconds, one soft light passing over it (globals.css .wm-*; none
- * with reduced motion), plus the product's country flag on its corner.
+ * Dünya Lezzetleri (2026-12-22, design 03): not a disc but the burgundy
+ * ribbon with the gold globe and the product's country flag at its end
+ * (WorldRibbon), in the same row, aligned to the top.
  */
 
 const ICON: Record<TagMark, React.ReactNode> = {
@@ -56,11 +56,11 @@ function markName(m: TagMark, country: WorldCountry | null): string {
 
 const SIZES = {
   // product cards (listings, home, similar, search results page)
-  card: { disc: "h-[30px] w-[30px] sm:h-8 sm:w-8", icon: "h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]", gap: "gap-1 sm:gap-1.5", flag: "h-[9px] w-[13.5px] sm:h-[10px] sm:w-[15px]" },
+  card: { disc: "h-[30px] w-[30px] sm:h-8 sm:w-8", icon: "h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]", gap: "gap-1 sm:gap-1.5", ribbon: "h-[41px] w-[28px] sm:h-[46px] sm:w-[32px]" },
   // the product page's photo
-  detail: { disc: "h-9 w-9", icon: "h-5 w-5", gap: "gap-2", flag: "h-[11px] w-[16.5px]" },
+  detail: { disc: "h-9 w-9", icon: "h-5 w-5", gap: "gap-2", ribbon: "h-[55px] w-[38px]" },
   // small photos (cart suggestions)
-  small: { disc: "h-7 w-7", icon: "h-[17px] w-[17px]", gap: "gap-1", flag: "h-[8px] w-[12px]" },
+  small: { disc: "h-7 w-7", icon: "h-[17px] w-[17px]", gap: "gap-1", ribbon: "h-[35px] w-6" },
 } as const;
 
 export function ProductMarks({
@@ -104,7 +104,7 @@ export function ProductMarks({
 
   return (
     <div ref={rowRef} className={`z-[2] ${className}`}>
-      <div className={`flex ${s.gap}`}>
+      <div className={`flex items-start ${s.gap}`}>
         {marks.map((m) => (
           <button
             key={m}
@@ -132,18 +132,16 @@ export function ProductMarks({
                 setShown(m);
               }
             }}
-            className={`relative flex ${s.disc} items-center justify-center rounded-full text-[#6E2230] backdrop-blur-[2px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy ${
+            className={`relative flex items-center justify-center text-[#6E2230] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy ${
               m === "world"
-                ? "wm-disc"
-                : "bg-cream-light/80 shadow-[0_1px_2px_rgba(60,40,30,0.10)] [@media(hover:hover)]:hover:bg-cream-light"
+                ? `${s.ribbon} rounded-[3px]`
+                : `${s.disc} rounded-full bg-cream-light/80 shadow-[0_1px_2px_rgba(60,40,30,0.10)] backdrop-blur-[2px] [@media(hover:hover)]:hover:bg-cream-light`
             }`}
           >
-            {m === "world" && <span aria-hidden className="wm-shine" />}
-            <MarkIcon mark={m} className={`relative ${s.icon}`} />
-            {m === "world" && country && (
-              <span aria-hidden className="absolute -bottom-[3px] -right-[5px] rounded-[2px] shadow-[0_1px_2px_rgba(60,40,30,0.18)]">
-                <CountryFlag country={country} className={`block ${s.flag}`} />
-              </span>
+            {m === "world" ? (
+              <WorldRibbon country={country} className={`block ${s.ribbon}`} />
+            ) : (
+              <MarkIcon mark={m} className={`relative ${s.icon}`} />
             )}
           </button>
         ))}

@@ -16,7 +16,8 @@ import { earliestLabel } from "@/lib/delivery/labels";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { ProductFulfillment, type FulfillmentSelection } from "./ProductFulfillment";
 import { ProductAllergenSection } from "./ProductAllergenSection";
-import { MarkIcon, ProductMarks } from "@/components/catalog/ProductMarks";
+import { ProductMarks } from "@/components/catalog/ProductMarks";
+import { WorldRibbon } from "@/components/catalog/WorldRibbon";
 import { CountryFlag } from "@/components/catalog/CountryFlag";
 import { worldCountryFor, worldFlavourOf } from "@/lib/catalog/world-flavours";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
@@ -396,9 +397,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
           {/* Dünya Lezzetleri: the collection, the country and its line (lib/catalog/world-flavours) */}
           {product.marks?.includes("world") && (
             <div className="mt-4 flex items-start gap-3 rounded-lg border border-[#d8c08f]/60 bg-cream-light/70 px-3.5 py-3">
-              <span className="wm-disc relative grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#6E2230]">
-                <MarkIcon mark="world" className="h-[18px] w-[18px]" />
-              </span>
+              <WorldRibbon country={world?.country ?? null} className="block h-[46px] w-8 shrink-0" />
               <div className="min-w-0">
                 <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-burgundy/70">Dünya Lezzetleri</p>
                 {world && (

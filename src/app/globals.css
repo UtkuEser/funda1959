@@ -280,37 +280,22 @@ html {
   .os-speed { opacity: 0.5; }
 }
 
-/* Dünya Lezzetleri mark (ProductMarks) — a fine champagne-gold frame and, every
-   few seconds, one soft light passing over the disc. No blinking; still with
-   reduced motion. */
-.wm-disc {
-  border: 1px solid transparent;
-  background:
-    linear-gradient(rgb(251 246 238 / 0.9), rgb(251 246 238 / 0.9)) padding-box,
-    linear-gradient(140deg, #efe0b6 0%, #c3a067 38%, #f4e8c8 58%, #b08b52 100%) border-box;
-  box-shadow: 0 1px 3px rgb(60 40 30 / 0.14), 0 0 0 2px rgb(251 246 238 / 0.35);
+/* Dünya Lezzetleri ribbon (WorldRibbon) — a soft shadow and, every few
+   seconds, one gentle light passing over it. No blinking; still with reduced
+   motion. */
+.wr-ribbon {
+  filter: drop-shadow(0 1px 1.5px rgb(60 20 25 / 0.28)) drop-shadow(0 2px 5px rgb(60 20 25 / 0.12));
 }
-.wm-shine {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 9999px;
-  pointer-events: none;
+.wr-sweep {
+  transform: translateX(0) skewX(-18deg);
+  animation: wr-sweep 7s cubic-bezier(0.4, 0, 0.2, 1) 1.4s infinite;
 }
-.wm-shine::after {
-  content: "";
-  position: absolute;
-  inset: -20% -60%;
-  background: linear-gradient(115deg, transparent 38%, rgb(255 244 214 / 0.95) 50%, transparent 62%);
-  transform: translateX(-75%);
-  animation: wm-shine 6.5s cubic-bezier(0.4, 0, 0.2, 1) 1.2s infinite;
-}
-@keyframes wm-shine {
-  0%, 78% { transform: translateX(-75%); }
-  96%, 100% { transform: translateX(75%); }
+@keyframes wr-sweep {
+  0%, 76% { transform: translateX(0) skewX(-18deg); }
+  96%, 100% { transform: translateX(78px) skewX(-18deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wm-shine::after { animation: none; opacity: 0; }
+  .wr-sweep { animation: none; opacity: 0; }
 }
 
 /* ── admin order slips, 57 mm thermal (OrderSlips + PrintSlipButton) ──
