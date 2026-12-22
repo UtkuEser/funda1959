@@ -28,9 +28,9 @@ export type NavItem = {
 
 /**
  * Shared top navigation — consumed by the desktop menu row and the mobile
- * drawer so both stay in sync. Links only point to routes that exist. There
- * is no campaigns page yet: "Fırsatlar" opens the home page's campaign
- * section. "Adres" opens the shared address picker (district -> neighbourhood).
+ * drawer so both stay in sync. Links only point to routes that exist.
+ * "Fırsatlar" opens the home page's campaign section (its cards open the
+ * campaign pages, /kampanyalar/<slug>, where Fırsatlar shows as current). "Adres" opens the shared address picker (district -> neighbourhood).
  * "Hızlı Sipariş" is the quick order list (same cart and checkout) — on
  * desktop it sits under the logo; the cake finder is reached from /ozel-gun
  * (footer "Kutlamalar"), not from the header.
@@ -61,7 +61,7 @@ export const navItems: NavItem[] = [
   },
   // not "/hizli-siparis-odeme" (the payment step): prefixes match whole path segments
   { label: "Hızlı Sipariş", href: "/hizli-siparis", activeFor: ["/hizli-siparis"], underLogo: true },
-  { label: "Fırsatlar", href: "/#kampanyalar", activeFor: [] },
+  { label: "Fırsatlar", href: "/#kampanyalar", activeFor: ["/kampanyalar"] },
   { label: "1959'dan Bugüne", href: "/hikayemiz", activeFor: ["/hikayemiz"] },
   { label: "İletişim", href: "/iletisim", activeFor: ["/iletisim", "/subeler"] },
   { label: "Adres", href: "", action: "address" },

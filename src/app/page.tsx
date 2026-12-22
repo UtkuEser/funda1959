@@ -54,7 +54,7 @@ export default async function HomePage() {
       <JsonLd data={[organizationSchema(), websiteSchema()]} />
       <HeroSection slides={resolveHeroSlides()} />
       <AddressBar />
-      {/* header "Fırsatlar" target (no separate campaigns page yet) */}
+      {/* header "Fırsatlar" target; each card opens its own page (/kampanyalar/<slug>) */}
       <div id="kampanyalar" className="scroll-mt-[68px] md:scroll-mt-[76px] lg:scroll-mt-[125px]">
         <CampaignsSection active={campaigns} nowMs={nowMs} />
       </div>
