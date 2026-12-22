@@ -136,7 +136,7 @@ export function ProductGridCard({
           {textLabel && (
             <span
               className={`min-w-0 truncate rounded-[3px] border border-burgundy/20 bg-cream-light/90 px-[7px] py-[3px] font-sans text-[10.5px] font-medium leading-[1.25] tracking-[0.02em] text-burgundy backdrop-blur-[2px] sm:text-[11px] ${
-                marks.length > 0 ? "mt-[5px] sm:mt-1.5" : ""
+                marks.length > 0 ? "mt-2 sm:mt-[9px]" : ""
               }`}
             >
               {textLabel}

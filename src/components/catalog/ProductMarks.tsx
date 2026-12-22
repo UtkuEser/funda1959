@@ -3,19 +3,24 @@
 import { useEffect, useRef, useState } from "react";
 import { TAG_MARK_INFO, type TagMark } from "@/lib/catalog/tags";
 import { WORLD_COUNTRIES, type WorldCountry } from "@/lib/catalog/world-flavours";
+import { MarkMedal } from "./MarkMedal";
 import { WorldRibbon } from "./WorldRibbon";
 
 /*
  * The icon labels on a product photo (lib/catalog/tags TagMark): Şefin Seçimi,
- * Dünya Lezzetleri, Çok Satanlar — line icons in the brand burgundy on a
- * translucent cream disc, top-left of the photo, side by side. The name shows
- * under the row: on hover with a mouse, on focus, and on a tap on a phone
+ * Dünya Lezzetleri, Çok Satanlar, top-left of the photo, side by side. The
+ * name shows under the row: on hover with a mouse, on focus, and on a tap on a phone
  * (a second tap or a tap elsewhere hides it; it never opens the product).
  * One tooltip for the row, anchored at its left edge, so it stays on the card.
  *
- * Dünya Lezzetleri (2026-12-22, design 03): not a disc but the burgundy
- * ribbon with the gold globe and the product's country flag at its end
- * (WorldRibbon), in the same row, aligned to the top.
+ * Dünya Lezzetleri (2026-12-22, design 03): the burgundy ribbon with the
+ * gold globe and the product's country flag at its end (WorldRibbon).
+ * Şefin Seçimi and Çok Satanlar (2026-12-22): gold-framed seals in the same
+ * family (MarkMedal), a quarter larger than the old cream discs. All aligned
+ * to the top of the row.
+ *
+ * MarkIcon (the line icons) stays for the quiet places: the search
+ * suggestion rows (InlineMarks) and the admin's label list.
  */
 
 const ICON: Record<TagMark, React.ReactNode> = {
@@ -56,11 +61,12 @@ function markName(m: TagMark, country: WorldCountry | null): string {
 
 const SIZES = {
   // product cards (listings, home, similar, search results page)
-  card: { disc: "h-[30px] w-[30px] sm:h-8 sm:w-8", icon: "h-[18px] w-[18px] sm:h-[19px] sm:w-[19px]", gap: "gap-1 sm:gap-1.5", ribbon: "h-[41px] w-[28px] sm:h-[46px] sm:w-[32px]" },
+  // (seals a quarter larger than the old 30 / 32 / 36 / 28 px discs)
+  card: { medal: "h-[38px] w-[38px] sm:h-10 sm:w-10", gap: "gap-1 sm:gap-1.5", ribbon: "h-[41px] w-[28px] sm:h-[46px] sm:w-[32px]" },
   // the product page's photo
-  detail: { disc: "h-9 w-9", icon: "h-5 w-5", gap: "gap-2", ribbon: "h-[55px] w-[38px]" },
-  // small photos (cart suggestions)
-  small: { disc: "h-7 w-7", icon: "h-[17px] w-[17px]", gap: "gap-1", ribbon: "h-[35px] w-6" },
+  detail: { medal: "h-[45px] w-[45px]", gap: "gap-2", ribbon: "h-[55px] w-[38px]" },
+  // small photos (cart suggestions, Hızlı Sipariş rows)
+  small: { medal: "h-[35px] w-[35px]", gap: "gap-1", ribbon: "h-[35px] w-6" },
 } as const;
 
 export function ProductMarks({
@@ -132,16 +138,14 @@ export function ProductMarks({
                 setShown(m);
               }
             }}
-            className={`relative flex items-center justify-center text-[#6E2230] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy ${
-              m === "world"
-                ? `${s.ribbon} rounded-[3px]`
-                : `${s.disc} rounded-full bg-cream-light/80 shadow-[0_1px_2px_rgba(60,40,30,0.10)] backdrop-blur-[2px] [@media(hover:hover)]:hover:bg-cream-light`
+            className={`relative flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy ${
+              m === "world" ? `${s.ribbon} rounded-[3px]` : `${s.medal} rounded-full`
             }`}
           >
             {m === "world" ? (
               <WorldRibbon country={country} className={`block ${s.ribbon}`} />
             ) : (
-              <MarkIcon mark={m} className={`relative ${s.icon}`} />
+              <MarkMedal mark={m} className={`block ${s.medal}`} />
             )}
           </button>
         ))}

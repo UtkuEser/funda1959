@@ -298,6 +298,39 @@ html {
   .wr-sweep { animation: none; opacity: 0; }
 }
 
+/* Şefin Seçimi / Çok Satanlar seals (MarkMedal): the ribbon's shadow, one
+   light passing over every 4.5 s and the sparkles catching it as it goes.
+   Çok Satanlar runs 1.5 s later, so two seals side by side do not flash
+   together. None of it with reduced motion. */
+.pm-medal {
+  filter: drop-shadow(0 1px 1.5px rgb(60 20 25 / 0.28)) drop-shadow(0 2px 5px rgb(60 20 25 / 0.12));
+}
+.pm-sweep {
+  transform: translateX(0) skewX(-18deg);
+  animation: pm-sweep 4.5s cubic-bezier(0.4, 0, 0.2, 1) 0.9s infinite;
+}
+.pm-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pm-spark 4.5s ease-in-out 0.9s infinite;
+}
+.pm-sweep.pm-late,
+.pm-spark.pm-late {
+  animation-delay: 2.4s;
+}
+@keyframes pm-sweep {
+  0%, 76% { transform: translateX(0) skewX(-18deg); }
+  97%, 100% { transform: translateX(80px) skewX(-18deg); }
+}
+@keyframes pm-spark {
+  0%, 76%, 100% { opacity: 0.75; transform: scale(0.85); }
+  90% { opacity: 1; transform: scale(1.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-sweep { animation: none; opacity: 0; }
+  .pm-spark { animation: none; }
+}
+
 /* ── admin order slips, 57 mm thermal (OrderSlips + PrintSlipButton) ──
    Hidden on screen. While a slip is printing (html[data-print-slip]) only
    that slip is printed, and nothing of the admin screen: pure black on
