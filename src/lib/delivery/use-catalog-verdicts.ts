@@ -38,41 +38,63 @@ export function useCatalogVerdicts(productIds: string[]): Verdicts {
   return state.for === requestKey ? state.verdicts : {};
 }
 
+const NO_IDS: Set<string> = new Set();
 const NO_VERDICTS: Verdicts = {};
 
 /**
- * Like `useCatalogVerdicts`, for a long listing whose shown products grow
- * ("Daha Fazla Göster", "Bugün Teslim"): verdicts gathered for the current
- * location are kept and only products without one are asked for, so the
- * listing never sends its whole catalog for a screenful of cards. A new
- * location starts over (never a verdict computed for a previous address).
+ * Verdicts for a growing set of products (the cards on screen, or the whole
+ * listing while "Bugün Teslim" filters by them) at the customer's current
+ * location: each product is asked for once per location, then kept. `epoch`
+ * forces a fresh round (the listing bumps it when "Bugün Teslim" is switched
+ * on, so the filter reads the panel's current stock and slots). `pending`:
+ * products not yet answered — false once every one was asked, even if the
+ * engine left some out or the request failed (those count as not available).
  */
-export function useIncrementalCatalogVerdicts(productIds: string[]): Verdicts {
+export function useIncrementalCatalogVerdicts(
+  productIds: string[],
+  epoch = 0,
+): { verdicts: Verdicts; pending: boolean } {
   const { context, isResolved } = useDelivery();
-  const where = isResolved ? JSON.stringify(context) : "";
-  const [state, setState] = useState<{ for: string; verdicts: Verdicts }>({ for: "", verdicts: NO_VERDICTS });
-  const known = where && state.for === where ? state.verdicts : NO_VERDICTS;
+  const where = isResolved ? `${epoch}|${JSON.stringify(context)}` : "";
+  const [state, setState] = useState<{ for: string; verdicts: Verdicts; asked: Set<string> }>({
+    for: "",
+    verdicts: NO_VERDICTS,
+    asked: NO_IDS,
+  });
+  const current = where && state.for === where;
+  const known = current ? state.verdicts : NO_VERDICTS;
+  const asked = current ? state.asked : NO_IDS;
   const missing = useMemo(
-    () => (where ? [...new Set(productIds)].filter((id) => !(id in known)).sort().join(",") : ""),
-    [productIds, known, where],
+    () => (where ? [...new Set(productIds)].filter((id) => !(id in known) && !asked.has(id)).sort().join(",") : ""),
+    [productIds, known, asked, where],
   );
 
   useEffect(() => {
     if (!where || !missing) return;
     const ctrl = new AbortController();
+    const ids = missing.split(",");
+    const settle = (products: Verdicts) =>
+      setState((cur) => {
+        const same = cur.for === where;
+        return {
+          for: where,
+          verdicts: { ...(same ? cur.verdicts : {}), ...products },
+          asked: new Set([...(same ? cur.asked : []), ...ids]),
+        };
+      });
     fetch("/api/availability", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "catalog", context: JSON.parse(where), items: missing.split(",").map((productId) => ({ productId, quantity: 1 })) }),
+      body: JSON.stringify({ kind: "catalog", context: JSON.parse(where.slice(where.indexOf("|") + 1)), items: ids.map((productId) => ({ productId, quantity: 1 })) }),
       signal: ctrl.signal,
     })
       .then((r) => r.json() as Promise<{ products?: Verdicts }>)
-      .then((data) =>
-        setState((cur) => ({ for: where, verdicts: { ...(cur.for === where ? cur.verdicts : {}), ...(data.products ?? {}) } })),
-      )
-      .catch(() => {});
+      .then((data) => settle(data.products ?? {}))
+      .catch(() => {
+        if (!ctrl.signal.aborted) settle({});
+      });
     return () => ctrl.abort();
   }, [where, missing]);
 
-  return known;
+  return { verdicts: known, pending: Boolean(where && missing) };
 }

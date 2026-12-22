@@ -9,17 +9,9 @@ import { useIncrementalCatalogVerdicts } from "@/lib/delivery/use-catalog-verdic
 import { usePricedProducts } from "@/lib/pricing/prices-context";
 import { CategoryNav } from "./CategoryNav";
 import { categoryTree } from "@/lib/catalog/taxonomy";
-import {
-  catalogPastaOccasions,
-  catalogServingOptions,
-  cakeCatalogSlugs,
-  resolveCatalogListing,
-  catalogVersion,
-  type CatalogProduct,
-} from "@/lib/data";
+import { resolveCatalogListing, catalogVersion, type CatalogProduct } from "@/lib/data";
 
 type SortKey = "recommended" | "bestsellers" | "new" | "price-asc" | "price-desc";
-type QuickKey = "today" | "customizable";
 
 const SORTS: { value: SortKey; label: string }[] = [
   { value: "recommended", label: "Önerilen" },
@@ -29,16 +21,23 @@ const SORTS: { value: SortKey; label: string }[] = [
   { value: "price-desc", label: "Fiyat: Azalan" },
 ];
 
-const QUICK: { value: QuickKey; label: string }[] = [
-  { value: "today", label: "Bugün Teslim" },
-  { value: "customizable", label: "Kişiye Özel" },
-];
-
 const PAGE_SIZE = 12;
 
 /**
  * The one product listing: /lezzetlerimiz ("tumu") and every
  * /lezzetlerimiz/[kategori] render this with their slug.
+ *
+ * Filters (2026-12-22 revize): category navigation, sorting and one filter —
+ * "Bugün Teslim". The size, occasion and "Kişiye Özel" filters are gone (a
+ * product's sizes stay on its own page).
+ *
+ * "Bugün Teslim" asks the central availability engine (/api/availability,
+ * kind "catalog": the branch serving the saved address, or the chosen store
+ * for pickup; that branch's stock, today's remaining delivery windows, lead
+ * times) — the same verdict as each card's delivery label, read fresh from
+ * the panel's stock and slot changes. No address or store yet: it never
+ * assumes a branch, it opens the address / store picker and applies once one
+ * is chosen. Off: the listing and its earliest-delivery labels are as before.
  */
 export function CatalogView({ slug = "tumu", visible: visibleListings = null }: { slug?: string; visible?: string[] | null }) {
   const version = catalogVersion();
@@ -47,37 +46,24 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
   const tree = useMemo(() => categoryTree(visibleListings ? new Set(visibleListings) : null), [visibleListings]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the catalog changes with `version`
   const listing = useMemo(() => resolveCatalogListing(slug) ?? resolveCatalogListing("tumu")!, [slug, version]);
-  const [occasion, setOccasion] = useState("all");
-  const [serving, setServing] = useState("all");
-  const [quickState, setQuick] = useState<QuickKey[]>([]);
+  const [todayOn, setTodayOn] = useState(false);
+  // bumped each time "Bugün Teslim" is switched on: the filter reads fresh stock / slot state
+  const [todayEpoch, setTodayEpoch] = useState(0);
 
-  // "Bugün Teslim" uses the engine's verdict for the saved address — the same
-  // source as each card's delivery label — so filter and label always agree
-  const { isResolved } = useDelivery();
+  // "Bugün Teslim" uses the engine's verdict for the saved address / store — the
+  // same source as each card's delivery label — so filter and label always agree
+  const { isResolved, isHydrated, context, branchName, openSelector } = useDelivery();
   const [sort, setSort] = useState<SortKey>("recommended");
   const [visible, setVisible] = useState(PAGE_SIZE);
 
-  const showPastaFilters = cakeCatalogSlugs.includes(listing.slug);
   const mainLabel = tree.find((m) => m.slug === listing.mainSlug)?.label ?? listing.mainSlug;
 
   // current prices (D5), so "price" sorting follows what the cards show
   const listingProducts = usePricedProducts(listing.products);
 
-  // every filter but "Bugün Teslim", sorted — it needs no verdict
-  const customizableOnly = quickState.includes("customizable");
+  // sorted (sorting needs no verdict)
   const filtered = useMemo(() => {
-    let list: CatalogProduct[] = listingProducts;
-
-    if (customizableOnly) list = list.filter((p) => p.customizable);
-
-    if (showPastaFilters && occasion !== "all") {
-      list = list.filter((p) => p.occasions?.includes(occasion));
-    }
-    if (showPastaFilters && serving !== "all") {
-      list = list.filter((p) => p.servingOptions?.includes(serving));
-    }
-
-    const sorted = [...list];
+    const sorted: CatalogProduct[] = [...listingProducts];
     if (sort === "price-asc") sorted.sort((a, b) => a.cardPrice - b.cardPrice);
     else if (sort === "price-desc") sorted.sort((a, b) => b.cardPrice - a.cardPrice);
     else if (sort === "bestsellers") sorted.sort((a, b) => Number(!!b.isBestSeller) - Number(!!a.isBestSeller));
@@ -85,45 +71,50 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
     else sorted.sort((a, b) => Number(!!b.isFeatured) - Number(!!a.isFeatured));
 
     return sorted;
-  }, [listingProducts, occasion, serving, customizableOnly, sort, showPastaFilters]);
+  }, [listingProducts, sort]);
 
   // verdicts for the cards on screen; for the whole listing only while
   // "Bugün Teslim" filters by them (gathered once per location, then kept)
-  const todayWanted = quickState.includes("today");
+  const todayActive = todayOn && isResolved;
   const verdictIds = useMemo(
-    () => (todayWanted ? listing.products.map((p) => p.id) : filtered.slice(0, visible).map((p) => p.id)),
-    [todayWanted, listing, filtered, visible],
+    () => (todayActive ? listing.products.map((p) => p.id) : filtered.slice(0, visible).map((p) => p.id)),
+    [todayActive, listing, filtered, visible],
   );
-  const verdicts = useIncrementalCatalogVerdicts(verdictIds);
-  const canFilterToday = isResolved && Object.keys(verdicts).length > 0;
-  const quick = useMemo(
-    () => (canFilterToday ? quickState : quickState.filter((k) => k !== "today")),
-    [quickState, canFilterToday],
-  );
+  const { verdicts, pending } = useIncrementalCatalogVerdicts(verdictIds, todayEpoch);
+  // the filter decides only once every product of the listing was answered for this location
+  const todayPending = todayActive && pending;
 
   const results = useMemo(
-    () => (quick.includes("today") ? filtered.filter((p) => verdicts[p.id]?.available) : filtered),
-    [filtered, quick, verdicts],
+    () => (todayActive ? filtered.filter((p) => verdicts[p.id]?.available === true) : filtered),
+    [filtered, todayActive, verdicts],
   );
 
   // Reset pagination when the result set changes (render-phase state adjust).
-  const signature = `${listing.slug}|${occasion}|${serving}|${quick.join(",")}|${sort}`;
+  const signature = `${listing.slug}|${todayActive ? `today:${JSON.stringify(context)}` : ""}|${sort}`;
   const [prevSignature, setPrevSignature] = useState(signature);
   if (signature !== prevSignature) {
     setPrevSignature(signature);
     setVisible(PAGE_SIZE);
   }
 
-  const toggleQuick = (value: QuickKey) =>
-    setQuick((cur) => (cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value]));
-
-  const resetAll = () => {
-    setOccasion("all");
-    setServing("all");
-    setQuick([]);
+  // no address or store yet: never a default branch — ask for one; the filter applies once chosen
+  const toggleToday = () => {
+    if (todayOn) {
+      setTodayOn(false);
+      return;
+    }
+    setTodayOn(true);
+    setTodayEpoch((n) => n + 1);
+    if (!isResolved) openSelector();
   };
-
-  const hasActiveFilters = quick.length > 0 || occasion !== "all" || serving !== "all";
+  const where =
+    context.fulfillmentType === "pickup"
+      ? branchName
+        ? `${branchName} mağazasından teslim`
+        : null
+      : context.neighborhood
+        ? `${context.neighborhood}, ${context.district}${branchName ? ` · ${branchName} şubesi` : ""}`
+        : null;
 
   return (
     <>
@@ -172,49 +163,30 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
             </div>
           </aside>
           <div className="min-w-0">
-        {/* Contextual filters — pasta only */}
-        {showPastaFilters && (
-          <div className="mb-6 space-y-2">
-            <ChipRow
-              options={catalogPastaOccasions}
-              value={occasion}
-              onChange={setOccasion}
-            />
-            <ChipRow
-              options={[{ value: "all", label: "Tüm boyutlar" }, ...catalogServingOptions.map((s) => ({ value: s, label: s }))]}
-              value={serving}
-              onChange={setServing}
-              muted
-            />
-          </div>
-        )}
-
         {/* Toolbar */}
         <div className="mb-7 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-sand-light pb-4">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="font-sans text-[14px] text-warm-brown">
-              <span className="font-semibold text-espresso">{results.length}</span> ürün
+            <p className="font-sans text-[14px] text-warm-brown" aria-live="polite">
+              {todayPending ? (
+                "Bugün teslim edilebilen ürünler hesaplanıyor…"
+              ) : (
+                <>
+                  <span className="font-semibold text-espresso">{results.length}</span> ürün
+                </>
+              )}
             </p>
-            <div className="flex items-center gap-1.5">
-              {QUICK.filter((q) => q.value !== "today" || canFilterToday).map((q) => {
-                const on = quick.includes(q.value);
-                return (
-                  <button
-                    key={q.value}
-                    type="button"
-                    onClick={() => toggleQuick(q.value)}
-                    aria-pressed={on}
-                    className={`rounded-md px-2.5 py-1 font-sans text-[13px] transition-colors ${
-                      on
-                        ? "bg-burgundy/[0.07] font-semibold text-burgundy"
-                        : "font-medium text-taupe hover:text-burgundy"
-                    }`}
-                  >
-                    {q.label}
-                  </button>
-                );
-              })}
-            </div>
+            {isHydrated && (
+              <button
+                type="button"
+                onClick={toggleToday}
+                aria-pressed={todayOn}
+                className={`rounded-md px-2.5 py-1 font-sans text-[13px] transition-colors ${
+                  todayOn ? "bg-burgundy/[0.07] font-semibold text-burgundy" : "font-medium text-taupe hover:text-burgundy"
+                }`}
+              >
+                Bugün Teslim
+              </button>
+            )}
           </div>
 
           <label className="flex items-center gap-2">
@@ -234,19 +206,63 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
         </div>
 
 
-        {/* Grid */}
-        {results.length === 0 ? (
-          <div className="rounded-lg border border-sand-light bg-cream-light px-6 py-16 text-center">
-            <p className="font-serif text-[20px] font-medium text-burgundy">
-              Bu filtrelere uygun ürün bulunamadı.
-            </p>
+        {/* "Bugün Teslim": for which address / store, or a request to choose one */}
+        {todayOn && (
+          <div className="-mt-3 mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-[13px] text-warm-brown">
+            {isResolved && where ? (
+              <span>
+                Bugün teslim için: <span className="font-semibold text-espresso">{where}</span>
+              </span>
+            ) : (
+              <span>Bugün teslim edilebilen ürünleri görmek için adresinizi veya teslim alacağınız mağazayı seçin.</span>
+            )}
             <button
               type="button"
-              onClick={resetAll}
-              className="mt-4 inline-flex rounded-md bg-burgundy px-5 py-2.5 font-sans text-[13px] font-semibold text-cream-light hover:bg-chocolate-light"
+              onClick={() => openSelector()}
+              className="font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-4 hover:decoration-burgundy"
             >
-              Filtreleri Temizle
+              {isResolved ? "Değiştir" : "Adres veya mağaza seç"}
             </button>
+          </div>
+        )}
+
+        {/* Grid */}
+        {todayPending ? (
+          <div className="rounded-lg border border-sand-light bg-cream-light px-6 py-16 text-center" aria-busy="true">
+            <p className="font-sans text-[14.5px] text-warm-brown">Bugün teslim edilebilen ürünler hesaplanıyor…</p>
+          </div>
+        ) : results.length === 0 ? (
+          <div className="rounded-lg border border-sand-light bg-cream-light px-6 py-16 text-center">
+            <p className="font-serif text-[20px] font-medium text-burgundy">
+              {todayActive
+                ? context.fulfillmentType === "pickup"
+                  ? "Seçtiğiniz mağazada bugün teslim edilebilecek ürün kalmadı."
+                  : "Seçtiğiniz adrese bugün teslim edilebilecek ürün kalmadı."
+                : "Bu kategoride şu an ürün bulunmuyor."}
+            </p>
+            {todayActive && (
+              <p className="mx-auto mt-2 max-w-md font-sans text-[14px] leading-relaxed text-warm-brown">
+                Ürünlerin en erken teslim tarihlerini görmek için filtreyi kaldırabilir ya da başka bir adres veya mağaza seçebilirsiniz.
+              </p>
+            )}
+            {todayActive && (
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setTodayOn(false)}
+                  className="inline-flex rounded-md bg-burgundy px-5 py-2.5 font-sans text-[13px] font-semibold text-cream-light hover:bg-chocolate-light"
+                >
+                  Filtreyi Kaldır
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSelector()}
+                  className="inline-flex rounded-md border border-burgundy/30 px-5 py-2.5 font-sans text-[13px] font-semibold text-burgundy hover:border-burgundy"
+                >
+                  Adres veya Mağaza Değiştir
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -271,14 +287,14 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
               </div>
             )}
 
-            {hasActiveFilters && (
+            {todayOn && (
               <div className="mt-8 text-center">
                 <button
                   type="button"
-                  onClick={resetAll}
+                  onClick={() => setTodayOn(false)}
                   className="font-sans text-[13px] font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-4 hover:decoration-burgundy"
                 >
-                  Filtreleri Temizle
+                  Filtreyi Kaldır
                 </button>
               </div>
             )}
@@ -288,41 +304,5 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
         </div>
       </Container>
     </>
-  );
-}
-
-function ChipRow({
-  options,
-  value,
-  onChange,
-  muted = false,
-}: {
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (v: string) => void;
-  muted?: boolean;
-}) {
-  return (
-    <div className="-mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {options.map((o) => {
-        const active = value === o.value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            onClick={() => onChange(o.value)}
-            className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 font-sans transition-colors ${
-              muted ? "text-[12.5px]" : "text-[13px]"
-            } ${
-              active
-                ? "bg-burgundy/[0.07] font-semibold text-burgundy"
-                : `font-medium ${muted ? "text-taupe" : "text-warm-brown"} hover:text-burgundy`
-            }`}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
   );
 }

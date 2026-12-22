@@ -75,7 +75,16 @@ export function QuickOrderPage({ initial, visible = null }: { initial: QuickOrde
   const [query, setQuery] = useState("");
   const [availableTodayOnly, setAvailableTodayOnly] = useState(false);
 
-  const { context, isResolved, branchName } = useDelivery();
+  const { context, isResolved, isHydrated, branchName, openSelector } = useDelivery();
+  // "Bugün Teslim" without an address or store: never a default branch — ask for one
+  const toggleToday = () => {
+    if (availableTodayOnly) {
+      setAvailableTodayOnly(false);
+      return;
+    }
+    setAvailableTodayOnly(true);
+    if (!isResolved) openSelector();
+  };
 
   useEffect(() => {
     // read once on the client to avoid an SSR hydration mismatch
@@ -244,11 +253,11 @@ export function QuickOrderPage({ initial, visible = null }: { initial: QuickOrde
                   </button>
                 );
               })}
-              {isResolved && (
+              {isHydrated && (
                 <button
                   type="button"
                   aria-pressed={availableTodayOnly}
-                  onClick={() => setAvailableTodayOnly((v) => !v)}
+                  onClick={toggleToday}
                   className={`rounded-md border px-3 py-1.5 font-sans text-[12.5px] transition-colors ${
                     availableTodayOnly
                       ? "border-burgundy bg-burgundy/[0.05] font-semibold text-burgundy"
@@ -264,6 +273,18 @@ export function QuickOrderPage({ initial, visible = null }: { initial: QuickOrde
               {list.total} ürün
               {isResolved && branchName ? ` · ${branchName} şubesinden` : ""}
             </p>
+            {availableTodayOnly && !isResolved && (
+              <p className="mt-2 font-sans text-[13px] text-warm-brown">
+                Bugün teslim edilebilen ürünleri görmek için adresinizi veya teslim alacağınız mağazayı seçin.{" "}
+                <button
+                  type="button"
+                  onClick={() => openSelector()}
+                  className="font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-4 hover:decoration-burgundy"
+                >
+                  Adres veya mağaza seç
+                </button>
+              </p>
+            )}
 
             {products.length > 0 ? (
               <div className="mt-1">
@@ -274,10 +295,21 @@ export function QuickOrderPage({ initial, visible = null }: { initial: QuickOrde
             ) : (
               <div className="mt-6 rounded-lg border border-sand-light bg-cream-light p-6 text-center">
                 <p className="font-sans text-[14px] text-warm-brown">
-                  {availableTodayOnly
-                    ? "Bölgenizde bugün teslim edilebilecek ürün bulunamadı."
+                  {availableTodayOnly && isResolved
+                    ? context.fulfillmentType === "pickup"
+                      ? "Seçtiğiniz mağazada bugün teslim edilebilecek ürün kalmadı."
+                      : "Seçtiğiniz adrese bugün teslim edilebilecek ürün kalmadı."
                     : "Aramanıza uygun ürün bulunamadı."}
                 </p>
+                {availableTodayOnly && isResolved && (
+                  <button
+                    type="button"
+                    onClick={() => setAvailableTodayOnly(false)}
+                    className="mt-3 mr-4 font-sans text-[13px] font-semibold text-burgundy transition-colors hover:text-chocolate-light"
+                  >
+                    Filtreyi Kaldır
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
