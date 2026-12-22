@@ -2,7 +2,7 @@ import { imageFromFolders, PRODUCT_PLACEHOLDER_IMAGE, productImage } from "./pro
 import { CAKE_EXTRA_OPTIONS, cardMessageCategory } from "./birthday-card";
 import type { AllergenInfo } from "./catalog/allergens";
 import { LEGACY_WORLD_CATEGORY, sortMarks, type TagMark } from "./catalog/tags";
-import { currentSizeKey, KG_KEY, sellsByWeight, withWeightOptions } from "./catalog/weight";
+import { currentSizeKey, defaultOption, KG_KEY, sellsByWeight, withWeightOptions } from "./catalog/weight";
 import {
   ALL_LISTING_SLUGS,
   inListing,
@@ -60,7 +60,7 @@ export type CatalogMeta = {
 export type CatalogProduct = Product &
   CatalogMeta & {
     displayPrice: string;
-    /** the price a card shows and sorts by: the smallest size's, else the single price (D16) */
+    /** the price a card shows and sorts by: its starting option's (sold only by weight: 1 kg), else the single price (D16) */
     cardPrice: number;
     slug: string;
     /** category-based demo photo (public path), or null -> gradient fallback */
@@ -437,9 +437,9 @@ export const catalogProducts: CatalogProduct[] = products.map((p) => {
   const meta = catalogMeta[p.id] ?? { priceValue: 0 };
   const idx = categoryImageIndex.get(p.categorySlug) ?? 0;
   categoryImageIndex.set(p.categorySlug, idx + 1);
-  // D16: a card shows the smallest size's price as it is (no "from" wording),
-  // and only that size's old price, if it has one (D21)
-  const smallest = productSizes(p)[0];
+  // D16: a card shows its starting option's price as it is (no "from" wording;
+  // sold only by weight: 1 kg), and only that option's old price, if any (D21)
+  const smallest = defaultOption(productSizes(p));
   return {
     ...p,
     ...meta,
@@ -596,7 +596,8 @@ function toCatalogProduct(p: PublishedProduct): CatalogProduct {
   const marks = sortMarks(baseMarks(p, p.categorySlug === LEGACY_WORLD_CATEGORY));
   const category = categories.find((c) => c.slug === categorySlug);
   const sizes = addedSizesOf(p);
-  const smallest = sizes[0];
+  // the starting option: sold only by weight -> 1 kg (2026-12-22), else the first
+  const smallest = defaultOption(sizes);
   const priceValue = smallest?.price ?? p.sizes.find((s) => s.key === "")?.price ?? 0;
   return {
     id: p.id,

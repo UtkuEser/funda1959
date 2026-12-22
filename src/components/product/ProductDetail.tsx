@@ -21,7 +21,7 @@ import { CountryFlag } from "@/components/catalog/CountryFlag";
 import { worldCountryFor, worldFlavourOf } from "@/lib/catalog/world-flavours";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { sizeGallery } from "@/lib/size-images";
-import { hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
+import { defaultOption, hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
 import { CARD_OPTION, CARD_MESSAGE_MAX, cardMessageCategory, cardMessageLength, currentExtras, normalizeCardMessage } from "@/lib/birthday-card";
 
 const VARIANT_TITLE: Record<string, string> = {
@@ -52,9 +52,9 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
 
   // the chosen thumbnail, kept per gallery: another size's photos start from their first
   const [activePick, setActivePick] = useState<{ gallery: string; index: number }>({ gallery: "", index: 0 });
-  // a product sold only by weight opens with 500 g chosen (its first option); any other waits for a choice.
+  // a product sold only by weight opens with 1 kg chosen (500 g / 750 g one tap away); any other waits for a choice.
   // Kept per product: moving to another product page shows that product's own default.
-  const defaultVariant = isWeightOnly(product.variants) ? product.variants[0].id : null;
+  const defaultVariant = isWeightOnly(product.variants) ? (defaultOption(product.variants)?.id ?? null) : null;
   const [variantChoice, setVariantChoice] = useState<{ productId: string; id: string | null }>({ productId: product.id, id: defaultVariant });
   const variantId = variantChoice.productId === product.id ? variantChoice.id : defaultVariant;
   const setVariantId = (id: string | null) => setVariantChoice({ productId: product.id, id });
@@ -107,10 +107,10 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
     () => product.variants.find((v) => v.id === variantId) ?? null,
     [product.variants, variantId],
   );
-  // D16: the chosen size's price; before a choice, the card's price (smallest size)
+  // D16: the chosen size's price; before a choice, the card's price (its starting option)
   const unitPrice = selectedVariant?.price ?? product.cardPrice;
   // D21: a size's struck-through old price only with that size's price, and only above it (D18)
-  const shownSize = selectedVariant ?? product.variants[0] ?? null;
+  const shownSize = selectedVariant ?? defaultOption(product.variants) ?? null;
   const oldPrice = shownSize?.oldPrice && oldPriceShown(shownSize.oldPrice, unitPrice) ? shownSize.oldPrice : null;
   const total = unitPrice * qty;
   // a size with its own photos (lib/size-images): they become the gallery; the first goes on the cart line

@@ -8,6 +8,7 @@ import { useCartFlow } from "@/components/cart/CartFlowProvider";
 import type { CatalogProduct } from "@/lib/data";
 import { useDelivery } from "@/lib/delivery/context";
 import { pricedSizes } from "@/lib/pricing/prices";
+import { defaultOption } from "@/lib/catalog/weight";
 import { usePriceMap } from "@/lib/pricing/prices-context";
 import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
 import { getQuickOrderMode } from "@/lib/quick-order-utils";
@@ -80,7 +81,8 @@ export function CardCartButton({ product, onError }: { product: CatalogProduct; 
     }
     if (mode.kind === "variant") {
       setPanelError(null);
-      setVariantId(sizes[0]?.id ?? null);
+      // sold only by weight: 1 kg first; otherwise the first option
+      setVariantId(defaultOption(sizes)?.id ?? null);
       setOpen(true);
       return;
     }

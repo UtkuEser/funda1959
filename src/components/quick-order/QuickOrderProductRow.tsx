@@ -14,6 +14,7 @@ import { reasonMessage, type CatalogAvailabilityVerdict } from "@/lib/availabili
 import { deliveryLabel } from "@/lib/delivery/labels";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { pricedSizes } from "@/lib/pricing/prices";
+import { defaultOption } from "@/lib/catalog/weight";
 import { usePriceMap, usePricedProduct } from "@/lib/pricing/prices-context";
 import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
 
@@ -95,11 +96,12 @@ export function QuickOrderProductRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [variantId, setVariantId] = useState<string | null>(
-    mode.kind === "variant" ? mode.variants[0].id : null,
+    // sold only by weight: 1 kg; otherwise the first option, as before
+    mode.kind === "variant" ? (defaultOption(mode.variants)?.id ?? null) : null,
   );
 
   const selectedVariant =
-    mode.kind === "variant" ? sizes.find((v) => v.id === variantId) ?? sizes[0] : null;
+    mode.kind === "variant" ? sizes.find((v) => v.id === variantId) ?? defaultOption(sizes) ?? null : null;
 
   const unitPrice = selectedVariant ? selectedVariant.price : product.priceValue;
   const priceLabel = selectedVariant ? formatTL(unitPrice) : product.displayPrice;

@@ -21,7 +21,7 @@
  */
 import { productSizes, type CatalogProduct, type ProductDetail, type ProductVariant } from "../data";
 import { formatTL } from "../cart-utils";
-import { currentSizeKey, isStoredPriceKey, rederiveWeights } from "../catalog/weight";
+import { currentSizeKey, defaultOption, isStoredPriceKey, rederiveWeights } from "../catalog/weight";
 
 export type ProductPriceRecord = {
   productId: string;
@@ -189,10 +189,10 @@ export function currentSizes(product: Pick<CatalogProduct, "id">, rows: Map<stri
   );
 }
 
-/** The price a card shows: the single price, or the smallest size's (D16). */
+/** The price a card shows: the single price, or its starting option's (D16; sold only by weight: 1 kg). */
 export function effectivePriceValue(product: CatalogProduct, rows: Map<string, ProductPriceRecord>): number {
   const sizes = currentSizes(product, rows);
-  if (sizes.length > 0) return sizes[0].price;
+  if (sizes.length > 0) return defaultOption(sizes)!.price;
   return rows.get(priceKey(product.id, ""))?.price ?? product.priceValue;
 }
 
@@ -251,8 +251,8 @@ export function applyPrice<T extends CatalogProduct>(product: T, map: PriceMap |
   if (!map) return product;
   const sizes = productSizes(product);
   if (sizes.length > 0) {
-    // the first option at its current price (500 g: from the stored 1 kg price)
-    const price = pricedSizes(product.id, sizes, map)[0].price;
+    // the starting option at its current price (sold only by weight: 1 kg)
+    const price = defaultOption(pricedSizes(product.id, sizes, map))!.price;
     if (price === product.cardPrice) return product;
     return { ...product, cardPrice: price, displayPrice: formatTL(price) };
   }

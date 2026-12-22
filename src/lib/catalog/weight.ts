@@ -100,6 +100,18 @@ export function isWeightOnly(options: { id: string }[]): boolean {
 }
 
 /**
+ * The option a product starts with — the one its card price is for, chosen
+ * first on the product page, in Hızlı Sipariş and in the add-to-cart panels
+ * (2026-12-22): 1 kg for a product sold only by weight (500 g and 750 g stay
+ * on offer); for any other product its first option, as before (Porsiyon,
+ * Adet, Kişilik, a fixed pack, or a mixed list that starts with one of them).
+ */
+export function defaultOption<T extends { id: string }>(options: T[]): T | undefined {
+  if (isWeightOnly(options)) return options.find((o) => o.id === KG_KEY) ?? options[0];
+  return options[0];
+}
+
+/**
  * Options whose prices were changed one by one (a stored price per key): the
  * 500 g and 750 g prices worked out again from the 1 kg price in the list.
  */

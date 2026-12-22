@@ -18,7 +18,7 @@ import { slotHasStarted } from "@/lib/delivery/slots";
 import { istanbulDateISO } from "@/lib/time/istanbul";
 import { useNow } from "@/lib/time/use-now";
 import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
-import { isWeightOnly } from "@/lib/catalog/weight";
+import { defaultOption, isWeightOnly } from "@/lib/catalog/weight";
 
 /** "10:00 – 11:00" -> "10:00" */
 const slotStartOf = (label: string | null) => label?.match(/(\d{2}:\d{2})/)?.[1];
@@ -196,8 +196,8 @@ function SizePicker({
   onAdd: (size: Size) => void;
 }) {
   const titleId = useId();
-  // sold only by weight: 500 g to start with, as on the product page; otherwise never chosen for the customer
-  const [sizeId, setSizeId] = useState<string | null>(isWeightOnly(product.sizes) ? product.sizes[0].id : null);
+  // sold only by weight: 1 kg to start with, as on the product page; otherwise never chosen for the customer
+  const [sizeId, setSizeId] = useState<string | null>(isWeightOnly(product.sizes) ? (defaultOption(product.sizes)?.id ?? null) : null);
   const selected = product.sizes.find((s) => s.id === sizeId) ?? null;
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {

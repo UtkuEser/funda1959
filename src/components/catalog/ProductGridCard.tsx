@@ -116,7 +116,7 @@ export function ProductGridCard({
             <span className="font-sans text-[15px] font-semibold text-burgundy">
               {product.displayPrice}
             </span>
-            {/* sold by weight: the option the price is for ("500 g") */}
+            {/* sold by weight: the option the price is for ("1 kg") */}
             {product.cardUnit && <span className="font-sans text-[12.5px] text-warm-brown">{product.cardUnit}</span>}
             {showsOldPrice(product) && (
               <span className="font-sans text-[12px] text-taupe line-through">

@@ -29,7 +29,7 @@ export type CartSuggestion = {
   gradient: string;
   /** the single price (a product without sizes) */
   price: number;
-  /** what a card shows before a size is chosen (the smallest size's, D16) */
+  /** what a card shows before a size is chosen (its starting option's, D16; sold only by weight: 1 kg) */
   displayPrice: string;
   /** "Kişi sayısı" / "Gramaj" / "Paket" when a size must be chosen; null = one price */
   sizeLabel: string | null;
