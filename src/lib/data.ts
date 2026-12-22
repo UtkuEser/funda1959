@@ -3,6 +3,7 @@ import { CAKE_EXTRA_OPTIONS, cardMessageCategory } from "./birthday-card";
 import type { AllergenInfo } from "./catalog/allergens";
 import { LEGACY_WORLD_CATEGORY, sortMarks, type TagMark } from "./catalog/tags";
 import { currentSizeKey, defaultOption, KG_KEY, sellsByWeight, withWeightOptions } from "./catalog/weight";
+import { WORLD_FLAVOUR_ORDER } from "./catalog/world-flavours";
 import {
   ALL_LISTING_SLUGS,
   inListing,
@@ -766,6 +767,25 @@ export type CatalogListing = {
  * or a sub-category (yas-pastalar, baklavalar, …). Null for anything else.
  */
 export function resolveCatalogListing(slug: string): CatalogListing | null {
+  // the Dünya Lezzetleri sales page (/dunya-lezzetleri): the products with the label — the cards' icon,
+  // the product pages and the campaign page read the same — in the collection's own order
+  if (slug === WORLD_LISTING_SLUG) {
+    const rank = (id: string) => {
+      const i = WORLD_FLAVOUR_ORDER.indexOf(id);
+      return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    return {
+      slug,
+      title: "Dünya Lezzetleri",
+      description: "Sekiz ülkenin pastane geleneğinden ilham alan on üç lezzet; Funda ustalığıyla, her gün taze.",
+      // not a category: no category of the menu is marked as the current one
+      mainSlug: WORLD_LISTING_SLUG,
+      subSlug: null,
+      products: allCatalogProducts()
+        .filter((p) => p.marks?.includes("world"))
+        .sort((a, b) => rank(a.id) - rank(b.id)),
+    };
+  }
   if (slug === "tumu") {
     return {
       slug,
@@ -787,6 +807,9 @@ export function resolveCatalogListing(slug: string): CatalogListing | null {
     products: catalogProductsForCategory(slug),
   };
 }
+
+/** The Dünya Lezzetleri sales page's listing (/dunya-lezzetleri — not a /lezzetlerimiz category). */
+export const WORLD_LISTING_SLUG = "dunya-lezzetleri";
 
 /** every slug /lezzetlerimiz/[kategori] can render */
 export const catalogListingSlugs: string[] = ALL_LISTING_SLUGS;

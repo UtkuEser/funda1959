@@ -409,7 +409,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                 )}
                 {world && <p className="mt-1 font-sans text-[13px] leading-relaxed text-warm-brown">{world.note}</p>}
                 <Link
-                  href="/kampanyalar/dunya-lezzetleri"
+                  href="/dunya-lezzetleri"
                   className="mt-1.5 inline-flex items-center gap-1 font-sans text-[12.5px] font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-4 hover:decoration-burgundy"
                 >
                   Koleksiyonu keşfedin <span aria-hidden>→</span>

@@ -56,7 +56,7 @@ export const CAMPAIGN_SEED: Campaign[] = [
     imageHasText: true,
     ...SEED_WINDOW,
     ctaLabel: "Koleksiyonu keşfet",
-    ctaHref: "/kampanyalar/dunya-lezzetleri",
+    ctaHref: "/dunya-lezzetleri",
     active: true,
     branchIds: "all",
     priority: 3,

@@ -112,7 +112,7 @@ export const CAMPAIGN_PAGES: Record<CampaignPageSlug, CampaignPage> = {
     products: { kind: "world" },
     productsTitle: "Koleksiyondaki Lezzetler",
     productsSubtitle: "Ülkesini, hikâyesini ve tadını keşfetmek için ürüne dokunun.",
-    cta: { label: "Alışverişe Başla", href: "/lezzetlerimiz" },
+    cta: { label: "13 Lezzeti Keşfet", href: "/dunya-lezzetleri" },
   },
 };
 
