@@ -4,28 +4,27 @@ export type HeroSlideMedia = {
   /** Today always "image". The renderer already branches on this so a
    *  background <video> can drop in later without touching slide callers. */
   type: HeroMediaType;
-  /** Public path (e.g. /home/hero/1.png) or null when the file is missing —
-   *  the slide then falls back to its gradient identity. */
+  /** Public path (e.g. /home/hero/1959-dan-bugune.webp) or null when the file
+   *  is missing — the slide then falls back to its gradient identity. */
   src: string | null;
   alt: string;
 };
 
 export type HeroSlide = {
   id: string;
-  /** small uppercase kicker above the headline */
+  /** small uppercase kicker — printed on the visual; here for screen readers and the slide buttons */
   eyebrow: string;
+  /** the headline printed on the visual (2 lines) — read by screen readers, never drawn again */
   headline: [string, string];
+  /** the line printed under the headline on the visual */
   text: string;
   primary: { label: string; href: string };
   secondary: { label: string; href: string };
-  /** optional "signature of the week" card floating over the visual */
-  signature?: { label: string; value: string };
   /**
-   * Focal point for the desktop scene, where the photo fills the stage
-   * (CSS object-position). Keeps the subject in frame when the stage is wider
-   * than the photo.
+   * Desktop: where the button row starts, as a share of the visual's height —
+   * just under the words printed on the visual (they end at 59 / 53 / 69 %).
    */
-  focal: string;
+  ctaTop: string;
   mediaType: HeroMediaType;
   /** intended still image under /public (verified at build by resolveHeroSlides) */
   image: string;
@@ -36,47 +35,47 @@ export type HeroSlide = {
 export type ResolvedHeroSlide = HeroSlide & { media: HeroSlideMedia };
 
 /**
- * Homepage hero — three calm, editorial slides in a fixed order:
- * (1) heritage & craft, (2) the daily bakery counter, (3) celebration cakes.
- * The left copy column stays fixed; only the copy and the photo crossfade.
- * Photos: /public/home/hero/1–3.
+ * Homepage hero (2026-12-22 revize) — three slides in a fixed order:
+ * (1) 1959'dan Bugüne, (2) Özel Gün Pastaları, (3) Online Sipariş.
+ * The visuals (7:3, /public/home/hero) carry their own words on the left, so
+ * nothing is written over them: the whole composition is shown on every
+ * screen and only the buttons sit under the printed words.
  */
 export const heroSlides: HeroSlide[] = [
   {
     id: "heritage",
     eyebrow: "1959'dan Bugüne",
-    headline: ["1959'dan bugüne", "aynı özen, aynı lezzet."],
-    text: "Gelenekten gelen ustalık; her sabah taze hazırlanan pastalar, el yapımı çikolatalar ve köklü bir pastane kültürüyle sofralarınızda.",
-    primary: { label: "Pastaları Keşfet", href: "/lezzetlerimiz/yas-pastalar" },
-    secondary: { label: "1959'dan Bugüne", href: "/hikayemiz" },
-    signature: { label: "Bu haftanın imzası", value: "Çikolatalı Çilekli Pasta" },
-    focal: "50% 20%",
+    headline: ["Aynı özen,", "aynı lezzet."],
+    text: "Her sabah taze hazırlanan pastalar, el yapımı çikolatalar.",
+    primary: { label: "Hikâyemizi Keşfet", href: "/hikayemiz" },
+    secondary: { label: "Pastaları Keşfet", href: "/lezzetlerimiz/yas-pastalar" },
+    ctaTop: "66%",
     mediaType: "image",
-    image: "/home/hero/1.png",
+    image: "/home/hero/1959-dan-bugune.webp",
     fallbackVisual: "heritage",
   },
   {
-    id: "daily",
-    eyebrow: "Günlük Vitrin",
-    headline: ["Günün her anına", "Funda'dan bir lezzet."],
-    text: "Sabah böreklerinden çay saatine, mini tatlılardan el yapımı çikolatalara; günlük vitrinimizin sevilen lezzetleri her gün taze.",
-    primary: { label: "Günlük Lezzetleri Keşfet", href: "/lezzetlerimiz" },
-    secondary: { label: "Tüm Ürünler", href: "/lezzetlerimiz" },
-    focal: "50% 60%",
-    mediaType: "image",
-    image: "/home/hero/2.png",
-    fallbackVisual: "daily",
-  },
-  {
     id: "celebration",
-    eyebrow: "Özel Günler",
+    eyebrow: "Özel Gün Pastaları",
     headline: ["Kutlamalarınıza", "yakışan pastalar."],
-    text: "Doğum günü, nişan ve söz törenlerinden özel davetlere; anınıza özel tasarlanan, kişiye özel pastalar.",
+    text: "Doğum gününden nişana, sözden özel davetlere; anınıza özel tasarlanan pastalar.",
     primary: { label: "Özel Gün Pastalarını Keşfet", href: "/ozel-gun" },
     secondary: { label: "Kişiye Özel Pasta", href: "/ozel-gun" },
-    focal: "50% 24%",
+    ctaTop: "61%",
     mediaType: "image",
-    image: "/home/hero/3.png",
+    image: "/home/hero/ozel-gun-pastalari.webp",
     fallbackVisual: "celebration",
+  },
+  {
+    id: "online",
+    eyebrow: "Online Sipariş",
+    headline: ["Günün her anına", "Funda'dan bir lezzet."],
+    text: "Pasta, kurabiye ve el yapımı çikolatalarımızı online sipariş edin.",
+    primary: { label: "Online Sipariş Ver", href: "/lezzetlerimiz" },
+    secondary: { label: "Hızlı Sipariş", href: "/hizli-siparis" },
+    ctaTop: "76%",
+    mediaType: "image",
+    image: "/home/hero/online-siparis.webp",
+    fallbackVisual: "daily",
   },
 ];

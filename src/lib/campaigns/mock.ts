@@ -3,11 +3,12 @@
  * (see `campaigns/server-init.ts`); the homepage then labels the section as
  * sample content.
  *
- * The five visuals are the campaign posters in `public/kampanya/`; title and
- * description are transcribed from each poster (used as alt text and in the
- * admin list — the homepage card doesn't repeat them, `imageHasText`). Dates,
- * CTA targets and branch targeting are placeholders until the campaigns are
- * managed from the admin panel; every CTA points at a route that exists.
+ * The three cards of "Bu dönem Funda'da" (2026-12-22): their visuals are the
+ * 4:5 posters in `public/kampanya/` and each opens its own page
+ * (lib/campaigns/pages, /kampanyalar/<slug>). Title and description are the
+ * poster's words (alt text and the admin list — the card doesn't repeat them,
+ * `imageHasText`). The window is the same placeholder as the test database's
+ * rows; nothing here is a discount.
  */
 
 import type { Campaign } from "./types";
@@ -18,44 +19,14 @@ const SEED_WINDOW = { startAt: "2025-01-01T00:00:00+03:00", endAt: "2026-12-31T2
 
 export const CAMPAIGN_SEED: Campaign[] = [
   {
-    id: "cmp_3_al_2_ode",
-    title: "3 Al 2 Öde",
-    description: "Seçili tek kişilik pastalarda",
-    image: "/kampanya/1.png",
+    id: "cmp_4_al_3_ode",
+    title: "4 Al 3 Öde – Kase Tatlıları",
+    description: "4 Al 3 Öde Kampanyası",
+    image: "/kampanya/4-al-3-ode.webp",
     imageHasText: true,
     ...SEED_WINDOW,
-    ctaLabel: "Pastaları incele",
-    ctaHref: "/lezzetlerimiz/adet-pastalar",
-    active: true,
-    branchIds: "all",
-    priority: 1,
-    createdAt: nowISO(),
-    updatedAt: nowISO(),
-  },
-  {
-    id: "cmp_tatli_yaninda_kahve",
-    title: "Tatlı yanında kahve bizden",
-    description: "Seçili tatlılara özel",
-    image: "/kampanya/2.png",
-    imageHasText: true,
-    ...SEED_WINDOW,
-    ctaLabel: "Tatlıları incele",
-    ctaHref: "/lezzetlerimiz/tatlilar",
-    active: true,
-    branchIds: "all",
-    priority: 2,
-    createdAt: nowISO(),
-    updatedAt: nowISO(),
-  },
-  {
-    id: "cmp_funda_puan_10",
-    title: "Funda Puan %10",
-    description: "Online alışverişinizin %10’u kadar Funda Puan kazanın.",
-    image: "/kampanya/3.png",
-    imageHasText: true,
-    ...SEED_WINDOW,
-    ctaLabel: "Alışverişe başla",
-    ctaHref: "/lezzetlerimiz",
+    ctaLabel: "Kampanyayı incele",
+    ctaHref: "/kampanyalar/4-al-3-ode",
     active: true,
     branchIds: "all",
     priority: 3,
@@ -63,32 +34,32 @@ export const CAMPAIGN_SEED: Campaign[] = [
     updatedAt: nowISO(),
   },
   {
-    id: "cmp_ilk_siparis_15",
-    title: "İlk online siparişe %15",
-    description: "Tatlı bir başlangıç",
-    image: "/kampanya/4.png",
+    id: "cmp_funda_puan_10",
+    title: "Funda Puan %10",
+    description: "Online siparişlere özel %10 Funda Puan",
+    image: "/kampanya/funda-puan.webp",
     imageHasText: true,
     ...SEED_WINDOW,
-    ctaLabel: "Ürünleri keşfet",
-    ctaHref: "/lezzetlerimiz",
+    ctaLabel: "Funda Puan'ı keşfet",
+    ctaHref: "/kampanyalar/funda-puan",
     active: true,
     branchIds: "all",
-    priority: 4,
+    priority: 2,
     createdAt: nowISO(),
     updatedAt: nowISO(),
   },
   {
-    id: "cmp_hafta_sonu_sofrasi",
-    title: "Hafta sonu sofranıza Funda",
-    description: "Kahvaltılık lezzetler",
-    image: "/kampanya/5.png",
+    id: "cmp_dunya_lezzetleri",
+    title: "Dünya Lezzetleri",
+    description: "Dünya Lezzetlerini Keşfedin",
+    image: "/kampanya/dunya-lezzetleri.webp",
     imageHasText: true,
     ...SEED_WINDOW,
-    ctaLabel: "Kahvaltılıkları gör",
-    ctaHref: "/lezzetlerimiz/borekler",
+    ctaLabel: "Koleksiyonu keşfet",
+    ctaHref: "/kampanyalar/dunya-lezzetleri",
     active: true,
     branchIds: "all",
-    priority: 5,
+    priority: 1,
     createdAt: nowISO(),
     updatedAt: nowISO(),
   },

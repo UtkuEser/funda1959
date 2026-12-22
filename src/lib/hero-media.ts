@@ -43,7 +43,8 @@ function resolveSlides(): ResolvedHeroSlide[] {
     media: {
       type: "image",
       src: resolvePublicImage(slide.image),
-      alt: `Funda 1959 — ${slide.eyebrow}`,
+      // the visual carries its own words: they are its text alternative
+      alt: `${slide.eyebrow}: ${slide.headline.join(" ")} ${slide.text}`,
     },
   }));
 }
