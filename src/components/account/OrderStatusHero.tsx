@@ -11,8 +11,10 @@ import { timelineStatus } from "@/lib/order-status";
  * a pickup order is never "Yolda". An order recorded in a former in-between
  * step (Hazırlanıyor, Teslime Hazır) is shown as Onaylandı, as in the panel.
  *
- * Custom SVG, bordo on krem, 112 px. Bekliyor, Onaylandı and Yolda move
- * softly in a loop; Teslim Edildi plays once and then stays completely still.
+ * Custom SVG, bordo on krem, 112 px. Bekliyor (three dots in turn), Onaylandı
+ * (circle + tick drawn, a breath, a soft return — every 3.6 s) and Yolda (the
+ * courier riding on) each run a real loop; Teslim Edildi plays once and then
+ * stays completely still — the 30 s refresh stops there and never replays it.
  * İptal Edildi does not move. With reduced motion every mark is shown still.
  * When the status changes (the page asks again every 30 s while it is open),
  * the old motion fades out and the new one comes in.
@@ -88,23 +90,24 @@ const K = "var(--color-cream-light)";
 function Motion({ kind }: { kind: Shown }) {
   switch (kind) {
     case "new":
+      // three dots inside the circle, one after another, without a pause
       return (
         <svg viewBox="0 0 120 120" className="h-full w-full" fill="none">
-          <circle cx="60" cy="60" r="54" stroke={B} strokeOpacity={0.12} strokeWidth={1.5} />
-          <circle className="os-spin" cx="60" cy="60" r="54" stroke={B} strokeWidth={2} strokeLinecap="round" strokeDasharray="64 276" />
-          <circle cx="60" cy="60" r="41" fill={B} fillOpacity={0.05} />
-          {[44, 60, 76].map((cx, i) => (
-            <circle key={cx} className={`os-dot os-dot-${i}`} cx={cx} cy="60" r="5" fill={B} />
+          <circle cx="60" cy="60" r="54" stroke={B} strokeOpacity={0.16} strokeWidth={1.5} />
+          <circle cx="60" cy="60" r="44" fill={B} fillOpacity={0.05} />
+          {[42, 60, 78].map((cx, i) => (
+            <circle key={cx} className={`os-dot os-dot-${i}`} cx={cx} cy="62" r="6" fill={B} />
           ))}
         </svg>
       );
     case "confirmed":
+      // a 3.6 s loop: the circle draws, the tick draws, a short breath, a soft return, again
       return (
         <svg viewBox="0 0 120 120" className="h-full w-full overflow-visible" fill="none">
-          <circle className="os-halo" cx="60" cy="60" r="54" fill={B} fillOpacity={0.07} />
-          <g className="os-breathe">
-            <circle className="os-ring-draw" cx="60" cy="60" r="44" stroke={B} strokeWidth={2.2} strokeLinecap="round" transform="rotate(-90 60 60)" />
-            <path className="os-check-draw" d="M42 61.5l12.5 12.5 24-26" stroke={B} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+          <circle className="os-c-halo" cx="60" cy="60" r="54" fill={B} fillOpacity={0.07} />
+          <g className="os-c-group">
+            <circle className="os-c-ring" cx="60" cy="60" r="44" stroke={B} strokeWidth={2.2} strokeLinecap="round" transform="rotate(-90 60 60)" />
+            <path className="os-c-tick" d="M42 61.5l12.5 12.5 24-26" stroke={B} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
           </g>
         </svg>
       );
@@ -128,6 +131,7 @@ function Motion({ kind }: { kind: Shown }) {
             ))}
             {/* a minimal courier scooter with its delivery box */}
             <g transform="translate(3 0)">
+            <g className="os-drift">
             <g className="os-ride">
               <rect x="33" y="44" width="18" height="15" rx="2.5" fill={K} stroke={B} strokeWidth={2.2} />
               <path d="M42 44v5" stroke={B} strokeWidth={2} strokeLinecap="round" />
@@ -140,6 +144,7 @@ function Motion({ kind }: { kind: Shown }) {
                   <circle className="os-wheel" cx={cx} cy="77.5" r="3.6" stroke={B} strokeWidth={1.6} strokeDasharray="3.2 2.45" />
                 </g>
               ))}
+            </g>
             </g>
             </g>
           </g>

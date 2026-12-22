@@ -199,32 +199,49 @@ html {
 }
 
 /* order status (OrderStatusHero) — one centred motion for the current status.
-   Bordo on krem. Bekliyor / Onaylandı / Yolda loop softly; Teslim Edildi plays
-   once and stays still; everything is still with reduced motion. */
+   Bordo on krem. Bekliyor, Onaylandı and Yolda each run their own real loop
+   (2026-12-22 revize: no "draw once, then only breathe"); Teslim Edildi plays
+   once and stays completely still; everything is still with reduced motion. */
 @keyframes os-in { from { opacity: 0; transform: translateY(6px) scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes os-out { to { opacity: 0; transform: scale(0.94); } }
 .os-enter { animation: os-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .os-leave { animation: os-out 0.32s ease-in forwards; }
 
 @keyframes os-turn { to { transform: rotate(360deg); } }
-@keyframes os-dot {
-  0%, 70%, 100% { transform: translateY(0) scale(0.72); opacity: 0.32; }
-  35% { transform: translateY(-5px) scale(1); opacity: 1; }
+
+/* Bekliyor — three dots inside the circle, one after another, without a pause */
+@keyframes os-wave {
+  0%, 100% { transform: translateY(0) scale(0.78); opacity: 0.35; }
+  30% { transform: translateY(-9px) scale(1); opacity: 1; }
+  60% { transform: translateY(0) scale(0.78); opacity: 0.35; }
 }
-.os-spin { transform-box: view-box; transform-origin: 60px 60px; animation: os-turn 5.5s linear infinite; }
-.os-dot { transform-box: fill-box; transform-origin: center; animation: os-dot 1.5s ease-in-out infinite; }
-.os-dot-1 { animation-delay: 0.2s; }
-.os-dot-2 { animation-delay: 0.4s; }
+.os-dot { transform-box: fill-box; transform-origin: center; animation: os-wave 1.35s cubic-bezier(0.45, 0, 0.55, 1) infinite both; }
+.os-dot-1 { animation-delay: 0.18s; }
+.os-dot-2 { animation-delay: 0.36s; }
 
-@keyframes os-ring { from { stroke-dashoffset: 277; } to { stroke-dashoffset: 0; } }
-@keyframes os-tick { from { stroke-dashoffset: 56; } to { stroke-dashoffset: 0; } }
-@keyframes os-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
-@keyframes os-halo { 0%, 100% { transform: scale(0.95); opacity: 0.5; } 50% { transform: scale(1.04); opacity: 1; } }
-.os-ring-draw { stroke-dasharray: 277; stroke-dashoffset: 277; animation: os-ring 0.85s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
-.os-check-draw { stroke-dasharray: 56; stroke-dashoffset: 56; animation: os-tick 0.55s cubic-bezier(0.65, 0, 0.35, 1) 0.6s forwards; }
-.os-breathe { transform-box: view-box; transform-origin: 60px 60px; animation: os-breathe 3.6s ease-in-out 1.3s infinite; }
-.os-halo { transform-box: view-box; transform-origin: 60px 60px; animation: os-halo 3.6s ease-in-out 1.3s infinite both; }
+/* Onaylandı — a 3.6 s loop: the circle draws, the tick draws, a short breath,
+   a soft fade back to the empty start, and again */
+@keyframes os-c-ring { 0% { stroke-dashoffset: 278; } 24%, 100% { stroke-dashoffset: 0; } }
+@keyframes os-c-tick { 0%, 17% { stroke-dashoffset: 57; } 34%, 100% { stroke-dashoffset: 0; } }
+@keyframes os-c-group {
+  0%, 38% { opacity: 1; transform: scale(1); }
+  52% { opacity: 1; transform: scale(1.045); }
+  66%, 78% { opacity: 1; transform: scale(1); }
+  92%, 100% { opacity: 0; transform: scale(0.94); }
+}
+@keyframes os-c-halo {
+  0%, 30% { opacity: 0; transform: scale(0.9); }
+  52% { opacity: 1; transform: scale(1.05); }
+  78% { opacity: 0.55; transform: scale(1); }
+  92%, 100% { opacity: 0; transform: scale(0.94); }
+}
+.os-c-ring { stroke-dasharray: 278; stroke-dashoffset: 278; animation: os-c-ring 3.6s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.os-c-tick { stroke-dasharray: 57; stroke-dashoffset: 57; animation: os-c-tick 3.6s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.os-c-group { transform-box: view-box; transform-origin: 60px 60px; animation: os-c-group 3.6s ease-in-out infinite; }
+.os-c-halo { transform-box: view-box; transform-origin: 60px 60px; animation: os-c-halo 3.6s ease-in-out infinite; }
 
+/* Yolda — the courier rides on: the road runs past, speed lines trail behind,
+   a light bounce and a slow drift forward and back */
 @keyframes os-road { to { stroke-dashoffset: 21; } }
 @keyframes os-road-far { to { stroke-dashoffset: 20; } }
 @keyframes os-speed {
@@ -233,12 +250,14 @@ html {
   100% { transform: translateX(-12px); opacity: 0; }
 }
 @keyframes os-ride { from { transform: translateY(0); } to { transform: translateY(-1.6px); } }
+@keyframes os-drift { 0%, 100% { transform: translateX(-2.5px); } 50% { transform: translateX(3.5px); } }
 .os-road { animation: os-road 0.7s linear infinite; }
 .os-road-far { animation: os-road-far 1.3s linear infinite; }
 .os-speed { animation: os-speed 1.1s ease-in infinite both; }
 .os-speed-1 { animation-delay: 0.36s; }
 .os-speed-2 { animation-delay: 0.72s; }
 .os-ride { animation: os-ride 0.55s ease-in-out infinite alternate; }
+.os-drift { animation: os-drift 3.2s ease-in-out infinite; }
 .os-wheel { transform-box: fill-box; transform-origin: center; animation: os-turn 0.6s linear infinite; }
 
 /* Teslim Edildi: once, then completely still (no iteration, no glow left) */
@@ -252,10 +271,11 @@ html {
 .os-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: os-spark 0.8s ease-out 0.45s both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .os-enter, .os-leave, .os-spin, .os-dot, .os-breathe, .os-halo, .os-road, .os-road-far, .os-speed, .os-ride, .os-wheel,
-  .os-ring-draw, .os-check-draw, .os-pop, .os-check-done, .os-burst, .os-spark { animation: none !important; }
+  .os-enter, .os-leave, .os-dot, .os-c-ring, .os-c-tick, .os-c-group, .os-c-halo, .os-road, .os-road-far, .os-speed, .os-ride,
+  .os-drift, .os-wheel, .os-pop, .os-check-done, .os-burst, .os-spark { animation: none !important; }
   .os-dot { opacity: 0.85; }
-  .os-ring-draw, .os-check-draw, .os-check-done { stroke-dashoffset: 0; }
+  .os-c-ring, .os-c-tick, .os-check-done { stroke-dashoffset: 0; }
+  .os-c-halo { opacity: 0.6; }
   .os-burst, .os-spark { opacity: 0; }
   .os-speed { opacity: 0.5; }
 }
