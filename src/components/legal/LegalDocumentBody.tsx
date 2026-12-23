@@ -19,23 +19,29 @@ function Inline({ text }: { text: string }) {
   );
 }
 
-/** A legal text's blocks — on its own page (/yasal/…) and in the reading window. */
-export function LegalDocumentBody({ blocks }: { blocks: LegalBlock[] }) {
+/**
+ * A legal text's blocks — on its own page (/yasal/…), in the reading window and
+ * under a heading of a combined page. `nested`: the text sits one level lower
+ * (its "##" is an h3, its "###" an h4); the looks stay the same.
+ */
+export function LegalDocumentBody({ blocks, nested = false }: { blocks: LegalBlock[]; nested?: boolean }) {
+  const H2 = nested ? "h3" : "h2";
+  const H3 = nested ? "h4" : "h3";
   return (
     <div className="space-y-3.5 font-sans text-[14px] leading-[1.7] text-warm-brown">
       {blocks.map((b, i) => {
         switch (b.t) {
           case "h2":
             return (
-              <h2 key={i} className="pt-3 font-serif text-[19px] font-semibold leading-snug text-burgundy first:pt-0">
+              <H2 key={i} className="pt-3 font-serif text-[19px] font-semibold leading-snug text-burgundy first:pt-0">
                 <Inline text={b.text} />
-              </h2>
+              </H2>
             );
           case "h3":
             return (
-              <h3 key={i} className="pt-1.5 font-sans text-[14.5px] font-semibold text-espresso">
+              <H3 key={i} className="pt-1.5 font-sans text-[14.5px] font-semibold text-espresso">
                 <Inline text={b.text} />
-              </h3>
+              </H3>
             );
           case "ul":
           case "ol": {

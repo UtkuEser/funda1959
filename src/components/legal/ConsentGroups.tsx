@@ -48,6 +48,10 @@ export function RegistrationConsents({
       <ConsentCheckbox id={`${idPrefix}-email`} checked={value.email} onChange={(email) => onChange({ email })}>
         Kampanya ve fırsatlardan e-posta yoluyla haberdar olmak istiyorum.
       </ConsentCheckbox>
+      <ConsentInfo>
+        Kampanya izinleri isteğe bağlıdır; ayrıntılar için{" "}
+        <LegalLink slug="ticari-elektronik-ileti-onay-metni">Ticari Elektronik İleti Onay Metni</LegalLink>’ni inceleyebilirsiniz.
+      </ConsentInfo>
       {/* Üye Ol shows no "Önizleme" line (2026-12, Aşama 11); the consents stay inactive (LEGAL_CONSENT_ACTIVE) */}
     </fieldset>
   );
