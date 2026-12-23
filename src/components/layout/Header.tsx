@@ -18,7 +18,7 @@ const ICON = "h-[22px] w-[22px] md:h-6 md:w-6";
 function Logo() {
   return (
     <Link href="/" className="flex items-center" aria-label="Funda 1959 anasayfa">
-      <BrandLogo height={40} alt="" priority className="h-[34px] md:h-[40px]" />
+      <BrandLogo height={40} alt="Funda 1959" priority className="h-[34px] md:h-[40px]" />
     </Link>
   );
 }
