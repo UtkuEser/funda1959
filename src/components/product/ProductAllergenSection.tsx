@@ -94,7 +94,7 @@ export function ProductAllergenSection({
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2 font-sans text-[13px] font-semibold text-espresso">{title}</h3>
+      <h2 className="mb-2 font-sans text-[13px] font-semibold text-espresso">{title}</h2>
       {children}
     </section>
   );

@@ -63,7 +63,7 @@ export default function SubelerPage() {
                 key={branch.id}
                 delay={([0, 100, 200] as const)[index]}
               >
-                <BranchCard branch={branch} />
+                <BranchCard branch={branch} headingLevel={2} />
               </FadeIn>
             ))}
           </div>

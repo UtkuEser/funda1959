@@ -3,9 +3,12 @@ import type { Branch } from "@/lib/data";
 type BranchCardProps = {
   branch: Branch;
   variant?: "default" | "compact";
+  /** the name's heading level: 3 under a section title, 2 where the cards follow the page title directly (same look either way) */
+  headingLevel?: 2 | 3;
 };
 
-export function BranchCard({ branch, variant = "default" }: BranchCardProps) {
+export function BranchCard({ branch, variant = "default", headingLevel = 3 }: BranchCardProps) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <div className="group flex flex-col">
       {/* Image */}
@@ -22,9 +25,9 @@ export function BranchCard({ branch, variant = "default" }: BranchCardProps) {
 
       {/* Body */}
       <div className="pt-4">
-        <h3 className="font-serif text-[22px] md:text-[24px] font-medium text-burgundy">
+        <Heading className="font-serif text-[22px] md:text-[24px] font-medium text-burgundy">
           {branch.shortName}
-        </h3>
+        </Heading>
         <p className="mt-2 font-sans text-[14px] text-warm-brown leading-relaxed">
           {branch.address}
         </p>

@@ -167,6 +167,7 @@ export function SearchResultsView({
       ) : (
         <ProductCardGrid
           products={list}
+          headingLevel={2}
           className="mt-7 grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-5 md:grid-cols-3 md:gap-x-6 xl:grid-cols-4"
         />
       )}

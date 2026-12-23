@@ -27,13 +27,17 @@ export function ProductGridCard({
   product: catalogProduct,
   showBadges = true,
   verdict,
+  headingLevel = 3,
 }: {
   product: CatalogProduct;
   /** off where the section title already says it (e.g. "Çok Satanlar") */
   showBadges?: boolean;
   /** delivery verdict at the customer's branch (from useCatalogVerdicts) */
   verdict?: CatalogAvailabilityVerdict | null;
+  /** the name's heading level: 3 under a section title, 2 where the cards follow the page title directly (same look either way) */
+  headingLevel?: 2 | 3;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   // the page's current price (D5) — the card shows and adds that price
   const product = usePricedProduct(catalogProduct);
   const [added, setAdded] = useState(false);
@@ -107,9 +111,9 @@ export function ProductGridCard({
         </div>
 
         <div className="pt-3">
-          <h3 className="font-sans text-[15px] font-semibold leading-snug text-espresso transition-colors group-hover:text-burgundy">
+          <Heading className="font-sans text-[15px] font-semibold leading-snug text-espresso transition-colors group-hover:text-burgundy">
             {product.name}
-          </h3>
+          </Heading>
           <p className="mt-0.5 font-sans text-[12px] text-taupe">{product.categoryName}</p>
 
           <div className="mt-2 flex items-baseline gap-2">

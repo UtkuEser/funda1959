@@ -30,9 +30,9 @@ function Part({ part }: { part: FaqSegment }) {
 export function FooterFaq({ items, className = "" }: { items: FaqItem[]; className?: string }) {
   return (
     <section id={FAQ_SECTION_ID} aria-label="Sıkça Sorulan Sorular" className={className}>
-      <h3 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-3 lg:mb-4">
+      <h2 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-3 lg:mb-4">
         SSS
-      </h3>
+      </h2>
       <div>
         {items.map((item) => (
           <details key={item.id} name="footer-sss" className="group">

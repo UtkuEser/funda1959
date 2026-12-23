@@ -36,12 +36,12 @@ function LegalLinks() {
   const link = "font-sans text-[13px] text-cream/60 transition-colors hover:text-cream-light";
   return (
     <nav aria-labelledby="footer-legal" className="mt-8 border-t border-cream/15 pt-5 lg:flex lg:items-baseline lg:gap-x-10">
-      <h3
+      <h2
         id="footer-legal"
         className="mb-3 font-sans text-[13px] font-semibold uppercase tracking-[0.12em] text-cream-light lg:mb-0 lg:shrink-0"
       >
         Yasal Bilgilendirmeler
-      </h3>
+      </h2>
       <ul className="grid grid-cols-2 gap-x-5 gap-y-2.5 sm:flex sm:flex-wrap sm:gap-x-8">
         {FOOTER_LEGAL_LINKS.map((item) => (
           <li key={item.label}>
@@ -101,9 +101,9 @@ export function Footer({ requestFormOpen = false }: { requestFormOpen?: boolean 
 
           {/* Ürünler */}
           <div className={faq ? "lg:row-span-2" : undefined}>
-            <h3 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
+            <h2 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
               Ürünler
-            </h3>
+            </h2>
             <ul className="space-y-3">
               {productLinks(visible).map((link) => (
                 <li key={link.href}>
@@ -123,9 +123,9 @@ export function Footer({ requestFormOpen = false }: { requestFormOpen?: boolean 
           <div className="flex flex-col gap-y-9 lg:contents">
             {/* Kurumsal */}
             <div>
-              <h3 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
+              <h2 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
                 Funda
-              </h3>
+              </h2>
               <ul className="space-y-3">
                 {cornerLinks.map((link) => (
                   <li key={link.href}>
@@ -142,9 +142,9 @@ export function Footer({ requestFormOpen = false }: { requestFormOpen?: boolean 
 
             {/* Mağazalar */}
             <div>
-              <h3 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
+              <h2 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
                 Mağazalar
-              </h3>
+              </h2>
               <ul className="space-y-3">
                 {branches.map((branch) => (
                   <li key={branch.id}>

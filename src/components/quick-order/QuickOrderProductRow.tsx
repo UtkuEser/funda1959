@@ -162,9 +162,9 @@ export function QuickOrderProductRow({
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="font-sans text-[14px] font-semibold leading-snug text-espresso line-clamp-2">
+              <h2 className="font-sans text-[14px] font-semibold leading-snug text-espresso line-clamp-2">
                 {product.name}
-              </h3>
+              </h2>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <p className="font-sans text-[12px] text-taupe">{helper}</p>
                 <ProductMarks marks={product.marks} country={worldCountryFor(product)} size="small" className="relative" />
