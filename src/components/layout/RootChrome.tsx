@@ -16,14 +16,23 @@ import { KeyboardFocusHelper } from "./KeyboardFocusHelper";
  * cart, no address picker, and none of their requests (the delivery-area
  * map the address provider loads on start).
  */
-export function RootChrome({ children, visibleListings = null }: { children: React.ReactNode; visibleListings?: string[] | null }) {
+export function RootChrome({
+  children,
+  visibleListings = null,
+  requestFormOpen = false,
+}: {
+  children: React.ReactNode;
+  visibleListings?: string[] | null;
+  /** the custom-cake request form is open on this deployment (only the homepage footer's SSS reads it) */
+  requestFormOpen?: boolean;
+}) {
   const pathname = usePathname() ?? "";
   if (isQrMenuPath(pathname)) return <>{children}</>;
   return (
     <VisibleListingsProvider value={visibleListings}>
       <DeliveryProvider>
         <CartFlowProvider>
-          <SiteChrome>{children}</SiteChrome>
+          <SiteChrome requestFormOpen={requestFormOpen}>{children}</SiteChrome>
         </CartFlowProvider>
         <AddressSelectorDialog />
         <CartAddressWatcher />

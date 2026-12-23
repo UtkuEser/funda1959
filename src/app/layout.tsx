@@ -6,6 +6,7 @@ import { ImageProtection } from "@/components/shared/ImageProtection";
 import { visibleListings } from "@/lib/catalog/server";
 import { SITE_NAME, isIndexableDeployment, siteUrl } from "@/lib/seo/site";
 import { twitterCard } from "@/lib/seo/metadata";
+import { isContactFormOpen } from "@/lib/contact/config";
 
 const fraunces = Fraunces({
   subsets: ["latin"],
@@ -79,7 +80,9 @@ export default function RootLayout({
             categories with products, from the catalog this server last read (no
             request here): the menus render without an empty category from the
             start; unknown (null) -> every category, and the browser asks. */}
-        <RootChrome visibleListings={visibleListings()}>{children}</RootChrome>
+        <RootChrome visibleListings={visibleListings()} requestFormOpen={isContactFormOpen()}>
+          {children}
+        </RootChrome>
         <ImageProtection />
       </body>
     </html>

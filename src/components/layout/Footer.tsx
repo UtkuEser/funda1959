@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { branches } from "@/lib/data";
 import { categoryTree } from "@/lib/catalog/taxonomy";
 import { useVisibleListings } from "@/lib/catalog/use-visible-listings";
@@ -8,7 +9,8 @@ import { Container } from "@/components/shared/Container";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { LEGAL_DOCS, legalDocHref } from "@/lib/legal/documents";
 import { useLegal } from "@/components/legal/legal-context";
-import { FAQ_SECTION_ID } from "@/lib/seo/faq";
+import { homeFaq } from "@/lib/seo/faq-home";
+import { FooterFaq } from "./FooterFaq";
 
 /** the main categories of the shared taxonomy (empty ones left out), then the celebration page and all products */
 function productLinks(visible: ReadonlySet<string> | null) {
@@ -23,7 +25,6 @@ const cornerLinks = [
   { href: "/hikayemiz", label: "1959'dan Bugüne" },
   { href: "/subeler", label: "Mağazalarımız" },
   { href: "/iletisim", label: "İletişim" },
-  { href: `/#${FAQ_SECTION_ID}`, label: "Sıkça Sorulan Sorular" },
 ];
 
 /** "Yasal Bilgilendirmeler": every legal text (own pages), with "Çerez Tercihleri" after the cookie policy */
@@ -64,14 +65,20 @@ function LegalLinks() {
   );
 }
 
-export function Footer() {
+/**
+ * @param requestFormOpen  the custom-cake request form is open on this deployment
+ *   (the server knows; the homepage SSS answers name the real channels)
+ */
+export function Footer({ requestFormOpen = false }: { requestFormOpen?: boolean }) {
   const visible = useVisibleListings();
+  // "SSS" lives in the homepage footer only: the questions are in that page's HTML, not on every page
+  const faq = usePathname() === "/" ? homeFaq(requestFormOpen) : null;
   return (
     <footer className="bg-burgundy text-cream/75">
       <Container className="py-14 md:py-16">
         <div className="grid grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-8 gap-y-9">
           {/* Brand */}
-          <div className="col-span-2 lg:col-span-1">
+          <div className={`col-span-2 lg:col-span-1${faq ? " lg:row-span-2" : ""}`}>
             {/* burgundy background: the cream copy of the logo */}
             <BrandLogo height={48} tone="light" className="h-11 md:h-12" />
             <p className="mt-4 font-sans text-[14px] leading-relaxed text-cream/65 max-w-xs">
@@ -92,7 +99,7 @@ export function Footer() {
           </div>
 
           {/* Ürünler */}
-          <div>
+          <div className={faq ? "lg:row-span-2" : undefined}>
             <h3 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
               Ürünler
             </h3>
@@ -110,46 +117,53 @@ export function Footer() {
             </ul>
           </div>
 
-          {/* Kurumsal */}
-          <div>
-            <h3 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
-              Funda
-            </h3>
-            <ul className="space-y-3">
-              {cornerLinks.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="font-sans text-[14px] text-cream/70 hover:text-cream-light transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          {/* Funda + Mağazalar share the right-hand column on phones (the left one, Ürünler, is much taller:
+              no empty half-screen); from lg on they are two grid columns again */}
+          <div className="flex flex-col gap-y-9 lg:contents">
+            {/* Kurumsal */}
+            <div>
+              <h3 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
+                Funda
+              </h3>
+              <ul className="space-y-3">
+                {cornerLinks.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      className="font-sans text-[14px] text-cream/70 hover:text-cream-light transition-colors"
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Mağazalar */}
+            <div>
+              <h3 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
+                Mağazalar
+              </h3>
+              <ul className="space-y-3">
+                {branches.map((branch) => (
+                  <li key={branch.id}>
+                    <p className="font-sans text-[14px] font-medium text-cream/85">
+                      {branch.shortName}
+                    </p>
+                    <a
+                      href={`tel:${branch.phone.replace(/\s/g, "")}`}
+                      className="font-sans text-[13px] text-cream/60 hover:text-cream-light transition-colors"
+                    >
+                      {branch.phone}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
 
-          {/* Mağazalar */}
-          <div>
-            <h3 className="font-sans text-[13px] font-semibold tracking-[0.12em] uppercase text-cream-light mb-4">
-              Mağazalar
-            </h3>
-            <ul className="space-y-3">
-              {branches.map((branch) => (
-                <li key={branch.id}>
-                  <p className="font-sans text-[14px] font-medium text-cream/85">
-                    {branch.shortName}
-                  </p>
-                  <a
-                    href={`tel:${branch.phone.replace(/\s/g, "")}`}
-                    className="font-sans text-[13px] text-cream/60 hover:text-cream-light transition-colors"
-                  >
-                    {branch.phone}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {/* SSS: homepage only — under Funda and Mağazalar, where the columns leave room; below them on phones */}
+          {faq && <FooterFaq items={faq} className="col-span-2 lg:col-span-2 lg:col-start-3 lg:row-start-2" />}
         </div>
 
         <LegalLinks />

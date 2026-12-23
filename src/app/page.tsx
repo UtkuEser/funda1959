@@ -7,13 +7,14 @@ import { CategoryGrid } from "@/components/home/CategoryGrid";
 import { CustomCakeRequestSection } from "@/components/home/CustomCakeRequestSection";
 import { BestSellers } from "@/components/home/BestSellers";
 import { InstagramContentSection } from "@/components/home/InstagramContentSection";
-import { FaqSection } from "@/components/home/FaqSection";
 import { isContactFormOpen } from "@/lib/contact/config";
 import { PricesProvider } from "@/lib/pricing/prices-context";
 import { CatalogProvider } from "@/lib/catalog/catalog-context";
 import { getStorefrontData, visibleListings } from "@/lib/catalog/server";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { organizationSchema, websiteSchema } from "@/lib/schema";
+import { faqPageSchema, organizationSchema, websiteSchema } from "@/lib/schema";
+import { FAQ_SECTION_ID, faqAnswerText } from "@/lib/seo/faq";
+import { homeFaq } from "@/lib/seo/faq-home";
 import { SITE_NAME } from "@/lib/seo/site";
 
 /**
@@ -42,8 +43,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Fixed order: hero -> branch -> campaigns -> categories -> custom cake request
- * form -> best sellers -> social videos -> FAQ -> footer. (The cake finder stays on
- * /ozel-gun.)
+ * form -> best sellers -> social videos -> footer (its "SSS" column is the FAQ).
+ * (The cake finder stays on /ozel-gun.)
  */
 export default async function HomePage() {
   // eslint-disable-next-line react-hooks/purity
@@ -53,6 +54,8 @@ export default async function HomePage() {
   return (
     <>
       <JsonLd data={[organizationSchema(), websiteSchema()]} />
+      {/* the footer's "SSS" prints these very questions and answers (lib/seo/faq-home.ts) */}
+      <JsonLd data={faqPageSchema(homeFaq(isContactFormOpen()).map((i) => ({ question: i.question, answer: faqAnswerText(i) })), FAQ_SECTION_ID)} />
       <HeroSection slides={resolveHeroSlides()} />
       <AddressBar />
       {/* header "Fırsatlar" target; each card opens its own page (/kampanyalar/<slug>) */}
@@ -68,8 +71,6 @@ export default async function HomePage() {
         </PricesProvider>
       </CatalogProvider>
       <InstagramContentSection />
-      {/* "Sıkça Sorulan Sorular": the footer links to #sikca-sorulan-sorular */}
-      <FaqSection requestFormOpen={isContactFormOpen()} />
     </>
   );
 }
