@@ -18,11 +18,14 @@ import { homeFaq } from "@/lib/seo/faq-home";
 import { SITE_NAME } from "@/lib/seo/site";
 
 /**
- * The homepage keeps the root layout's title and description; it adds its
- * canonical and its share address (Next.js replaces the whole openGraph
- * object, so every share field is repeated here).
+ * The homepage keeps the root layout's description and its share card; its
+ * search title also says what the site is for (an online order from an Ankara
+ * patisserie), and it adds its canonical and its share address (Next.js
+ * replaces the whole openGraph object, so every share field is repeated here).
  */
 export const metadata: Metadata = {
+  // absolute: the brand is already in it, the layout's " | Funda 1959" template must not repeat it
+  title: { absolute: "Funda 1959 | Ankara Pastane – Online Pasta ve Tatlı Siparişi" },
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",

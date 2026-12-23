@@ -6,7 +6,7 @@ import { CatalogProvider } from "@/lib/catalog/catalog-context";
 import { getListingData, visibleListings } from "@/lib/catalog/server";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Lezzetlerimiz",
+  title: "Lezzetlerimiz – Pasta, Tatlı ve Çikolata Siparişi",
   description:
     "Yaş pastalar, adet pastalar, tatlılar, börekler, kuru pastalar, el yapımı çikolatalar ve hediyelikler. Funda 1959'un tüm lezzetlerini keşfedin, filtreleyin ve sipariş verin.",
   keywords: [

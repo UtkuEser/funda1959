@@ -7,7 +7,7 @@ import { CTASection } from "@/components/shared/CTASection";
 import { FadeIn } from "@/components/shared/FadeIn";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Şubelerimiz",
+  title: "Şubelerimiz – GOP, Panora ve İncek TONA, Ankara",
   description:
     "Ankara'da GOP, Panora ve İncek TONA Residence konumlarında hizmet veren Funda 1959 şubeleri. Adres, telefon ve yol tarifi bilgileri.",
   keywords: [

@@ -5,7 +5,7 @@ import { getQuickOrderPage, toQuickOrderQuery } from "@/lib/quick-order-server";
 import { visibleListings } from "@/lib/catalog/server";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Hızlı Sipariş",
+  title: "Hızlı Sipariş – Pasta ve Tatlı Siparişi",
   description:
     "Funda 1959'un günlük lezzetlerini hızlıca seçin, adedini belirleyin ve tek adımda sepete ekleyin. Giriş yapmadan pratik sipariş.",
   path: "/hizli-siparis",

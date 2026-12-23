@@ -67,3 +67,19 @@ export function pageMetadata({ title, description, path, keywords, shareTitle, t
     ...(noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }
+
+/**
+ * A product page: the page's own metadata plus the product's own photo as
+ * the share image (never a stand-in). Product photos are square, so the X
+ * card is the small one next to the picture.
+ */
+export function productPageMetadata(input: { title: string; description: string; path: string; image: string | null; imageAlt: string }): Metadata {
+  const base = pageMetadata({ title: input.title, description: input.description, path: input.path });
+  if (!input.image) return base;
+  const shareTitle = `${input.title} | ${SITE_NAME}`;
+  return {
+    ...base,
+    openGraph: { ...base.openGraph, images: [{ url: input.image, alt: input.imageAlt }] },
+    twitter: { card: "summary", title: shareTitle, description: input.description, images: [{ url: input.image, alt: input.imageAlt }] },
+  };
+}

@@ -7,6 +7,7 @@ import { CatalogProvider } from "@/lib/catalog/catalog-context";
 import { getListingData, visibleListings } from "@/lib/catalog/server";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { isKnownEmpty, listingContent, listingSeoTitle } from "@/lib/seo/catalog";
+import { listingSeoCopy } from "@/lib/seo/listing-copy";
 import { generateBreadcrumbSchema } from "@/lib/schema";
 import { JsonLd } from "@/components/seo/JsonLd";
 
@@ -25,10 +26,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // a category with no products is kept out of the index (links still followed) until
   // products arrive; a database fault never counts as empty (lib/seo/catalog.ts)
   const content = await listingContent(kategori);
+  // the heading and subtitle the page shows are untouched; this is what search results show
+  // (a listing named like a product ("Cheesecake") reads "Cheesecake Çeşitleri": the read above is shared)
+  const copy = listingSeoCopy(kategori, listingSeoTitle(listing.title), listing.description);
   return pageMetadata({
-    // a listing named like a product ("Cheesecake") reads "Cheesecake Çeşitleri" (the read above is shared)
-    title: listingSeoTitle(listing.title),
-    description: listing.description,
+    title: copy.title,
+    description: copy.description,
     path: `/lezzetlerimiz/${kategori}`,
     keywords: [`Ankara ${listing.title}`, `Ankara pastane ${listing.title}`, `${listing.title} siparişi`],
     noindex: isKnownEmpty(content),

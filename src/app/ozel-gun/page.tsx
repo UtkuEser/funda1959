@@ -12,7 +12,7 @@ import { EditorialSplit } from "@/components/landing/EditorialSplit";
 import { BurgundyCTA } from "@/components/landing/BurgundyCTA";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Özel Gün Pastaları",
+  title: "Özel Gün Pastaları – Doğum Günü, Nişan ve Düğün",
   description:
     "Doğum günü, nişan, düğün ve kurumsal kutlamalar için Funda 1959'un özenle hazırladığı özel gün pastaları. Kişi sayısından tasarıma kadar size göre.",
   keywords: [
