@@ -214,7 +214,7 @@ function DropdownItem({ item, active }: { item: NavItem & { groups: NonNullable<
  * The quick-order mark: a plain shopping bag (Lucide ShoppingBag style) with
  * two short speed lines on its left — one stroke colour, nothing inside the bag.
  */
-function QuickOrderIcon({ className }: { className?: string }) {
+export function QuickOrderIcon({ className }: { className?: string }) {
   return (
     <svg
       aria-hidden

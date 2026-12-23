@@ -374,6 +374,25 @@ html {
   .kc-seg { transition: none; }
 }
 
+/* Hızlı Sipariş pill of the phone / tablet header (MobileQuickOrder): two
+   soft rings of bordo leave it once, a moment after the page has loaded — then
+   it is still. The header stays mounted while the visitor moves between pages,
+   so it does not replay. None of it with reduced motion. */
+.qo-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: qo-ring 1.7s ease-out 1.4s 2 both;
+}
+@keyframes qo-ring {
+  0% { box-shadow: 0 0 0 0 rgb(110 34 48 / 0.32); }
+  100% { box-shadow: 0 0 0 9px rgb(110 34 48 / 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qo-ring { display: none; }
+}
+
 /* ── admin order slips, 57 mm thermal (OrderSlips + PrintSlipButton) ──
    Hidden on screen. While a slip is printing (html[data-print-slip]) only
    that slip is printed, and nothing of the admin screen: pure black on

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useCallback } from "react";
 import { MobileMenu } from "./MobileMenu";
 import { AddressNavButton, DesktopNav } from "./DesktopNav";
+import { MobileQuickOrder } from "./MobileQuickOrder";
 import { SearchOverlay } from "@/components/search/SearchOverlay";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { useCartCount } from "@/lib/use-cart";
@@ -11,7 +12,7 @@ import { useCartFlow } from "@/components/cart/CartFlowProvider";
 
 /** one size, one stroke, one hit area for every header icon */
 const ICON_BUTTON =
-  "flex h-11 w-11 items-center justify-center rounded-md text-warm-brown transition-colors hover:bg-cream hover:text-burgundy md:h-12 md:w-12";
+  "flex h-11 w-11 items-center justify-center rounded-md text-warm-brown transition-colors hover:bg-cream hover:text-burgundy max-xl:min-w-[34px] md:h-12 md:w-12";
 const ICON = "h-[22px] w-[22px] md:h-6 md:w-6";
 
 function Logo() {
@@ -35,15 +36,17 @@ export function Header() {
       {/* fixed (sticky) on scroll; one hairline below, no shadow */}
       <header className="fixed top-0 left-0 right-0 z-30 border-b border-sand-light bg-cream-light">
         {/* one row: logo left, the menu in the middle (wide desktop), address + icons right */}
-        <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-10">
-          <div className="flex h-[68px] items-center justify-between gap-4 md:h-[76px] xl:h-[84px] xl:gap-6">
-            <div className="shrink-0">
+        <div className="mx-auto max-w-[1320px] px-5 max-[359px]:px-4 sm:px-8 lg:px-10">
+          <div className="flex h-[68px] items-center justify-between gap-1 sm:gap-4 md:h-[76px] xl:h-[84px] xl:gap-6">
+            {/* the logo and, below the wide-desktop menu, the quick-order pill right of it */}
+            <div className="flex shrink-0 items-center gap-2.5 max-[359px]:gap-1.5">
               <Logo />
+              <MobileQuickOrder />
             </div>
 
             <DesktopNav />
 
-            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5 xl:gap-0.5">
+            <div className="flex min-w-0 items-center gap-0.5 max-[359px]:gap-0 sm:gap-1.5 xl:shrink-0 xl:gap-0.5">
               <AddressNavButton />
               <button
                 type="button"
@@ -86,7 +89,7 @@ export function Header() {
 
               <button
                 onClick={() => setMenuOpen(true)}
-                className={`ml-1 text-burgundy xl:hidden ${ICON_BUTTON}`}
+                className={`ml-1 text-burgundy max-[359px]:ml-0 xl:hidden ${ICON_BUTTON}`}
                 aria-label="Menüyü aç"
                 aria-expanded={menuOpen}
               >
