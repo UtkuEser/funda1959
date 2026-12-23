@@ -270,8 +270,8 @@ export function CatalogView({ slug = "tumu", visible: visibleListings = null }: 
         ) : (
           <>
             <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-5 md:grid-cols-3 md:gap-x-6">
-              {results.slice(0, visible).map((p) => (
-                <ProductGridCard key={p.id} product={p} verdict={verdicts[p.id]} headingLevel={2} />
+              {results.slice(0, visible).map((p, i) => (
+                <ProductGridCard key={p.id} product={p} verdict={verdicts[p.id]} headingLevel={2} rank={i} />
               ))}
             </div>
 

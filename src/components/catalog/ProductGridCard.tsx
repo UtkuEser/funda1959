@@ -28,6 +28,7 @@ export function ProductGridCard({
   showBadges = true,
   verdict,
   headingLevel = 3,
+  rank,
 }: {
   product: CatalogProduct;
   /** off where the section title already says it (e.g. "Çok Satanlar") */
@@ -36,6 +37,12 @@ export function ProductGridCard({
   verdict?: CatalogAvailabilityVerdict | null;
   /** the name's heading level: 3 under a section title, 2 where the cards follow the page title directly (same look either way) */
   headingLevel?: 2 | 3;
+  /**
+   * Position in a listing's first screen (0 = first card). The first cards are above the fold: they load at
+   * once instead of lazily, the first two with high priority (the picture the page is measured by).
+   * Left out where the cards sit further down the page.
+   */
+  rank?: number;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // the page's current price (D5) — the card shows and adds that price
@@ -98,6 +105,8 @@ export function ProductGridCard({
               alt={product.name}
               fill
               sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 300px"
+              loading={rank !== undefined && rank < 4 ? "eager" : undefined}
+              fetchPriority={rank !== undefined && rank < 2 ? "high" : undefined}
               className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             />
           ) : (
