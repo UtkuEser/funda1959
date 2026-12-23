@@ -462,7 +462,7 @@ export function CustomCakeRequestSection({ open }: { open: boolean }) {
   }
 
   return (
-    <section aria-labelledby="custom-cake-title" className="bg-cream-light">
+    <section id="ozel-pasta" aria-labelledby="custom-cake-title" className="scroll-mt-[68px] bg-cream-light md:scroll-mt-[76px] lg:scroll-mt-[125px]">
       <Container>
         <div className="grid items-start gap-8 py-14 md:py-20 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-stretch lg:gap-16">
           <div className="flex min-w-0 flex-col lg:pt-2">

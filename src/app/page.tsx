@@ -7,6 +7,7 @@ import { CategoryGrid } from "@/components/home/CategoryGrid";
 import { CustomCakeRequestSection } from "@/components/home/CustomCakeRequestSection";
 import { BestSellers } from "@/components/home/BestSellers";
 import { InstagramContentSection } from "@/components/home/InstagramContentSection";
+import { FaqSection } from "@/components/home/FaqSection";
 import { isContactFormOpen } from "@/lib/contact/config";
 import { PricesProvider } from "@/lib/pricing/prices-context";
 import { CatalogProvider } from "@/lib/catalog/catalog-context";
@@ -41,7 +42,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Fixed order: hero -> branch -> campaigns -> categories -> custom cake request
- * form -> best sellers -> social videos -> footer. (The cake finder stays on
+ * form -> best sellers -> social videos -> FAQ -> footer. (The cake finder stays on
  * /ozel-gun.)
  */
 export default async function HomePage() {
@@ -67,6 +68,8 @@ export default async function HomePage() {
         </PricesProvider>
       </CatalogProvider>
       <InstagramContentSection />
+      {/* "Sıkça Sorulan Sorular": the footer links to #sikca-sorulan-sorular */}
+      <FaqSection requestFormOpen={isContactFormOpen()} />
     </>
   );
 }

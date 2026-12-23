@@ -43,6 +43,26 @@ export function websiteSchema() {
   };
 }
 
+/**
+ * FAQPage for the homepage "Sıkça Sorulan Sorular": pass the very questions and
+ * answers the section prints (`lib/seo/faq.ts` builds both from one list).
+ */
+export function faqPageSchema(items: { question: string; answer: string }[], sectionId: string) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "@id": `${absoluteUrl("/")}#${sectionId}`,
+    url: absoluteUrl("/"),
+    inLanguage: "tr-TR",
+    isPartOf: { "@id": `${absoluteUrl("/")}#website` },
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: item.answer },
+    })),
+  };
+}
+
 /** Breadcrumbs: pass the same steps the visible breadcrumb shows, as paths ("/lezzetlerimiz"). */
 export function generateBreadcrumbSchema(items: { name: string; path: string }[]) {
   return {

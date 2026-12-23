@@ -8,6 +8,7 @@ import { Container } from "@/components/shared/Container";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { LEGAL_DOCS, legalDocHref } from "@/lib/legal/documents";
 import { useLegal } from "@/components/legal/legal-context";
+import { FAQ_SECTION_ID } from "@/lib/seo/faq";
 
 /** the main categories of the shared taxonomy (empty ones left out), then the celebration page and all products */
 function productLinks(visible: ReadonlySet<string> | null) {
@@ -22,6 +23,7 @@ const cornerLinks = [
   { href: "/hikayemiz", label: "1959'dan Bugüne" },
   { href: "/subeler", label: "Mağazalarımız" },
   { href: "/iletisim", label: "İletişim" },
+  { href: `/#${FAQ_SECTION_ID}`, label: "Sıkça Sorulan Sorular" },
 ];
 
 /** "Yasal Bilgilendirmeler": every legal text (own pages), with "Çerez Tercihleri" after the cookie policy */
