@@ -18,6 +18,14 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
  * under its printed words (slide.ctaTop), the quiet number + progress rail in
  * the visual's empty left margin. Phones/tablets: buttons and progress under
  * the visual. The crossfade and the autoplay are unchanged.
+ *
+ * 2026-12-23: the phone visuals (4:5, /public/home/hero/mobil) and the
+ * previous / next buttons. The buttons sit where nothing is printed or
+ * pictured, measured on every visual:
+ * - phones: on the visual, left and right, at its middle (the empty band
+ *   between the words and the products);
+ * - tablets: at the end of the progress row under the visual;
+ * - desktop: a pair under the progress rail, in the visual's empty left margin.
  */
 
 function ArrowRight() {
@@ -27,6 +35,35 @@ function ArrowRight() {
     </svg>
   );
 }
+
+function Chevron({ dir }: { dir: "prev" | "next" }) {
+  return (
+    <svg aria-hidden className="h-[18px] w-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d={dir === "prev" ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} />
+    </svg>
+  );
+}
+
+/** previous / next slide — the same button in each place, styled by `className` */
+function NavButton({ dir, onClick, className }: { dir: "prev" | "next"; onClick: () => void; className: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={dir === "prev" ? "Önceki slayt" : "Sonraki slayt"}
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-burgundy transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy ${className}`}
+    >
+      <Chevron dir={dir} />
+    </button>
+  );
+}
+
+/** on the visual (phones): a cream disc that reads on wall, curtain and light alike */
+// (a little smaller under 360 px, where the second visual's flowers come close to the left one)
+const ON_VISUAL =
+  "bg-cream-light/85 shadow-[0_1px_4px_rgba(60,30,30,0.18)] ring-1 ring-burgundy/10 backdrop-blur-[2px] active:bg-cream-light max-[359px]:h-9 max-[359px]:w-9";
+/** beside the progress (tablet row, desktop rail): an outlined circle */
+const OUTLINED = "border border-burgundy/25 bg-cream-light/60 hover:border-burgundy/45 hover:bg-cream-light";
 
 export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
   const count = slides.length;
@@ -165,6 +202,14 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
             );
           })}
 
+          {/* phones (with the 4:5 visuals): previous / next on the visual, in the empty band at its middle */}
+          {mobileArt && count > 1 && (
+            <>
+              <NavButton dir="prev" onClick={prev} className={`absolute left-2.5 top-1/2 z-10 -translate-y-1/2 max-[359px]:left-2 sm:hidden ${ON_VISUAL}`} />
+              <NavButton dir="next" onClick={next} className={`absolute right-2.5 top-1/2 z-10 -translate-y-1/2 max-[359px]:right-2 sm:hidden ${ON_VISUAL}`} />
+            </>
+          )}
+
           {/* Desktop rail — quiet slide number + vertical progress, in the visual's empty left margin */}
           {count > 1 && (
             <div className="absolute inset-y-0 left-[5.2%] z-10 hidden w-10 -translate-x-1/2 flex-col items-center lg:flex">
@@ -196,6 +241,11 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
                     </span>
                   </button>
                 ))}
+              </div>
+              {/* previous / next, side by side under the progress (wider than the rail, centred on it) */}
+              <div className="mt-3 flex shrink-0 gap-2">
+                <NavButton dir="prev" onClick={prev} className={OUTLINED} />
+                <NavButton dir="next" onClick={next} className={OUTLINED} />
               </div>
               <span aria-hidden className="flex-1" />
             </div>
@@ -242,7 +292,7 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
           </div>
 
           {count > 1 && (
-            <div className="mt-3 flex items-center gap-4 sm:mt-5">
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 sm:mt-5">
               <p className="font-sans text-[12.5px] tabular-nums text-burgundy/55">
                 <span className="font-serif text-[16px] font-medium text-burgundy">{pad2(index + 1)}</span> / {pad2(count)}
               </p>
@@ -266,6 +316,11 @@ export function HeroSection({ slides }: { slides: ResolvedHeroSlide[] }) {
                     </span>
                   </button>
                 ))}
+              </div>
+              {/* previous / next at the row's end — on phones they are on the visual instead */}
+              <div className={`ml-auto gap-2 ${mobileArt ? "hidden sm:flex" : "flex"}`}>
+                <NavButton dir="prev" onClick={prev} className={OUTLINED} />
+                <NavButton dir="next" onClick={next} className={OUTLINED} />
               </div>
             </div>
           )}

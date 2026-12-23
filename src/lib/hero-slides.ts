@@ -31,9 +31,9 @@ export type HeroSlide = {
   /** intended still image under /public (verified at build by resolveHeroSlides) */
   image: string;
   /**
-   * The phone visual (< 640 px), drawn for phones: 1080 × 1350 px (4:5),
-   * words in the top part, products below. Used only once all three slides
-   * have one (the box keeps one shape); until then phones show `image`.
+   * The phone visual (< 640 px), drawn for phones: 4:5 (delivered at
+   * 1440 × 1800 px), words in the top part, products below. Used only when all
+   * three slides have one (the box keeps one shape); otherwise phones show `image`.
    */
   mobileImage: string;
   /** gradient identity used when the image is missing */
