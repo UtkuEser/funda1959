@@ -16,6 +16,7 @@ import type { AccountAddress, CheckoutMember } from "@/lib/account-service";
 import { maxRedeemablePoints } from "@/lib/funda-points";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
 import { cartDeliveryPlan } from "@/lib/cart-fulfillment";
+import { cartFourForThree } from "@/lib/campaigns/cart-offer";
 import { resolveZone } from "@/lib/delivery/zones";
 import { useDelivery } from "@/lib/delivery/context";
 import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
@@ -421,16 +422,18 @@ export function CheckoutPage({
   /* ------------------------------------------------------- money and rules */
 
   const sub = subtotal(items);
-  const deliveryShortfall = deliveryMinimumShortfall(context.fulfillmentType, sub, 0);
+  // "4 Al 3 Öde" (Kase Tatlıları): the figure the server decides again for the order
+  const discount = cartFourForThree(items).discount;
+  const deliveryShortfall = deliveryMinimumShortfall(context.fulfillmentType, sub, discount);
   const minimumError =
     deliveryShortfall > 0
-      ? `Adrese teslim için minimum sipariş tutarı ${formatTL(MIN_DELIVERY_ORDER_TL)} (teslimat ücreti hariç). ${formatTL(deliveryShortfall)} daha ekleyin veya “Mağazadan Teslim”i seçin.`
+      ? `Adrese teslim için minimum sipariş tutarı ${formatTL(MIN_DELIVERY_ORDER_TL)} (${discount > 0 ? "indirim sonrası ürün toplamı, " : ""}teslimat ücreti hariç). ${formatTL(deliveryShortfall)} daha ekleyin veya “Mağazadan Teslim”i seçin.`
       : null;
   const fee = useDeliveryFee(context.fulfillmentType, district, neighborhood, isHydrated);
   // current unit prices (D5) — one check for the page; the server prices the order again itself
   const prices = useCartPriceSync(items);
   const addressGiven = !pickup && Boolean(district && neighborhood);
-  const pointsMax = pointsInfo ? maxRedeemablePoints({ subtotal: sub, discount: 0 }, pointsInfo.available) : 0;
+  const pointsMax = pointsInfo ? maxRedeemablePoints({ subtotal: sub, discount }, pointsInfo.available) : 0;
   const pointsToRedeem = Math.min(pointsWanted, pointsMax);
 
   /* ------------------------------------------------------------- validation */

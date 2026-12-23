@@ -11,6 +11,7 @@ import { useDeliveryFee, feeAmount } from "@/lib/delivery/use-delivery-fee";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
 import { cartDeliveryPlan, revalidateCart } from "@/lib/cart-fulfillment";
 import { openCartTime } from "@/lib/cart-time";
+import { cartFourForThree } from "@/lib/campaigns/cart-offer";
 import { compactSlot, dateSlotText, dayWord } from "@/lib/delivery/labels";
 import { roundMoney } from "@/lib/order-rules";
 import { isRetiredSize } from "@/lib/catalog/weight";
@@ -18,6 +19,7 @@ import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
 import { Sheet, SheetClose } from "@/components/shared/Sheet";
 import { OrderTotals } from "./OrderTotals";
 import { CartSuggestions } from "./CartSuggestions";
+import { KaseCampaignNotice } from "./KaseCampaignNotice";
 import { MinimumProgress, useDeliveryMinimum } from "./DeliveryMinimumNotice";
 import { RetiredSizeNotice } from "./RetiredSizeNotice";
 
@@ -99,14 +101,16 @@ export function MiniCart({ onClose, onChangeTime }: { onClose: () => void; onCha
   const items = useCart();
   const { context, isHydrated, isResolved, branch, openSelector } = useDelivery();
   const sub = subtotal(items);
+  // "4 Al 3 Öde" (Kase Tatlıları): follows the lines at once; the server decides it again for the order
+  const discount = cartFourForThree(items).discount;
   const fee = useDeliveryFee(context.fulfillmentType, context.district, context.neighborhood, isHydrated);
   const prices = useCartPriceSync(items);
-  const minimum = useDeliveryMinimum(sub);
+  const minimum = useDeliveryMinimum(sub, discount);
   const retired = items.some((i) => isRetiredSize(i.selectedVariant));
   const plan = cartDeliveryPlan(items);
   const time = openCartTime(items);
   const amount = feeAmount(fee);
-  const total = amount === null ? null : roundMoney(sub + amount);
+  const total = amount === null ? null : roundMoney(sub - discount + amount);
   const count = items.reduce((n, i) => n + i.quantity, 0);
 
   // the chosen time, checked on the server like /sepet and /checkout (branch stock included):
@@ -216,6 +220,8 @@ export function MiniCart({ onClose, onChangeTime }: { onClose: () => void; onCha
               </div>
             </div>
 
+            <KaseCampaignNotice items={items} onNavigate={onClose} className="mt-4" />
+
             <ul className="divide-y divide-sand-light">
               {items.map((i) => (
                 <Line key={i.id} item={i} />
@@ -224,13 +230,13 @@ export function MiniCart({ onClose, onChangeTime }: { onClose: () => void; onCha
             {retired && <RetiredSizeNotice className="mb-3" />}
 
             {isHydrated && context.fulfillmentType === "delivery" && (
-              <MinimumProgress sub={sub} shortfall={minimum.shortfall} onPickup={minimum.switchToPickup} />
+              <MinimumProgress sub={sub - discount} shortfall={minimum.shortfall} onPickup={minimum.switchToPickup} />
             )}
 
             <CartSuggestions context={isResolved ? context : null} hydrated={isHydrated} compact className="mt-5" />
 
             <div className="mt-5 border-t border-sand-light pt-4">
-              <OrderTotals subtotal={sub} fee={fee} compact pricesUnverified={prices === "failed"} />
+              <OrderTotals subtotal={sub} discount={discount} fee={fee} compact pricesUnverified={prices === "failed"} />
             </div>
             <Link
               href="/sepet"

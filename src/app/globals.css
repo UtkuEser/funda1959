@@ -331,6 +331,49 @@ html {
   .pm-spark { animation: none; }
 }
 
+/* "4 Al 3 Öde" notice (KaseCampaignNotice), bordo on krem. The four bar
+   segments change colour with the group; when a group of four is completed
+   the check is drawn once, one soft light crosses the bar and the card takes
+   a single slow breath of bordo. Nothing loops; none of it with reduced motion. */
+.kc-seg {
+  transition: background-color 0.3s ease;
+}
+.kc-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: kc-ring 1.6s ease-out both;
+}
+@keyframes kc-ring {
+  0% { box-shadow: 0 0 0 0 rgb(110 34 48 / 0.3); }
+  100% { box-shadow: 0 0 0 8px rgb(110 34 48 / 0); }
+}
+.kc-bar-light {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.8), transparent);
+  transform: translateX(-110%);
+  animation: kc-light 1.1s ease-in-out 0.25s both;
+}
+@keyframes kc-light {
+  to { transform: translateX(300%); }
+}
+.kc-check {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  animation: kc-draw 0.55s ease-out 0.1s forwards;
+}
+@keyframes kc-draw {
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kc-ring, .kc-bar-light { display: none; }
+  .kc-check { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; }
+  .kc-seg { transition: none; }
+}
+
 /* ── admin order slips, 57 mm thermal (OrderSlips + PrintSlipButton) ──
    Hidden on screen. While a slip is printing (html[data-print-slip]) only
    that slip is printed, and nothing of the admin screen: pure black on

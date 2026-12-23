@@ -6,6 +6,7 @@ import { formatTL, itemTotal, quantityTotal, subtotal } from "@/lib/cart-utils";
 import { useDelivery } from "@/lib/delivery/context";
 import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
+import { cartFourForThree } from "@/lib/campaigns/cart-offer";
 import { DeliveryMinimumNotice, useDeliveryMinimum } from "@/components/cart/DeliveryMinimumNotice";
 import { OrderTotals } from "@/components/cart/OrderTotals";
 import { isRetiredSize } from "@/lib/catalog/weight";
@@ -14,11 +15,12 @@ import { RetiredSizeNotice } from "@/components/cart/RetiredSizeNotice";
 export function QuickOrderCartSummary() {
   const items = useCart();
   const sub = subtotal(items);
+  const discount = cartFourForThree(items).discount;
   const count = quantityTotal(items);
   const empty = items.length === 0;
   // a size no longer sold (1.5 kg): chosen again before ordering
   const retired = items.some((i) => isRetiredSize(i.selectedVariant));
-  const minimum = useDeliveryMinimum(sub);
+  const minimum = useDeliveryMinimum(sub, discount);
   const { context, isHydrated } = useDelivery();
   const fee = useDeliveryFee(context.fulfillmentType, context.district, context.neighborhood, isHydrated && !empty);
   const prices = useCartPriceSync(items);
@@ -54,9 +56,9 @@ export function QuickOrderCartSummary() {
 
           <div className="my-4 border-t border-sand-light" />
 
-          <OrderTotals subtotal={sub} fee={fee} compact pricesUnverified={prices === "failed"} />
+          <OrderTotals subtotal={sub} discount={discount} fee={fee} compact pricesUnverified={prices === "failed"} />
           {retired && <RetiredSizeNotice className="mt-3" />}
-          <DeliveryMinimumNotice shortfall={minimum.shortfall} onPickup={minimum.switchToPickup} />
+          <DeliveryMinimumNotice shortfall={minimum.shortfall} onPickup={minimum.switchToPickup} sub={sub - discount} />
         </>
       )}
 

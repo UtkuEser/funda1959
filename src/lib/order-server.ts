@@ -14,6 +14,10 @@
  *     passive product today (D44) — in Europe/Istanbul time.
  *   - delivery fee from the fee store (D15) — never the zone list; an unset
  *     fee refuses delivery, an unreadable one answers 503 (no older values);
+ *   - discount: "4 Al 3 Öde" (Kase Tatlıları, `lib/campaigns/four-for-three.ts`) —
+ *     decided here, from the lines this server re-priced and the product's own
+ *     category; whatever discount the browser showed is never read. The
+ *     database re-checks total = products − discount − points + fee;
  *   - delivery minimum 500 TL on products − discount, fee excluded, pickup
  *     exempt (D14, `lib/order-rules.ts`);
  *   - the member an order belongs to comes from the route's verified session
@@ -34,6 +38,7 @@ import { findArea } from "./delivery/zones";
 import { isAcceptedPaymentMethod, isPaymentMethod, paymentMethodFits, type OrderQuote } from "./order";
 import { checkCardMessage, currentExtras } from "./birthday-card";
 import { deliveryMinimumShortfall, MIN_DELIVERY_ORDER_TL, roundMoney } from "./order-rules";
+import { fourForThree, type OfferLine } from "./campaigns/four-for-three";
 import { formatTL } from "./cart-utils";
 import {
   HORIZON_DAYS,
@@ -132,6 +137,8 @@ export function buildOrderPayload(
 
   const items: Record<string, unknown>[] = [];
   const cartLines: { productId: string; productSlug: string; variantId: string | null; quantity: number }[] = [];
+  // the re-priced lines with their product's own category — the input of the "4 Al 3 Öde" rule
+  const offerLines: OfferLine[] = [];
   let subtotal = 0;
 
   for (const raw of rawItems) {
@@ -200,6 +207,7 @@ export function buildOrderPayload(
       note: note || null,
     });
     cartLines.push({ productId: product.id, productSlug: product.slug, variantId, quantity });
+    offerLines.push({ categorySlug: product.categorySlug, unitPrice, quantity });
   }
 
   /* ---- delivery: form ---- */
@@ -278,7 +286,8 @@ export function buildOrderPayload(
   }
 
   /* ---- totals (server-owned) ---- */
-  const discount = 0; // no discount logic yet (campaigns are content only)
+  // "4 Al 3 Öde": one free kase dessert per full four, from the server's own prices and categories
+  const discount = money(Math.min(subtotal, fourForThree(offerLines).discount));
 
   // D14: delivery minimum on products − discount; the fee doesn't count; pickup exempt
   const shortfall = deliveryMinimumShortfall(type, subtotal, discount);

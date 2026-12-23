@@ -11,11 +11,11 @@ import { MIN_DELIVERY_ORDER_TL, deliveryMinimumShortfall } from "@/lib/order-rul
  * Below it the way to checkout is closed for delivery; switching to pickup
  * stays open. The server checks the same rule again (quote + order).
  */
-export function useDeliveryMinimum(subtotal: number) {
+export function useDeliveryMinimum(subtotal: number, discount = 0) {
   const { context, isHydrated, setFulfillmentType, openSelector } = useDelivery();
-  // no discount logic exists yet (campaigns are content only); the server
-  // applies the real discount when it checks the same rule
-  const shortfall = isHydrated ? deliveryMinimumShortfall(context.fulfillmentType, subtotal, 0) : 0;
+  // `discount` = the "4 Al 3 Öde" discount of the cart (lib/campaigns); the server
+  // checks the same rule on the figure it decides itself
+  const shortfall = isHydrated ? deliveryMinimumShortfall(context.fulfillmentType, subtotal, discount) : 0;
   const switchToPickup = () => {
     markCartForPickup();
     setFulfillmentType("pickup");

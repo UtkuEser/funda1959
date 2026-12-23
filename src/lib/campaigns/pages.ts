@@ -2,10 +2,11 @@
  * The campaign detail pages (2026-12-22) — /kampanyalar/<slug>. Client-safe.
  *
  * Words only: what each campaign is, as approved. Nothing here gives a
- * discount, earns points or changes a price — the cart applies no campaign
- * (lib/campaigns is content only) and Funda Puan is off until online payment
- * (lib/funda-points/config). Where the rules are not decided yet the page says
- * so instead of inventing dates, branches or combinations.
+ * discount, earns points or changes a price. The one campaign the cart applies
+ * is 4 Al 3 Öde (lib/campaigns/four-for-three.ts, 2026-12-23: Kase Tatlıları,
+ * one free per four, decided again on the server); Funda Puan is off until
+ * online payment (lib/funda-points/config). Where the rules are not decided
+ * yet the page says so instead of inventing dates or branches.
  *
  * The homepage cards (the `campaigns` table) link here through their CTA.
  */
@@ -56,8 +57,8 @@ export const CAMPAIGN_PAGES: Record<CampaignPageSlug, CampaignPage> = {
       "Tatlılarımız her gün taze hazırlanır; dilediğiniz tatlıları bir arada seçebilirsiniz.",
     ],
     conditions: [
-      "Kampanyanın geçerlilik tarihleri, geçerli olduğu şubeler ve ürün birleşimi kuralları netleştiğinde bu sayfada duyurulacaktır.",
-      "İndirim, online sepette henüz otomatik olarak uygulanmamaktadır. Ayrıntılı bilgi için şubelerimizle iletişime geçebilirsiniz.",
+      "Kampanyanın geçerlilik tarihleri ve geçerli olduğu şubeler netleştiğinde bu sayfada duyurulacaktır.",
+      "Her dört kase tatlısı için biri ücretsizdir; indirim sepetinizde ve ödeme özetinizde otomatik olarak uygulanır.",
     ],
     products: { kind: "category", categorySlug: "kase-tatlilari" },
     productsTitle: "Kase Tatlıları",

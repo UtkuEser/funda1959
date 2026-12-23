@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { CartItem } from "@/lib/cart";
 import { hasPickup, subtotal } from "@/lib/cart-utils";
+import { cartFourForThree } from "@/lib/campaigns/cart-offer";
 import { useDelivery } from "@/lib/delivery/context";
 import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
@@ -13,7 +14,8 @@ import { isRetiredSize } from "@/lib/catalog/weight";
 
 export function CartSummary({ items }: { items: CartItem[] }) {
   const sub = subtotal(items);
-  const minimum = useDeliveryMinimum(sub);
+  const discount = cartFourForThree(items).discount;
+  const minimum = useDeliveryMinimum(sub, discount);
   const { context, isHydrated } = useDelivery();
   const fee = useDeliveryFee(context.fulfillmentType, context.district, context.neighborhood, isHydrated);
   const prices = useCartPriceSync(items);
@@ -25,10 +27,10 @@ export function CartSummary({ items }: { items: CartItem[] }) {
       <h2 className="font-serif text-[20px] font-semibold text-burgundy">Sipariş Özeti</h2>
 
       <div className="mt-5">
-        <OrderTotals subtotal={sub} fee={fee} pricesUnverified={prices === "failed"} />
+        <OrderTotals subtotal={sub} discount={discount} fee={fee} pricesUnverified={prices === "failed"} />
       </div>
 
-      <DeliveryMinimumNotice shortfall={minimum.shortfall} onPickup={minimum.switchToPickup} />
+      <DeliveryMinimumNotice shortfall={minimum.shortfall} onPickup={minimum.switchToPickup} sub={sub - discount} />
       {retired && <RetiredSizeNotice className="mt-4" />}
 
       {minimum.blocked || retired ? (

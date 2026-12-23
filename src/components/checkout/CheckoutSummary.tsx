@@ -5,6 +5,7 @@ import type { CartItem } from "@/lib/cart";
 import { formatTL, subtotal } from "@/lib/cart-utils";
 import { feeAmount, type DeliveryFeeView } from "@/lib/delivery/use-delivery-fee";
 import { roundMoney } from "@/lib/order-rules";
+import { cartFourForThree } from "@/lib/campaigns/cart-offer";
 import { OrderTotals } from "@/components/cart/OrderTotals";
 import type { CartPriceStatus } from "@/lib/pricing/use-cart-prices";
 
@@ -53,6 +54,7 @@ export function CheckoutSummary({
   children: ReactNode;
 }) {
   const count = items.reduce((n, i) => n + i.quantity, 0);
+  const discount = cartFourForThree(items).discount;
   return (
     <div className="rounded-lg border border-sand-light bg-cream-light p-5 md:p-6">
       <h2 className="font-serif text-[20px] font-semibold text-burgundy">Sipariş Özeti</h2>
@@ -62,7 +64,7 @@ export function CheckoutSummary({
       </div>
       <div className="my-4 border-t border-sand-light" />
       {pointsControl && <div className="mb-4">{pointsControl}</div>}
-      <OrderTotals subtotal={subtotal(items)} fee={fee} pricesUnverified={prices === "failed"} pointsRedeemed={pointsRedeemed} />
+      <OrderTotals subtotal={subtotal(items)} discount={discount} fee={fee} pricesUnverified={prices === "failed"} pointsRedeemed={pointsRedeemed} />
       <div className="mt-5">{children}</div>
       <p className="mt-4 font-sans text-[12px] leading-relaxed text-taupe">Günlük üretim · özenli paketleme</p>
     </div>
@@ -87,14 +89,15 @@ export function MobileSummary({
   className?: string;
 }) {
   const sub = subtotal(items);
+  const discount = cartFourForThree(items).discount;
   const amount = feeAmount(fee);
-  const total = amount === null ? null : roundMoney(sub - pointsRedeemed + amount);
+  const total = amount === null ? null : roundMoney(sub - discount - pointsRedeemed + amount);
   const count = items.reduce((n, i) => n + i.quantity, 0);
 
   if (totalsOnly) {
     return (
       <div className={`rounded-lg border border-sand-light bg-cream-light p-4 ${className}`}>
-        <OrderTotals subtotal={sub} fee={fee} compact pointsRedeemed={pointsRedeemed} />
+        <OrderTotals subtotal={sub} discount={discount} fee={fee} compact pointsRedeemed={pointsRedeemed} />
       </div>
     );
   }
@@ -114,7 +117,7 @@ export function MobileSummary({
       <div className="border-t border-sand-light px-4 pb-4 pt-3">
         <Lines items={items} />
         <div className="my-3 border-t border-sand-light" />
-        <OrderTotals subtotal={sub} fee={fee} compact pointsRedeemed={pointsRedeemed} />
+        <OrderTotals subtotal={sub} discount={discount} fee={fee} compact pointsRedeemed={pointsRedeemed} />
       </div>
     </details>
   );

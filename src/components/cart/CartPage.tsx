@@ -10,6 +10,7 @@ import { CartSummary } from "./CartSummary";
 import { CartFulfillmentBanner } from "./CartFulfillmentBanner";
 import { EmptyCart } from "./EmptyCart";
 import { CartSuggestions } from "./CartSuggestions";
+import { KaseCampaignNotice } from "./KaseCampaignNotice";
 import { useCatalogVerdicts } from "@/lib/delivery/use-catalog-verdicts";
 import { useDelivery } from "@/lib/delivery/context";
 
@@ -64,6 +65,7 @@ export function CartPage() {
       <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
         {/* Items */}
         <div className="min-w-0">
+          <KaseCampaignNotice items={items} className="mb-5" />
           <div className="border-t border-sand-light">
             {items.map((item) => (
               <CartItemRow
