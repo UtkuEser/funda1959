@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getProductDetail } from "@/lib/data";
-import { productSeoDescription, productSeoPageTitle, productShareImage } from "@/lib/seo/catalog";
+import { getProductDetail, productMainCategory } from "@/lib/data";
+import { productPhotos, productSeoDescription, productSeoPageTitle, productShareImage } from "@/lib/seo/catalog";
 import { productPageMetadata } from "@/lib/seo/metadata";
 import { ProductDetail } from "@/components/product/ProductDetail";
 import { applyPriceToDetail } from "@/lib/pricing/prices";
 import { PricesProvider } from "@/lib/pricing/prices-context";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { generateBreadcrumbSchema, productSchema } from "@/lib/schema";
 import { CatalogProvider } from "@/lib/catalog/catalog-context";
 import { CATALOG_DISPLAY_MAX_AGE_MS, getStorefrontData, refreshCatalog } from "@/lib/catalog/server";
 
@@ -33,14 +35,38 @@ export default async function ProductDetailPage({ params }: Props) {
   const { slug } = await params;
   // prices and the published panel products (D45) first: a draft or unpublished product is not found
   const { prices, products, hidden, extras } = await getStorefrontData();
-  const product = getProductDetail(slug);
-  if (!product) notFound();
+  const base = getProductDetail(slug);
+  if (!base) notFound();
+  const product = applyPriceToDetail(base, prices);
+
+  // structured data = what the page shows: its breadcrumb steps (ProductDetail), its description and its prices
+  const mainCategory = productMainCategory(product.categorySlug);
+  const path = `/urunler/${product.slug}`;
+  const schema = productSchema({
+    name: product.name,
+    description: product.longDescription.trim() || product.shortDescription.trim(),
+    path,
+    images: productPhotos(product),
+    category: product.categoryName || undefined,
+    prices: product.variants.length > 0 ? product.variants.map((v) => v.price) : [product.cardPrice],
+  });
 
   return (
-    <CatalogProvider products={products} hidden={hidden} extras={extras}>
-      <PricesProvider prices={prices}>
-        <ProductDetail product={applyPriceToDetail(product, prices)} />
-      </PricesProvider>
-    </CatalogProvider>
+    <>
+      <JsonLd
+        data={generateBreadcrumbSchema([
+          { name: "Lezzetlerimiz", path: "/lezzetlerimiz" },
+          ...(mainCategory ? [{ name: mainCategory.label, path: `/lezzetlerimiz/${mainCategory.slug}` }] : []),
+          { name: product.categoryName, path: `/lezzetlerimiz/${product.categorySlug}` },
+          { name: product.name, path },
+        ])}
+      />
+      {schema && <JsonLd data={schema} />}
+      <CatalogProvider products={products} hidden={hidden} extras={extras}>
+        <PricesProvider prices={prices}>
+          <ProductDetail product={product} />
+        </PricesProvider>
+      </CatalogProvider>
+    </>
   );
 }

@@ -5,6 +5,8 @@ import { BranchCard } from "@/components/shared/BranchCard";
 import { SectionHeader } from "@/components/shared/SectionHeader";
 import { CTASection } from "@/components/shared/CTASection";
 import { FadeIn } from "@/components/shared/FadeIn";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { branchSchemas } from "@/lib/schema";
 
 export const metadata: Metadata = pageMetadata({
   title: "Şubelerimiz – GOP, Panora ve İncek TONA, Ankara",
@@ -21,8 +23,11 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function SubelerPage() {
+  // one Bakery per branch whose facts the owner has confirmed (lib/seo/branch-facts.ts); none until then
+  const branchData = branchSchemas();
   return (
     <>
+      {branchData.length > 0 && <JsonLd data={branchData} />}
       {/* Hero */}
       <section
         className="relative pt-32 pb-16 md:pt-44 md:pb-20"

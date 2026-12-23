@@ -99,11 +99,14 @@ export function productSeoDescription(product: Pick<ProductDetail, "name" | "cat
 }
 
 /**
- * The product's own photo for share cards and structured data. Neither a
+ * The product's own photos for share cards and structured data. Neither a
  * gradient stand-in nor the "no photo yet" logo card is a photo of the
- * product: those answer null, and the page then publishes no image.
+ * product: those are left out, and a page without a photo publishes no image.
  */
+export function productPhotos(product: Pick<ProductDetail, "images">): string[] {
+  return product.images.filter((src) => isPhotoSrc(src) && src !== PRODUCT_PLACEHOLDER_IMAGE);
+}
+
 export function productShareImage(product: Pick<ProductDetail, "images">): string | null {
-  const first = product.images[0];
-  return first && isPhotoSrc(first) && first !== PRODUCT_PLACEHOLDER_IMAGE ? first : null;
+  return productPhotos(product)[0] ?? null;
 }
