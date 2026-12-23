@@ -28,6 +28,12 @@ export type CampaignPage = {
   /** browser / share title */
   seoTitle: string;
   seoDescription: string;
+  /**
+   * The page that stands for this one in search results, when another page
+   * of the site already tells the same story (its canonical and share
+   * address); this page stays reachable, it is just not offered twice.
+   */
+  canonicalPath?: string;
   lead: string;
   image: string;
   /** the words printed on the visual — its text alternative */
@@ -98,6 +104,8 @@ export const CAMPAIGN_PAGES: Record<CampaignPageSlug, CampaignPage> = {
     seoTitle: "Dünya Lezzetleri — 8 Ülkeden 13 Lezzet",
     seoDescription:
       "Almanya'dan Arjantin'e, sekiz ülkenin pastane geleneğinden ilham alan on üç lezzet; Funda 1959 ustalığıyla, her gün taze.",
+    // the same collection has its own sales page (/dunya-lezzetleri), with the same title and description
+    canonicalPath: "/dunya-lezzetleri",
     lead: "Sekiz ülkenin pastane geleneğinden ilham alan on üç lezzet. Her biri, kendi memleketinin hikâyesini Funda ustalığıyla sofranıza taşır.",
     image: "/kampanya/dunya-lezzetleri.webp",
     imageAlt: "Dünya Lezzetlerini Keşfedin",

@@ -1,12 +1,14 @@
 import type { MetadataRoute } from "next";
-import { catalogListingSlugs } from "@/lib/data";
+import { allCatalogProducts, catalogListingSlugs } from "@/lib/data";
+import { catalogReadConfirmed } from "@/lib/catalog/server";
 import { absoluteUrl } from "@/lib/seo/site";
 import { isKnownEmpty, listingContentNow, readCatalogForSeo } from "@/lib/seo/catalog";
 
 /**
- * sitemap.xml (SEO Aşama 1.4): only pages meant for the index, on the live
- * address. Product pages are not listed yet (owner's decision pending), nor
- * any page that carries noindex.
+ * sitemap.xml: only pages meant for the index, on the live address — the
+ * pages, the categories that have products and every product on the shop.
+ * Never a page that carries noindex or whose canonical is another address
+ * (the Dünya Lezzetleri campaign page points at /dunya-lezzetleri).
  *
  * Read per request, so a category drops out as soon as it is known to be
  * empty and comes back when products arrive. A catalog that cannot be read
@@ -18,7 +20,20 @@ import { isKnownEmpty, listingContentNow, readCatalogForSeo } from "@/lib/seo/ca
  */
 export const dynamic = "force-dynamic";
 
-const PAGES = ["/", "/lezzetlerimiz", "/hediyelikler", "/ozel-gun", "/hikayemiz", "/subeler", "/iletisim", "/hizli-siparis"];
+const PAGES = [
+  "/",
+  "/lezzetlerimiz",
+  "/hediyelikler",
+  "/ozel-gun",
+  "/dunya-lezzetleri",
+  "/kampanyalar/4-al-3-ode",
+  "/kampanyalar/funda-puan",
+  "/hikayemiz",
+  "/subeler",
+  "/iletisim",
+  "/islem-rehberi",
+  "/hizli-siparis",
+];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // one catalog read for every category: a slow or failing database costs one
@@ -29,5 +44,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .filter((slug) => slug !== "tumu")
     .filter((slug) => !isKnownEmpty(listingContentNow(slug)))
     .map((slug) => `/lezzetlerimiz/${slug}`);
-  return [...PAGES, ...categories].map((path) => ({ url: absoluteUrl(path) }));
+  // the products the shop shows (a hidden or unpublished one answers 404 and is not listed); when the
+  // catalog could not be read none is listed this time — the sitemap shrinks for a moment, no page is
+  // taken out of the index by that
+  const products = catalogReadConfirmed() ? allCatalogProducts().map((p) => `/urunler/${p.slug}`) : [];
+  return [...PAGES, ...categories, ...products].map((path) => ({ url: absoluteUrl(path) }));
 }

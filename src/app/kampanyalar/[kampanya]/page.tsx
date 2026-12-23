@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { kampanya } = await params;
   const page = campaignPage(kampanya);
   if (!page) return { title: "Kampanya Bulunamadı" };
-  return pageMetadata({ title: page.seoTitle, description: page.seoDescription, path: `/kampanyalar/${page.slug}` });
+  return pageMetadata({ title: page.seoTitle, description: page.seoDescription, path: page.canonicalPath ?? `/kampanyalar/${page.slug}` });
 }
 
 /** The page's products, from the same catalog the listings and product pages read. */
