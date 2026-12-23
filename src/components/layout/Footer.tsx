@@ -78,8 +78,8 @@ export function Footer({ requestFormOpen = false }: { requestFormOpen?: boolean 
     <footer className="bg-burgundy text-cream/75">
       <Container className="py-12 md:py-14">
         <div className="grid grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)] gap-x-8 gap-y-9">
-          {/* Brand */}
-          <div className={`col-span-2 lg:col-span-1${faq ? " lg:row-span-2" : ""}`}>
+          {/* Brand — whole class strings, never a template expression glued to a class: Tailwind cannot read such a class */}
+          <div className={faq ? "col-span-2 lg:col-span-1 lg:row-span-2" : "col-span-2 lg:col-span-1"}>
             {/* burgundy background: the cream copy of the logo */}
             <BrandLogo height={48} tone="light" className="h-11 md:h-12" />
             <p className="mt-4 font-sans text-[14px] leading-relaxed text-cream/65 max-w-xs">
