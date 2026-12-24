@@ -4,6 +4,7 @@ import { CATALOG_UNAVAILABLE_ERROR, getStorefrontData, refreshCatalog } from "@/
 import { effectiveUnitPrice, priceRowsForCalculation } from "@/lib/pricing/prices";
 import { refreshProductPrices } from "@/lib/pricing/prices-server";
 import { PRICES_UNAVAILABLE_ERROR } from "@/lib/order-server";
+import { fourForThreeOffer, readFourForThree } from "@/lib/campaigns/products-server";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,12 @@ export async function GET() {
  * would be ordered at now (the same pricing as quotes and orders), so the
  * cart, quick order and checkout show current prices. Fresh read; unreadable
  * -> 503, no older value. An unknown product or size answers `unitPrice: null`.
+ *
+ * The answer also carries `offer`: the running "4 Al 3 Öde" campaign (its
+ * products, branches, end; null = it doesn't run), read together with the
+ * prices, so an existing cart follows a change made in the panel. Left out
+ * when it can't be read — the cart keeps what it last knew, and the order
+ * itself is refused until the campaign can be read.
  */
 export async function POST(request: Request) {
   let body: { lines?: unknown };
@@ -36,7 +43,7 @@ export async function POST(request: Request) {
   }
   const raw = Array.isArray(body.lines) ? body.lines.slice(0, MAX_LINES) : [];
 
-  const [prices, catalog] = await Promise.allSettled([refreshProductPrices({ strict: true }), refreshCatalog({ strict: true })]);
+  const [prices, catalog, campaign] = await Promise.allSettled([refreshProductPrices({ strict: true }), refreshCatalog({ strict: true }), readFourForThree()]);
   if (prices.status === "rejected") return NextResponse.json({ ok: false, error: PRICES_UNAVAILABLE_ERROR }, { status: 503 });
   if (catalog.status === "rejected") return NextResponse.json({ ok: false, error: CATALOG_UNAVAILABLE_ERROR }, { status: 503 });
   const rows = priceRowsForCalculation();
@@ -49,5 +56,9 @@ export async function POST(request: Request) {
     const product = allCatalogProducts().find((p) => p.id === productId);
     return { productId, variantId, unitPrice: product ? effectiveUnitPrice(product, variantId, rows) : null };
   });
-  return NextResponse.json({ ok: true, lines }, { headers: { "Cache-Control": "no-store" } });
+  if (campaign.status === "rejected") console.error("[api/prices] campaign could not be read", { error: (campaign.reason as Error).message.slice(0, 200) });
+  return NextResponse.json(
+    { ok: true, lines, ...(campaign.status === "fulfilled" ? { offer: fourForThreeOffer(campaign.value) } : {}) },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

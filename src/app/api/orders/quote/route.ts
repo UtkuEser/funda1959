@@ -10,6 +10,7 @@ import { isFundaPointsActive } from "@/lib/funda-points";
 import { getCheckoutPoints } from "@/lib/funda-points/service";
 import { routeCookieJar } from "@/lib/customer-auth/next";
 import { resolveOrderMember } from "@/lib/customer-auth/operations";
+import { fourForThreeOffer, fourForThreePossible, readFourForThree } from "@/lib/campaigns/products-server";
 
 export const dynamic = "force-dynamic";
 
@@ -36,12 +37,14 @@ export async function POST(request: Request) {
   // - delivery fees (D15), lenient; unreadable -> delivery answers 503
   // - strict catalog: the published panel products (D45), so an unpublished one is refused
   // - delivery areas (D49), fresh and lenient like the fees: the branch follows from the address
-  const [stock, prices, , catalog] = await Promise.allSettled([
+  // - the "4 Al 3 Öde" campaign (0027), strict: the discount shown is the discount ordered
+  const [stock, prices, , catalog, campaign] = await Promise.allSettled([
     // stock and the windows closed in the panel (0025), fresh — the quote answers as the order will
     Promise.all([refreshInventory({ strict: true }), refreshSlotStatus({ strict: true })]),
     refreshProductPrices({ strict: true }),
     Promise.all([refreshDeliveryFees(), refreshDeliveryAreas()]),
     refreshCatalog({ strict: true }),
+    readFourForThree(),
   ]);
   if (stock.status === "rejected") {
     console.error("[api/orders/quote] branch stock could not be read", { error: (stock.reason as Error).message });
@@ -55,6 +58,14 @@ export async function POST(request: Request) {
   }
   if (catalog.status === "rejected") {
     return NextResponse.json({ ok: false, error: CATALOG_UNAVAILABLE_ERROR }, { status: 503 });
+  }
+
+  if (campaign.status === "rejected" && fourForThreePossible(body)) {
+    console.error("[api/orders/quote] campaign could not be read", { error: (campaign.reason as Error).message });
+    return NextResponse.json(
+      { ok: false, error: "Kampanya bilgisi şu an doğrulanamadı; tutar hesaplanamadı. Lütfen biraz sonra tekrar deneyin." },
+      { status: 503 },
+    );
   }
 
   // Funda Puan: same checks as the order. While points are off a request for
@@ -77,7 +88,8 @@ export async function POST(request: Request) {
     }
   }
 
-  const built = buildOrderPayload(body, { customerUserId, points });
+  const offer = campaign.status === "fulfilled" ? fourForThreeOffer(campaign.value) : null;
+  const built = buildOrderPayload(body, { customerUserId, points, offer });
   if (!built.ok) {
     return NextResponse.json({ ok: false, error: built.error, reason: built.reason ?? null, code: built.code ?? null }, { status: built.status });
   }

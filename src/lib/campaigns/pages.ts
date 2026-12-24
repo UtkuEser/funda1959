@@ -3,18 +3,25 @@
  *
  * Words only: what each campaign is, as approved. Nothing here gives a
  * discount, earns points or changes a price. The one campaign the cart applies
- * is 4 Al 3 Öde (lib/campaigns/four-for-three.ts, 2026-12-23: Kase Tatlıları,
- * one free per four, decided again on the server); Funda Puan is off until
- * online payment (lib/funda-points/config). Where the rules are not decided
- * yet the page says so instead of inventing dates or branches.
+ * is 4 Al 3 Öde (lib/campaigns/four-for-three.ts, 2026-12-23: one free per
+ * four, decided again on the server); Funda Puan is off until online payment
+ * (lib/funda-points/config). Where the rules are not decided yet the page says
+ * so instead of inventing dates or branches.
+ *
+ * Which products a page lists: the ones Merkez chose for the campaign in the
+ * panel (`campaignKey`, migration 0027). 4 Al 3 Öde lists exactly those; the
+ * other two list `products` below — their automatic list — until something is
+ * chosen for them.
  *
  * The homepage cards (the `campaigns` table) link here through their CTA.
  */
 import { FUNDA_POINTS_EARN_RATE_PERCENT_DISPLAY, FUNDA_POINTS_RULES } from "@/lib/funda-points/config";
+import { fourForThreeText } from "./four-for-three";
+import { FOUR_FOR_THREE_CAMPAIGN } from "./offer";
 
 export type CampaignPageSlug = "4-al-3-ode" | "funda-puan" | "dunya-lezzetleri";
 
-/** which products the page lists */
+/** which products the page lists while none are chosen in the panel */
 export type CampaignProducts =
   | { kind: "category"; categorySlug: string }
   | { kind: "bestsellers"; limit: number }
@@ -22,6 +29,8 @@ export type CampaignProducts =
 
 export type CampaignPage = {
   slug: CampaignPageSlug;
+  /** campaigns.seed_key of the campaign this page belongs to */
+  campaignKey: string;
   /** small kicker */
   eyebrow: string;
   title: string;
@@ -49,6 +58,7 @@ export type CampaignPage = {
 export const CAMPAIGN_PAGES: Record<CampaignPageSlug, CampaignPage> = {
   "4-al-3-ode": {
     slug: "4-al-3-ode",
+    campaignKey: FOUR_FOR_THREE_CAMPAIGN,
     eyebrow: "Kampanya",
     title: "4 Al 3 Öde — Kase Tatlıları",
     seoTitle: "4 Al 3 Öde Kase Tatlıları Kampanyası",
@@ -73,6 +83,7 @@ export const CAMPAIGN_PAGES: Record<CampaignPageSlug, CampaignPage> = {
   },
   "funda-puan": {
     slug: "funda-puan",
+    campaignKey: "cmp_funda_puan_10",
     eyebrow: "Funda Puan",
     title: "Online Alışverişte %10 Funda Puan",
     seoTitle: "Funda Puan — Online Alışverişte %10 Puan",
@@ -99,6 +110,7 @@ export const CAMPAIGN_PAGES: Record<CampaignPageSlug, CampaignPage> = {
   },
   "dunya-lezzetleri": {
     slug: "dunya-lezzetleri",
+    campaignKey: "cmp_dunya_lezzetleri",
     eyebrow: "Koleksiyon",
     title: "Dünya Lezzetleri",
     seoTitle: "Dünya Lezzetleri — 8 Ülkeden 13 Lezzet",
@@ -129,4 +141,43 @@ export const CAMPAIGN_PAGE_SLUGS = Object.keys(CAMPAIGN_PAGES) as CampaignPageSl
 
 export function campaignPage(slug: string): CampaignPage | null {
   return (CAMPAIGN_PAGES as Record<string, CampaignPage>)[slug] ?? null;
+}
+
+/** The page a campaign record has, by its permanent key (the panel says what a selection changes). */
+export function campaignPageByKey(key: string | null | undefined): CampaignPage | null {
+  return key ? (Object.values(CAMPAIGN_PAGES).find((p) => p.campaignKey === key) ?? null) : null;
+}
+
+/** where the page's own button leads when the campaign is not simply one category */
+export const CAMPAIGN_PRODUCTS_ANCHOR = "#kampanya-urunleri";
+
+/**
+ * The 4 Al 3 Öde page in words that fit what Merkez chose: as approved while
+ * the campaign covers the whole Kase Tatlıları category; with some of them
+ * left out it points to the products listed on the page; with other products
+ * in it, it speaks of "ürün" instead of "kase".
+ */
+export function fourForThreePage(page: CampaignPage, { wholeCategory, kaseOnly }: { wholeCategory: boolean; kaseOnly: boolean }): CampaignPage {
+  if (wholeCategory) return page;
+  const cta = { label: fourForThreeText(kaseOnly).browse, href: CAMPAIGN_PRODUCTS_ANCHOR };
+  if (kaseOnly) {
+    return { ...page, details: ["Kampanya, bu sayfada listelenen kase tatlılarında geçerlidir.", ...page.details.slice(1)], cta };
+  }
+  return {
+    ...page,
+    title: "4 Al 3 Öde Kampanyası",
+    lead: "Kampanyaya dahil lezzetlerimizde dört alın, üçünün ücretini ödeyin. Sevdiklerinizle paylaşmanın en tatlı yolu.",
+    details: [
+      "Kampanya, bu sayfada listelenen ürünlerde geçerlidir.",
+      "Bu ürünlerden dört tane alın, üçünün ücretini ödeyin.",
+      "Ürünlerimiz her gün taze hazırlanır; dilediğiniz ürünleri bir arada seçebilirsiniz.",
+    ],
+    conditions: [
+      page.conditions[0],
+      "Kampanyalı her dört ürün için biri ücretsizdir; indirim sepetinizde ve ödeme özetinizde otomatik olarak uygulanır.",
+    ],
+    productsTitle: "Kampanyaya Dahil Ürünler",
+    productsSubtitle: "Dört alıp üçünün ücretini ödeyebileceğiniz lezzetlerimiz.",
+    cta,
+  };
 }

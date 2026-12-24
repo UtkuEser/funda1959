@@ -11,7 +11,7 @@ import { useDeliveryFee, feeAmount } from "@/lib/delivery/use-delivery-fee";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
 import { cartDeliveryPlan, revalidateCart } from "@/lib/cart-fulfillment";
 import { openCartTime } from "@/lib/cart-time";
-import { cartFourForThree } from "@/lib/campaigns/cart-offer";
+import { useCartOffer } from "@/lib/campaigns/cart-offer";
 import { compactSlot, dateSlotText, dayWord } from "@/lib/delivery/labels";
 import { roundMoney } from "@/lib/order-rules";
 import { isRetiredSize } from "@/lib/catalog/weight";
@@ -101,8 +101,8 @@ export function MiniCart({ onClose, onChangeTime }: { onClose: () => void; onCha
   const items = useCart();
   const { context, isHydrated, isResolved, branch, openSelector } = useDelivery();
   const sub = subtotal(items);
-  // "4 Al 3 Öde" (Kase Tatlıları): follows the lines at once; the server decides it again for the order
-  const discount = cartFourForThree(items).discount;
+  // "4 Al 3 Öde": follows the lines at once; the server decides it again for the order
+  const discount = useCartOffer(items).discount;
   const fee = useDeliveryFee(context.fulfillmentType, context.district, context.neighborhood, isHydrated);
   const prices = useCartPriceSync(items);
   const minimum = useDeliveryMinimum(sub, discount);

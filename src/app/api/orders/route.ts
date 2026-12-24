@@ -14,6 +14,7 @@ import { resolveOrderMember } from "@/lib/customer-auth/operations";
 import { isFundaPointsActive } from "@/lib/funda-points";
 import { getCheckoutPoints } from "@/lib/funda-points/service";
 import { ORDER_EXTRAS_UNAVAILABLE, orderExtrasSupported, requestNeedsExtras } from "@/lib/orders/capabilities";
+import { fourForThreeOffer, fourForThreePossible, readFourForThree } from "@/lib/campaigns/products-server";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ const GENERIC_ERROR =
 
 const INTAKE_CLOSED_ERROR = "Online sipariş alımı henüz açılmadı.";
 const STOCK_UNREADABLE_ERROR = "Stok bilgisi şu an doğrulanamadı; siparişiniz alınmadı. Lütfen biraz sonra tekrar deneyin.";
+const CAMPAIGN_UNREADABLE_ERROR = "Kampanya bilgisi şu an doğrulanamadı; siparişiniz alınmadı. Lütfen biraz sonra tekrar deneyin.";
 
 /**
  * `raise exception` texts of create_order (0008, 0009) that mean "the rules
@@ -70,7 +72,7 @@ export async function POST(request: Request) {
   // The reads below are independent of each other and nothing is written
   // until placeOrder, so they are fetched together; their results are
   // checked one by one in this order, exactly as before.
-  const [existingRead, memberRead, stockRead, pricesRead, , catalogRead] = await Promise.allSettled([
+  const [existingRead, memberRead, stockRead, pricesRead, , catalogRead, campaignRead] = await Promise.allSettled([
     requestId ? findOrderByRequestId(requestId) : Promise.resolve(null),
     routeCookieJar().then(resolveOrderMember),
     // branch stock and the windows the panel closed (0025), both fresh: a window closed after it was chosen is refused here
@@ -79,6 +81,8 @@ export async function POST(request: Request) {
     // fees and the district + neighbourhood -> branch map (D49), fresh; unreadable -> delivery refused
     Promise.all([refreshDeliveryFees(), refreshDeliveryAreas()]),
     refreshCatalog({ strict: true }),
+    // "4 Al 3 Öde": its products, dates, state and branches, fresh (0027)
+    readFourForThree(),
   ]);
 
   if (existingRead.status === "rejected") {
@@ -118,6 +122,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: CATALOG_UNAVAILABLE_ERROR }, { status: 503 });
   }
 
+  // the campaign, fresh: an order it could matter for is never taken with a guessed discount
+  if (campaignRead.status === "rejected" && fourForThreePossible(body)) {
+    console.error("[api/orders] refused: campaign could not be read", { error: (campaignRead.reason as Error).message });
+    return NextResponse.json({ ok: false, error: CAMPAIGN_UNREADABLE_ERROR }, { status: 503 });
+  }
+
   // delivery fees, fresh (D15), read above (lenient). A failed read leaves them
   // "unavailable": delivery answers 503 below, pickup keeps working.
 
@@ -140,7 +150,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: ORDER_EXTRAS_UNAVAILABLE }, { status: 409 });
   }
 
-  const built = buildOrderPayload(body, { customerUserId: member.userId, points });
+  const offer = campaignRead.status === "fulfilled" ? fourForThreeOffer(campaignRead.value) : null;
+  const built = buildOrderPayload(body, { customerUserId: member.userId, points, offer });
   if (!built.ok) {
     return NextResponse.json({ ok: false, error: built.error, reason: built.reason ?? null, code: built.code ?? null }, { status: built.status });
   }

@@ -44,8 +44,19 @@ function Bullets({ items }: { items: string[] }) {
   );
 }
 
-export function CampaignDetail({ page, products }: { page: CampaignPage; products: CatalogProduct[] }) {
+export function CampaignDetail({
+  page,
+  products,
+  running = true,
+}: {
+  page: CampaignPage;
+  products: CatalogProduct[];
+  /** false: Merkez switched the campaign off or its dates are over — the page says so instead of promising it */
+  running?: boolean;
+}) {
   const world = page.products.kind === "world";
+  // the button leads to the products on this page: not repeated under them
+  const toOwnProducts = page.cta.href.startsWith("#");
   return (
     <>
       <section className="bg-cream-light pb-14 pt-24 md:pb-20 md:pt-28">
@@ -71,6 +82,11 @@ export function CampaignDetail({ page, products }: { page: CampaignPage; product
             <div className="md:pt-2">
               <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.16em] text-burgundy/55">{page.eyebrow}</p>
               <h1 className="mt-3 font-serif text-[30px] font-semibold leading-[1.1] text-burgundy md:text-[38px]">{page.title}</h1>
+              {!running && (
+                <p role="status" className="mt-4 max-w-[36rem] rounded-lg border border-sand bg-cream px-4 py-3 font-sans text-[14.5px] font-medium leading-relaxed text-espresso">
+                  Bu kampanya şu anda geçerli değil. Ürünlerimiz güncel fiyatlarıyla satışa sunulur.
+                </p>
+              )}
               <p className="mt-4 max-w-[36rem] font-sans text-[16px] leading-relaxed text-warm-brown">{page.lead}</p>
 
               <div className="mt-8 grid gap-8 lg:grid-cols-2">
@@ -102,7 +118,7 @@ export function CampaignDetail({ page, products }: { page: CampaignPage; product
 
       {world ? <WorldCountries products={products} /> : null}
 
-      <section className="bg-cream-light pb-16 pt-12 md:pb-24 md:pt-16">
+      <section id="kampanya-urunleri" className="scroll-mt-20 bg-cream-light pb-16 pt-12 md:pb-24 md:pt-16">
         <Container>
           <div className="mb-7 max-w-xl md:mb-9">
             <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-burgundy/50">İlgili Ürünler</p>
@@ -120,15 +136,17 @@ export function CampaignDetail({ page, products }: { page: CampaignPage; product
             <ProductCardGrid products={products} className="grid grid-cols-2 gap-x-5 gap-y-9 lg:grid-cols-4" />
           )}
 
-          <div className="mt-12 flex justify-center">
-            <Link
-              href={page.cta.href}
-              className="inline-flex items-center gap-3 rounded-md border border-burgundy/30 px-6 py-3.5 font-sans text-[14.5px] font-medium text-burgundy transition-colors hover:border-burgundy hover:bg-burgundy/[0.04]"
-            >
-              {page.cta.label}
-              <Arrow />
-            </Link>
-          </div>
+          {!toOwnProducts && (
+            <div className="mt-12 flex justify-center">
+              <Link
+                href={page.cta.href}
+                className="inline-flex items-center gap-3 rounded-md border border-burgundy/30 px-6 py-3.5 font-sans text-[14.5px] font-medium text-burgundy transition-colors hover:border-burgundy hover:bg-burgundy/[0.04]"
+              >
+                {page.cta.label}
+                <Arrow />
+              </Link>
+            </div>
+          )}
         </Container>
       </section>
     </>

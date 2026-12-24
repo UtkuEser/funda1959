@@ -56,7 +56,7 @@ export function OrderTotals({
     <div data-order-totals>
       <dl className={compact ? "space-y-2" : "space-y-3"}>
         <Row compact={compact} label="Ürün Toplamı" value={formatTL(subtotal)} />
-        {/* the only discount today is "4 Al 3 Öde" (Kase Tatlıları) — a line appears only while a group of four is complete */}
+        {/* the only discount today is "4 Al 3 Öde" — a line appears only while a group of four is complete */}
         {discount > 0 && <Row compact={compact} label={FOUR_FOR_THREE_TEXT.totalsLabel} value={`− ${formatTL(discount)}`} />}
         <Row compact={compact} label="Teslimat Ücreti" value={feeValue} />
         {pointsRedeemed > 0 && <Row compact={compact} label="Funda Puan" value={`− ${formatTL(pointsRedeemed)}`} />}

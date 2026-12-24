@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { campaignPage, type CampaignPage } from "@/lib/campaigns/pages";
+import { campaignPage, fourForThreePage, type CampaignPage } from "@/lib/campaigns/pages";
+import { campaignIsRunning, readCampaignForPage, type CampaignRead } from "@/lib/campaigns/products-server";
 import { allCatalogProducts, type CatalogProduct } from "@/lib/data";
 import { getStorefrontData } from "@/lib/catalog/server";
 import { WORLD_FLAVOUR_ORDER } from "@/lib/catalog/world-flavours";
@@ -23,9 +24,27 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return pageMetadata({ title: page.seoTitle, description: page.seoDescription, path: page.canonicalPath ?? `/kampanyalar/${page.slug}` });
 }
 
-/** The page's products, from the same catalog the listings and product pages read. */
-function productsFor(page: CampaignPage): CatalogProduct[] {
+// the collection's own order first (the brief's), then the catalog's
+const inWorldOrder = (list: CatalogProduct[]) => {
+  const rank = (id: string) => {
+    const i = WORLD_FLAVOUR_ORDER.indexOf(id);
+    return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  return [...list].sort((a, b) => rank(a.id) - rank(b.id));
+};
+
+/**
+ * The page's products, from the same catalog the listings and product pages
+ * read: the ones chosen for the campaign in the panel. Nothing chosen: 4 Al 3
+ * Öde covers nothing; the other campaigns keep their automatic list.
+ */
+function productsFor(page: CampaignPage, read: CampaignRead): CatalogProduct[] {
   const all = allCatalogProducts();
+  const chosen = read.ready ? new Set(read.record?.productIds ?? []) : null;
+  if (chosen && (chosen.size > 0 || page.products.kind === "category")) {
+    const list = all.filter((p) => chosen.has(p.id));
+    return page.products.kind === "world" ? inWorldOrder(list) : list;
+  }
   switch (page.products.kind) {
     case "category": {
       const slug = page.products.categorySlug;
@@ -37,23 +56,29 @@ function productsFor(page: CampaignPage): CatalogProduct[] {
       const rest = all.filter((p) => !p.isBestSeller);
       return [...best, ...rest].slice(0, page.products.limit);
     }
-    case "world": {
-      // the collection is the "Dünya Lezzetleri" label (the same as the cards' icon); the brief's order first
-      const rank = (id: string) => {
-        const i = WORLD_FLAVOUR_ORDER.indexOf(id);
-        return i === -1 ? Number.MAX_SAFE_INTEGER : i;
-      };
-      return all.filter((p) => p.marks?.includes("world")).sort((a, b) => rank(a.id) - rank(b.id));
-    }
+    case "world":
+      // the collection is the "Dünya Lezzetleri" label (the same as the cards' icon)
+      return inWorldOrder(all.filter((p) => p.marks?.includes("world")));
   }
+}
+
+/** The page's words and state for what the campaign covers now (only 4 Al 3 Öde is a rule the cart applies). */
+function forSelection(page: CampaignPage, read: CampaignRead, list: CatalogProduct[]): { page: CampaignPage; running: boolean } {
+  if (page.products.kind !== "category" || !read.ready) return { page, running: true };
+  const slug = page.products.categorySlug;
+  const kaseOnly = list.every((p) => p.categorySlug === slug);
+  const wholeCategory = kaseOnly && list.length === allCatalogProducts().filter((p) => p.categorySlug === slug).length;
+  const running = read.record !== null && campaignIsRunning(read.record) && list.length > 0;
+  return { page: fourForThreePage(page, { wholeCategory, kaseOnly }), running };
 }
 
 export default async function KampanyaPage({ params }: Props) {
   const { kampanya } = await params;
-  const page = campaignPage(kampanya);
-  if (!page) notFound();
-  const { prices, products, hidden, extras } = await getStorefrontData();
-  const list = productsFor(page);
+  const base = campaignPage(kampanya);
+  if (!base) notFound();
+  const [{ prices, products, hidden, extras }, read] = await Promise.all([getStorefrontData(), readCampaignForPage(base.campaignKey)]);
+  const list = productsFor(base, read);
+  const { page, running } = forSelection(base, read, list);
   return (
     <>
       <JsonLd
@@ -65,7 +90,7 @@ export default async function KampanyaPage({ params }: Props) {
       />
       <CatalogProvider products={products} hidden={hidden} extras={extras}>
         <PricesProvider prices={prices}>
-          <CampaignDetail page={page} products={list} />
+          <CampaignDetail page={page} products={list} running={running} />
         </PricesProvider>
       </CatalogProvider>
     </>

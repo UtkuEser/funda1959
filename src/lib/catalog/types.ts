@@ -64,3 +64,17 @@ export type ProductImage = {
   bytes: number;
   mime: "image/jpeg" | "image/png" | "image/webp";
 };
+
+/** One product in a "which products" list of the panel (campaigns). */
+export type PickerProduct = {
+  id: string;
+  name: string;
+  /** its sub-category (null: a draft without one yet) */
+  categoryId: string | null;
+  category: string;
+  imageUrl: string | null;
+  /** the current price in words: "₺300", "₺1.200 / kg", "₺900 – ₺2.400", "—" */
+  price: string;
+  /** on the site ("Yayında") */
+  onSale: boolean;
+};

@@ -6,7 +6,7 @@ import { formatTL, itemTotal, quantityTotal, subtotal } from "@/lib/cart-utils";
 import { useDelivery } from "@/lib/delivery/context";
 import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
-import { cartFourForThree } from "@/lib/campaigns/cart-offer";
+import { useCartOffer } from "@/lib/campaigns/cart-offer";
 import { DeliveryMinimumNotice, useDeliveryMinimum } from "@/components/cart/DeliveryMinimumNotice";
 import { OrderTotals } from "@/components/cart/OrderTotals";
 import { isRetiredSize } from "@/lib/catalog/weight";
@@ -15,7 +15,7 @@ import { RetiredSizeNotice } from "@/components/cart/RetiredSizeNotice";
 export function QuickOrderCartSummary() {
   const items = useCart();
   const sub = subtotal(items);
-  const discount = cartFourForThree(items).discount;
+  const discount = useCartOffer(items).discount;
   const count = quantityTotal(items);
   const empty = items.length === 0;
   // a size no longer sold (1.5 kg): chosen again before ordering

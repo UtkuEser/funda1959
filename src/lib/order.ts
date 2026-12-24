@@ -189,11 +189,17 @@ export type CreateOrderRequest = {
    * the balance, and refuses any while points are switched off (D41).
    */
   pointsToRedeem?: number;
+  /**
+   * The "4 Al 3 Öde" discount the customer saw. It never sets the amount: the
+   * server decides the discount itself and only refuses to take the order
+   * with a smaller one than this (`code: "CAMPAIGN_CHANGED"`).
+   */
+  shownDiscount?: number;
 };
 
 export type CreateOrderResult =
   | { ok: true; order: OrderSummary }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: string | null };
 
 /**
  * POST /api/orders/quote — the server's own figures for a CreateOrderRequest,

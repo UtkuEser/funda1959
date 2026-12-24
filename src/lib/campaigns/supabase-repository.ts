@@ -17,10 +17,12 @@ import { isEligibleForBranch } from "./repository";
 import { supabaseRest } from "../supabase-server";
 
 const SELECT =
-  "id,title,description,image,image_has_text,start_at,end_at,cta_label,cta_href,active,branch_ids,priority,created_at,updated_at";
+  "id,seed_key,title,description,image,image_has_text,start_at,end_at,cta_label,cta_href,active,branch_ids,priority,created_at,updated_at";
 
 type CampaignRow = {
   id: string;
+  /** migration 0005 */
+  seed_key: string | null;
   title: string;
   description: string | null;
   image: string | null;
@@ -40,6 +42,7 @@ type CampaignRow = {
 function rowToCampaign(row: CampaignRow): Campaign {
   return {
     id: row.id,
+    seedKey: row.seed_key ?? null,
     title: row.title,
     description: row.description ?? "",
     image: row.image ?? "",

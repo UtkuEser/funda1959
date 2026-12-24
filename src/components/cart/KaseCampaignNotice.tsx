@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { CartItem } from "@/lib/cart";
-import { cartFourForThree, justCompletedByLatestAdd } from "@/lib/campaigns/cart-offer";
-import { KASE_GROUP_SIZE, KASE_LISTING_HREF, FOUR_FOR_THREE_TEXT } from "@/lib/campaigns/four-for-three";
+import { justCompletedByLatestAdd, useCartOffer } from "@/lib/campaigns/cart-offer";
+import { KASE_GROUP_SIZE } from "@/lib/campaigns/four-for-three";
 
 /**
  * The "4 Al 3 Öde" notice of the mini cart and the cart page (2026-12-23):
  * one short line for where the customer stands in the group of four, a thin
  * bordo-on-krem bar of four segments and — for the two reminders — a way to
- * the kase desserts. It follows the cart at once (add, remove, quantity) and
- * never states an amount: the discount is a line of the totals only. Nothing
- * for 0–1 kase. Not a pop-up; the customer chooses the free product by
- * choosing the products themselves.
+ * the campaign's products. Only the products chosen for the campaign count. It
+ * follows the cart at once (add, remove, quantity) and never states an amount:
+ * the discount is a line of the totals only. Nothing for 0–1 of them. Not a
+ * pop-up; the customer chooses the free product by choosing the products
+ * themselves.
  *
  * When a group of four is completed the check is drawn once, a soft light
  * crosses the bar and the card takes one slow breath of bordo (globals.css,
@@ -27,11 +28,11 @@ export function KaseCampaignNotice({
   className = "",
 }: {
   items: CartItem[];
-  /** the mini cart closes its panel when the customer leaves for the category */
+  /** the mini cart closes its panel when the customer leaves for the campaign's products */
   onNavigate?: () => void;
   className?: string;
 }) {
-  const offer = cartFourForThree(items);
+  const offer = useCartOffer(items);
 
   // the finishing motion: derived while rendering (no effect, no timer) — the keyed
   // elements below play their CSS animation once when `plays` changes
@@ -39,7 +40,7 @@ export function KaseCampaignNotice({
   const [plays, setPlays] = useState(0);
   if (seenFree !== offer.freeCount) {
     setSeenFree(offer.freeCount);
-    const completed = seenFree === null ? offer.freeCount > 0 && justCompletedByLatestAdd(items) : offer.freeCount > seenFree;
+    const completed = seenFree === null ? offer.freeCount > 0 && justCompletedByLatestAdd(items, offer.covers) : offer.freeCount > seenFree;
     if (completed) setPlays(plays + 1);
   }
 
@@ -73,7 +74,7 @@ export function KaseCampaignNotice({
 
       <div
         role="progressbar"
-        aria-label="4 Al 3 Öde: kase sayısı"
+        aria-label="4 Al 3 Öde: sepetteki kampanyalı ürün"
         aria-valuemin={0}
         aria-valuemax={KASE_GROUP_SIZE}
         aria-valuenow={offer.filled}
@@ -87,11 +88,11 @@ export function KaseCampaignNotice({
 
       {notice.showBrowse && (
         <Link
-          href={KASE_LISTING_HREF}
+          href={offer.browse.href}
           onClick={onNavigate}
           className="mt-3 inline-flex h-9 items-center rounded-md border border-burgundy/35 px-3.5 font-sans text-[12.5px] font-semibold text-burgundy transition-colors hover:border-burgundy hover:bg-burgundy/[0.05]"
         >
-          {FOUR_FOR_THREE_TEXT.browse}
+          {offer.browse.label}
         </Link>
       )}
     </section>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { CartItem } from "@/lib/cart";
 import { hasPickup, subtotal } from "@/lib/cart-utils";
-import { cartFourForThree } from "@/lib/campaigns/cart-offer";
+import { useCartOffer } from "@/lib/campaigns/cart-offer";
 import { useDelivery } from "@/lib/delivery/context";
 import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
 import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
@@ -14,7 +14,7 @@ import { isRetiredSize } from "@/lib/catalog/weight";
 
 export function CartSummary({ items }: { items: CartItem[] }) {
   const sub = subtotal(items);
-  const discount = cartFourForThree(items).discount;
+  const discount = useCartOffer(items).discount;
   const minimum = useDeliveryMinimum(sub, discount);
   const { context, isHydrated } = useDelivery();
   const fee = useDeliveryFee(context.fulfillmentType, context.district, context.neighborhood, isHydrated);

@@ -5,7 +5,7 @@ import type { CartItem } from "@/lib/cart";
 import { formatTL, subtotal } from "@/lib/cart-utils";
 import { feeAmount, type DeliveryFeeView } from "@/lib/delivery/use-delivery-fee";
 import { roundMoney } from "@/lib/order-rules";
-import { cartFourForThree } from "@/lib/campaigns/cart-offer";
+import { useCartOffer } from "@/lib/campaigns/cart-offer";
 import { OrderTotals } from "@/components/cart/OrderTotals";
 import type { CartPriceStatus } from "@/lib/pricing/use-cart-prices";
 
@@ -54,7 +54,7 @@ export function CheckoutSummary({
   children: ReactNode;
 }) {
   const count = items.reduce((n, i) => n + i.quantity, 0);
-  const discount = cartFourForThree(items).discount;
+  const discount = useCartOffer(items).discount;
   return (
     <div className="rounded-lg border border-sand-light bg-cream-light p-5 md:p-6">
       <h2 className="font-serif text-[20px] font-semibold text-burgundy">Sipariş Özeti</h2>
@@ -89,7 +89,7 @@ export function MobileSummary({
   className?: string;
 }) {
   const sub = subtotal(items);
-  const discount = cartFourForThree(items).discount;
+  const discount = useCartOffer(items).discount;
   const amount = feeAmount(fee);
   const total = amount === null ? null : roundMoney(sub - discount - pointsRedeemed + amount);
   const count = items.reduce((n, i) => n + i.quantity, 0);

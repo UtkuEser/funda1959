@@ -20,6 +20,7 @@ const SEED_WINDOW = { startAt: "2025-01-01T00:00:00+03:00", endAt: "2026-12-31T2
 export const CAMPAIGN_SEED: Campaign[] = [
   {
     id: "cmp_4_al_3_ode",
+    seedKey: "cmp_4_al_3_ode",
     title: "4 Al 3 Öde – Kase Tatlıları",
     description: "4 Al 3 Öde Kampanyası",
     image: "/kampanya/4-al-3-ode.webp",
@@ -35,6 +36,7 @@ export const CAMPAIGN_SEED: Campaign[] = [
   },
   {
     id: "cmp_funda_puan_10",
+    seedKey: "cmp_funda_puan_10",
     title: "Funda Puan %10",
     description: "Online siparişlere özel %10 Funda Puan",
     image: "/kampanya/funda-puan.webp",
@@ -50,6 +52,7 @@ export const CAMPAIGN_SEED: Campaign[] = [
   },
   {
     id: "cmp_dunya_lezzetleri",
+    seedKey: "cmp_dunya_lezzetleri",
     title: "Dünya Lezzetleri",
     description: "Dünya Lezzetlerini Keşfedin",
     image: "/kampanya/dunya-lezzetleri.webp",

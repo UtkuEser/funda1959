@@ -43,6 +43,7 @@ import { formatCartDate, formatTL } from "@/lib/cart-utils";
 import { getStockView } from "@/lib/inventory/stock-view";
 import { BranchStockManager } from "@/components/admin/BranchStockManager";
 import { getCampaignRepository } from "@/lib/campaigns";
+import { listCampaignSelections } from "@/lib/campaigns/products-server";
 import { AdminCampaigns } from "@/components/admin/AdminCampaigns";
 import { getFundaPointsAdminPage } from "@/lib/funda-points/service";
 import { FundaPointsNotReadyError } from "@/lib/funda-points/store";
@@ -696,8 +697,16 @@ async function CampaignsSection({ scope }: { scope: AdminScope }) {
   const branches = listBranches().map((b) => ({ id: b.id, name: b.name }));
   const canManage = scope.user.role === "SUPER_ADMIN";
   let campaigns: Awaited<ReturnType<ReturnType<typeof getCampaignRepository>["list"]>>;
+  let selections: Awaited<ReturnType<typeof listCampaignSelections>> | null;
   try {
-    campaigns = await getCampaignRepository().list();
+    [campaigns, selections] = await Promise.all([
+      getCampaignRepository().list(),
+      // unreadable: the campaigns are still shown, only the product selection is closed
+      listCampaignSelections().catch((err: unknown) => {
+        console.error("[campaigns] product selections could not be read", (err as Error).message);
+        return null;
+      }),
+    ]);
   } catch (err) {
     console.error("[campaigns] admin read failed", (err as Error).message);
     return (
@@ -717,7 +726,7 @@ async function CampaignsSection({ scope }: { scope: AdminScope }) {
         azalan şekilde gösterilir.
         {!canManage && " Bu görünüm salt-okunur."}
       </PageIntro>
-      <AdminCampaigns initialCampaigns={campaigns} canManage={canManage} branches={branches} />
+      <AdminCampaigns initialCampaigns={campaigns} initialSelections={selections} canManage={canManage} branches={branches} />
     </>
   );
 }

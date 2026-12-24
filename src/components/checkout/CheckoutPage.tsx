@@ -14,9 +14,9 @@ import { isValidEmail, isValidFullName, isValidPhone } from "@/lib/checkout-util
 import type { CreateOrderRequest, CreateOrderResult } from "@/lib/order";
 import type { AccountAddress, CheckoutMember } from "@/lib/account-service";
 import { maxRedeemablePoints } from "@/lib/funda-points";
-import { useCartPriceSync } from "@/lib/pricing/use-cart-prices";
+import { refreshCartPrices, useCartPriceSync } from "@/lib/pricing/use-cart-prices";
 import { cartDeliveryPlan } from "@/lib/cart-fulfillment";
-import { cartFourForThree } from "@/lib/campaigns/cart-offer";
+import { useCartOffer } from "@/lib/campaigns/cart-offer";
 import { resolveZone } from "@/lib/delivery/zones";
 import { useDelivery } from "@/lib/delivery/context";
 import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
@@ -422,8 +422,8 @@ export function CheckoutPage({
   /* ------------------------------------------------------- money and rules */
 
   const sub = subtotal(items);
-  // "4 Al 3 Öde" (Kase Tatlıları): the figure the server decides again for the order
-  const discount = cartFourForThree(items).discount;
+  // "4 Al 3 Öde": the figure the server decides again for the order
+  const discount = useCartOffer(items).discount;
   const deliveryShortfall = deliveryMinimumShortfall(context.fulfillmentType, sub, discount);
   const minimumError =
     deliveryShortfall > 0
@@ -559,6 +559,8 @@ export function CheckoutPage({
       // online only (2026-12), delivery and pickup alike
       paymentMethod: "online",
       ...(pointsInfo && pointsToRedeem > 0 ? { pointsToRedeem } : {}),
+      // what the customer agreed to: the server never takes the order with a smaller discount
+      ...(discount > 0 ? { shownDiscount: discount } : {}),
     };
   };
 
@@ -660,6 +662,8 @@ export function CheckoutPage({
         router.push(`/siparis-basarili?order=${encodeURIComponent(data.order.orderNumber)}`);
         return;
       }
+      // the campaign changed since the amount was shown: the page takes the current one before the next try
+      if (data && !data.ok && data.code === "CAMPAIGN_CHANGED") refreshCartPrices();
       setOrderError(data && !data.ok && data.error ? data.error : "Siparişiniz oluşturulamadı. Lütfen tekrar deneyin.");
     } catch {
       // the connection may have dropped after the order was made: the same request id is sent again on retry

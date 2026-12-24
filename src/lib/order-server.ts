@@ -14,9 +14,11 @@
  *     passive product today (D44) — in Europe/Istanbul time.
  *   - delivery fee from the fee store (D15) — never the zone list; an unset
  *     fee refuses delivery, an unreadable one answers 503 (no older values);
- *   - discount: "4 Al 3 Öde" (Kase Tatlıları, `lib/campaigns/four-for-three.ts`) —
- *     decided here, from the lines this server re-priced and the product's own
- *     category; whatever discount the browser showed is never read. The
+ *   - discount: "4 Al 3 Öde" (`lib/campaigns/four-for-three.ts`) — decided here,
+ *     from the lines this server re-priced and the campaign record the route
+ *     read (its products, dates, state and branches, `offer`). The discount the
+ *     browser showed never sets it; it is only compared: an order is not taken
+ *     at a higher price than the customer saw (409, the cart is refreshed). The
  *     database re-checks total = products − discount − points + fee;
  *   - delivery minimum 500 TL on products − discount, fee excluded, pickup
  *     exempt (D14, `lib/order-rules.ts`);
@@ -38,7 +40,8 @@ import { findArea } from "./delivery/zones";
 import { isAcceptedPaymentMethod, isPaymentMethod, paymentMethodFits, type OrderQuote } from "./order";
 import { checkCardMessage, currentExtras } from "./birthday-card";
 import { deliveryMinimumShortfall, MIN_DELIVERY_ORDER_TL, roundMoney } from "./order-rules";
-import { fourForThree, type OfferLine } from "./campaigns/four-for-three";
+import { fourForThree } from "./campaigns/four-for-three";
+import { offerCoversBranch, type FourForThreeOffer } from "./campaigns/offer";
 import { formatTL } from "./cart-utils";
 import {
   HORIZON_DAYS,
@@ -74,6 +77,11 @@ export type OrderPointsContext = { active: boolean; available: number | null };
 
 export const POINTS_DISABLED_ERROR = "Funda Puan kullanımı henüz açılmadı.";
 
+/** the discount the customer saw is no longer given (the campaign changed or ended in between) */
+export const CAMPAIGN_CHANGED = "CAMPAIGN_CHANGED";
+const CAMPAIGN_CHANGED_ERROR =
+  "4 Al 3 Öde kampanyası sepetiniz için az önce değişti; siparişiniz alınmadı. Lütfen güncel tutarı kontrol edip yeniden deneyin.";
+
 const fail = (error: string): BuildResult => ({ ok: false, status: 400, error });
 const unavailable = (error: string, reason: ReasonCode | null = null): BuildResult => ({ ok: false, status: 409, error, reason });
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -83,7 +91,8 @@ const money = roundMoney;
 /**
  * `customerUserId` — the signed-in member the order belongs to (D24), taken by
  * the route from the verified session; null for a guest. Nothing in `body`
- * can set or change it.
+ * can set or change it. `offer` — the running "4 Al 3 Öde" campaign as the
+ * route read it from the database; null: it doesn't run, no discount.
  */
 export function buildOrderPayload(
   body: unknown,
@@ -91,7 +100,8 @@ export function buildOrderPayload(
     now = new Date(),
     customerUserId = null,
     points = { active: false, available: null },
-  }: { now?: Date; customerUserId?: string | null; points?: OrderPointsContext } = {},
+    offer = null,
+  }: { now?: Date; customerUserId?: string | null; points?: OrderPointsContext; offer?: FourForThreeOffer | null } = {},
 ): BuildResult {
   if (!body || typeof body !== "object") return fail("Geçersiz istek.");
   const b = body as Record<string, unknown>;
@@ -137,8 +147,8 @@ export function buildOrderPayload(
 
   const items: Record<string, unknown>[] = [];
   const cartLines: { productId: string; productSlug: string; variantId: string | null; quantity: number }[] = [];
-  // the re-priced lines with their product's own category — the input of the "4 Al 3 Öde" rule
-  const offerLines: OfferLine[] = [];
+  // the re-priced lines — the input of the "4 Al 3 Öde" rule
+  const pricedLines: { productId: string; unitPrice: number; quantity: number }[] = [];
   let subtotal = 0;
 
   for (const raw of rawItems) {
@@ -207,7 +217,7 @@ export function buildOrderPayload(
       note: note || null,
     });
     cartLines.push({ productId: product.id, productSlug: product.slug, variantId, quantity });
-    offerLines.push({ categorySlug: product.categorySlug, unitPrice, quantity });
+    pricedLines.push({ productId: product.id, unitPrice, quantity });
   }
 
   /* ---- delivery: form ---- */
@@ -286,8 +296,16 @@ export function buildOrderPayload(
   }
 
   /* ---- totals (server-owned) ---- */
-  // "4 Al 3 Öde": one free kase dessert per full four, from the server's own prices and categories
-  const discount = money(Math.min(subtotal, fourForThree(offerLines).discount));
+  // "4 Al 3 Öde": one free per full four of the campaign's products, from the server's own
+  // prices and the campaign record; only for the branches it is meant for
+  const covered = new Set(offer && offerCoversBranch(offer, resolved.branch.id) ? offer.productIds : []);
+  const discount = money(
+    Math.min(subtotal, fourForThree(pricedLines.map((l) => ({ eligible: covered.has(l.productId), unitPrice: l.unitPrice, quantity: l.quantity }))).discount),
+  );
+  // the customer agreed to the amount with this discount: less than that is asked again, never taken silently
+  if (typeof b.shownDiscount === "number" && Number.isFinite(b.shownDiscount) && money(b.shownDiscount) > discount) {
+    return { ok: false, status: 409, error: CAMPAIGN_CHANGED_ERROR, code: CAMPAIGN_CHANGED };
+  }
 
   // D14: delivery minimum on products − discount; the fee doesn't count; pickup exempt
   const shortfall = deliveryMinimumShortfall(type, subtotal, discount);

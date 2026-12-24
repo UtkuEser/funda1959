@@ -352,7 +352,8 @@ export function OrderNotifierProvider({ user, children }: { user: AdminUser; chi
   return (
     <NotifierContext.Provider value={value}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2">
+      {/* above the bottom bar of an open form, so a new order never covers its "Kaydet" */}
+      <div aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2 [body:has([aria-modal=true])_&]:bottom-20">
         {settings.enabled && !audioReady && pending !== null && (
           <div className="pointer-events-auto rounded-lg border border-neutral-900 bg-white p-3 shadow-lg">
             <p className="text-[12.5px] text-neutral-800">Tarayıcı, sayfaya bir kez tıklanmadan ses çalmaya izin vermiyor.</p>
