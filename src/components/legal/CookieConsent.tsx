@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { COOKIE_BANNER_TEXT, COOKIE_CATEGORIES } from "@/lib/legal/consent";
 import { ALL_COOKIES, NO_OPTIONAL_COOKIES, type CookieChoice } from "@/lib/legal/cookie-preferences";
 import { ConsentPreviewNote, ConsentSwitch } from "./ConsentControls";
@@ -18,11 +18,12 @@ const BANNER_CHOICE =
   "h-11 whitespace-nowrap rounded-md border border-burgundy/75 bg-cream-light px-2 font-sans text-[13px] font-medium text-burgundy transition-colors duration-200 ease-out hover:border-burgundy hover:bg-burgundy hover:text-cream-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/30 focus-visible:ring-offset-2 focus-visible:ring-offset-cream-light min-[360px]:px-4 max-sm:h-10 max-sm:text-[12.5px] sm:h-10 sm:px-[18px]";
 
 /**
- * Height (px from the bottom of the window) of a visible fixed bottom bar —
- * the product page's buy bar, Hızlı Sipariş's cart bar (marked
- * `data-sticky-cta`) — so the banner sits above it, never over it.
+ * How far (px from the bottom of the window) the banner has to rise to clear a
+ * purchase row — the product page's, Hızlı Sipariş's cart bar (marked
+ * `data-sticky-cta`). Only a row standing where the banner would be counts:
+ * the product page's row also has places higher up on the page.
  */
-function useStickyBarOffset(): number {
+function useStickyBarOffset(banner: RefObject<HTMLElement | null>): number {
   const [offset, setOffset] = useState(0);
   useEffect(() => {
     let frame = 0;
@@ -30,10 +31,11 @@ function useStickyBarOffset(): number {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         let h = 0;
+        const bannerTop = window.innerHeight - (banner.current?.offsetHeight ?? 0) - 28;
         for (const el of document.querySelectorAll<HTMLElement>("[data-sticky-cta]")) {
           if (el.getAttribute("aria-hidden") === "true") continue;
           const r = el.getBoundingClientRect();
-          if (r.height === 0 || r.top >= window.innerHeight) continue;
+          if (r.height === 0 || r.top >= window.innerHeight || r.bottom <= bannerTop) continue;
           h = Math.max(h, window.innerHeight - r.top);
         }
         setOffset(Math.round(h));
@@ -50,7 +52,7 @@ function useStickyBarOffset(): number {
       window.removeEventListener("resize", measure);
       document.removeEventListener("transitionend", measure, true);
     };
-  }, []);
+  }, [banner]);
   return offset;
 }
 
@@ -69,7 +71,8 @@ export function CookieBanner({
   onManage: () => void;
 }) {
   const [phase, setPhase] = useState<"enter" | "shown" | "leave">("enter");
-  const bar = useStickyBarOffset();
+  const panel = useRef<HTMLDivElement>(null);
+  const bar = useStickyBarOffset(panel);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setPhase("shown"));
@@ -97,6 +100,7 @@ export function CookieBanner({
       className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--bar)+max(12px,env(safe-area-inset-bottom)))] z-40 flex justify-center transition-[bottom] duration-300 ease-out motion-reduce:transition-none sm:inset-x-5 sm:bottom-[calc(var(--bar)+20px)]"
     >
       <div
+        ref={panel}
         className={`pointer-events-auto w-full max-w-[1080px] rounded-xl border border-sand/80 bg-[#F8F2E9] px-3.5 pb-3 pt-2.5 shadow-[0_10px_30px_-16px_rgba(42,35,32,0.28)] transition-[opacity,transform] motion-reduce:transition-none sm:px-6 sm:py-4 lg:flex lg:items-center lg:gap-8 ${motion}`}
       >
         <div className="min-w-0 flex-1">

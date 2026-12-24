@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { getProductDetail, productMainCategory } from "@/lib/data";
 import { productPhotos, productSeoDescription, productSeoPageTitle, productShareImage } from "@/lib/seo/catalog";
@@ -15,6 +15,10 @@ type Props = { params: Promise<{ slug: string }> };
 
 // current prices (SUPABASE_PLAN.md, D5): read per request, never from the build
 export const dynamic = "force-dynamic";
+
+// iPhone: the page reaches the screen's bottom edge, so the purchase row's own padding
+// (env(safe-area-inset-bottom)) keeps "Sepete Ekle" clear of the home indicator
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;

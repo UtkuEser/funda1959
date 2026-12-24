@@ -16,9 +16,9 @@ import { earliestLabel } from "@/lib/delivery/labels";
 import { DeliveryPill } from "@/components/delivery/DeliveryPill";
 import { ProductFulfillment, type FulfillmentSelection } from "./ProductFulfillment";
 import { ProductAllergenSection } from "./ProductAllergenSection";
+import { PurchaseBar } from "./PurchaseBar";
+import { WorldFlavourStrip } from "./WorldFlavourStrip";
 import { ProductMarks } from "@/components/catalog/ProductMarks";
-import { WorldRibbon } from "@/components/catalog/WorldRibbon";
-import { CountryFlag } from "@/components/catalog/CountryFlag";
 import { worldCountryFor, worldFlavourOf } from "@/lib/catalog/world-flavours";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { sizeGallery } from "@/lib/size-images";
@@ -31,6 +31,12 @@ const VARIANT_TITLE: Record<string, string> = {
   pack: "Ambalaj Seçin",
   none: "",
 };
+
+/** a choice still open on the page — "Sepete Ekle" leads to it (`data-step` marks each one) */
+type OpenStep = "size" | "store" | "day" | "slot";
+
+/** how long a press waits for the delivery answer before it says so */
+const ANSWER_WAIT_MS = 10_000;
 
 // same format as the cart and checkout: "₺1.050", kuruş whenever there is any ("₺525,50")
 const tl = formatTL;
@@ -47,7 +53,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const hasVariants = product.variants.length > 0;
   const showCakeFields = product.variantKind === "serving" || product.customizable;
 
-  const { context: deliveryContext, isResolved, openSelector, rememberTime } = useDelivery();
+  const { context: deliveryContext, isHydrated, isResolved, openSelector, rememberTime } = useDelivery();
   const { requestAdd } = useCartFlow();
   const router = useRouter();
 
@@ -98,6 +104,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const [fulfillment, setFulfillment] = useState<FulfillmentSelection | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const heroRef = useRef<HTMLDivElement>(null);
 
   const handleFulfillmentChange = useCallback((sel: FulfillmentSelection) => {
     setFulfillment(sel);
@@ -123,28 +130,47 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const setActiveImage = (index: number) => setActivePick({ gallery: galleryKey, index });
   const imageLabel = (i: number) => (variantGallery ? `${product.name} ${i + 1}` : product.imageLabels[i] ?? product.name);
   const world = worldFlavourOf(product.id);
+  const hasCakeMessage = Boolean(product.customizable && product.maxCakeMessageLength);
+  // Pastalar (Yaş / Adet / Baton) with the "Kutlama Kartı" extra: a card message under it
+  const cardField = cardMessageCategory(product.categorySlug) && product.extraOptions.includes(CARD_OPTION);
 
-  const cta = (() => {
-    if (hasVariants && !variantId)
-      return { disabled: true, label: product.variantKind === "serving" ? "Boyut Seçin" : "Seçenek Seçin" };
-    // no branch yet: delivery -> the CTA opens the address picker; pickup -> choose a store in the block
-    if (!isResolved && deliveryContext.fulfillmentType === "pickup") return { disabled: true, label: "Mağaza Seçin" };
-    if (!isResolved) return { disabled: false, label: "Adresinizi Girin", selectAddress: true };
-    if (!fulfillment?.canAddToCart) return { disabled: true, label: "Teslimat Seçin" };
-    if (checking) return { disabled: true, label: "Kontrol ediliyor…" };
-    if (editId) return { disabled: false, label: "Değişiklikleri Kaydet" };
-    return { disabled: false, label: added ? "Sepete Eklendi ✓" : "Sepete Ekle" };
-  })();
+  // The one thing the order still needs, in the page's own order; null = ready to add.
+  // "wait": the saved address or the delivery answer isn't in yet; "closed": nothing bookable at this branch
+  const missing: OpenStep | "address" | "wait" | "closed" | null =
+    hasVariants && !variantId
+      ? "size"
+      : !isHydrated
+        ? "wait"
+        : !isResolved
+          ? deliveryContext.fulfillmentType === "pickup"
+            ? "store"
+            : "address"
+          : fulfillment?.canAddToCart
+            ? null
+            : (fulfillment?.missing ?? "wait");
+  // once pressed with something missing, the open choice asks for itself — and then the next one
+  const [guiding, setGuiding] = useState(false);
+  const guide = guiding && (missing === "size" || missing === "store" || missing === "day" || missing === "slot") ? missing : null;
+  // pressed before the delivery answer was in: carried on when it is
+  const [waiting, setWaiting] = useState(false);
+
+  /** takes the customer to the open choice; the page only moves if it isn't wholly on screen */
+  const showStep = (step: OpenStep) => {
+    setGuiding(true);
+    const field = heroRef.current?.querySelector<HTMLElement>(`[data-step="${step}"]`);
+    if (!field) return;
+    const box = field.getBoundingClientRect();
+    const bar = heroRef.current?.querySelector("[data-sticky-cta]")?.getBoundingClientRect();
+    const floor = bar && bar.top > box.top ? bar.top : window.innerHeight;
+    if (box.top < 92 || box.bottom > floor) field.scrollIntoView({ block: "center" });
+    field.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  };
 
   const toggleExtra = (o: string) =>
     setExtras((cur) => (cur.includes(o) ? cur.filter((x) => x !== o) : [...cur, o]));
 
   const handleAdd = async () => {
-    if ("selectAddress" in cta) {
-      openSelector("cart");
-      return;
-    }
-    if (cta.disabled || !fulfillment?.canAddToCart || !fulfillment.branchId) return;
+    if (checking || !fulfillment?.canAddToCart || !fulfillment.branchId) return;
     setAddError(null);
 
     // one order = one branch
@@ -203,7 +229,8 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         variantLabel: selectedVariant?.label ?? null,
         unitPrice,
         quantity: qty,
-        quantityEnabled: product.quantityEnabled,
+        // the page offers the quantity on every product, so the cart line does too (as when added from a card)
+        quantityEnabled: true,
         customization: {
           // the cake writing only where the product takes one (an edited line keeps nothing stale)
           message: hasCakeMessage ? message.trim() || undefined : undefined,
@@ -224,10 +251,40 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
       router.push("/sepet");
       return;
     }
+    setGuiding(false);
     setAdded(true);
     window.setTimeout(() => setAdded(false), 2500);
   };
 
+  const pressAdd = () => {
+    if (missing === null) void handleAdd();
+    else if (missing === "address") {
+      // no branch yet: the address picker, as on every other "Sepete Ekle" — then the day asks for itself
+      setGuiding(true);
+      openSelector("cart");
+    }
+    else if (missing === "wait") setWaiting(true);
+    else if (missing !== "closed") showStep(missing);
+  };
+
+  useEffect(() => {
+    if (!waiting) return;
+    if (missing !== "wait") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the customer's own press, carried on once the answer is in
+      setWaiting(false);
+      pressAdd();
+      return;
+    }
+    const id = window.setTimeout(() => {
+      setWaiting(false);
+      setAddError("Teslimat bilgisi şu an alınamadı. Lütfen biraz sonra tekrar deneyin.");
+    }, ANSWER_WAIT_MS);
+    return () => window.clearTimeout(id);
+    // only when the wait starts or the answer arrives — not on every other change of the page
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, missing]);
+
+  const busy = checking || waiting;
   const badges = badgesFor(product);
   // same engine result as the date cards and calendar in ProductFulfillment
   const topDelivery = isResolved && fulfillment?.earliestDate ? earliestLabel(fulfillment.earliestDate) : null;
@@ -239,41 +296,15 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
     { title: "Saklama & Tüketim", body: product.storageInfo },
     { title: "Teslimat Bilgileri", body: product.deliveryInfo },
   ].filter((section) => section.body.trim().length > 0);
-  const hasCakeMessage = Boolean(product.customizable && product.maxCakeMessageLength);
-  // Pastalar (Yaş / Adet / Baton) with the "Kutlama Kartı" extra: a card message under it
-  const cardField = cardMessageCategory(product.categorySlug) && product.extraOptions.includes(CARD_OPTION);
   const noteFilled = message.trim().length > 0 || note.trim().length > 0;
 
-  // mobile: a compact buy bar while the product is on screen but its main CTA isn't
-  const heroRef = useRef<HTMLDivElement>(null);
-  const optionsRef = useRef<HTMLDivElement>(null);
-  const ctaRef = useRef<HTMLDivElement>(null);
-  const [inView, setInView] = useState({ hero: true, cta: true });
-  useEffect(() => {
-    const hero = heroRef.current;
-    const ctaEl = ctaRef.current;
-    if (!hero || !ctaEl || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((entries) => {
-      setInView((cur) => {
-        const next = { ...cur };
-        for (const e of entries) next[e.target === hero ? "hero" : "cta"] = e.isIntersecting;
-        return next;
-      });
-    });
-    io.observe(hero);
-    io.observe(ctaEl);
-    return () => io.disconnect();
-  }, []);
-  const showBuyBar = inView.hero && !inView.cta;
-  // a choice is still missing (size, store, slot): take the shopper to it instead of a dead button
-  const goToOptions = () => optionsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   // the breadcrumb's main category (shared taxonomy)
   const mainCategory = productMainCategory(product.categorySlug);
 
   return (
     <Container className="pt-24 pb-14 md:pt-28 md:pb-16">
       {/* Breadcrumb */}
-      <nav className="mb-5 flex flex-wrap items-center gap-1.5 font-sans text-[12px] text-taupe">
+      <nav className="mb-4 flex flex-wrap items-center gap-1.5 font-sans text-[12px] text-taupe">
         <Link href="/lezzetlerimiz" className="hover:text-burgundy">Lezzetlerimiz</Link>
         {mainCategory && (
           <>
@@ -291,10 +322,15 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         <span className="text-warm-brown">{product.name}</span>
       </nav>
 
-      {/* Hero */}
-      <div ref={heroRef} className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-12 xl:gap-14 [&>*]:min-w-0">
+      {/* Hero. Desktop: gallery | purchase column. Below lg the column's parts join the gallery in one
+          flow (`contents`), so the purchase row can hold to the window's bottom over the whole section.
+          --gap: the column's vertical rhythm — tighter on low screens, roomier on tall ones. */}
+      <div
+        ref={heroRef}
+        className="flex flex-col [--gap:clamp(0.625rem,1.6svh,1.125rem)] lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-12 xl:gap-14"
+      >
         {/* Gallery — stays in view on desktop while the purchase column scrolls */}
-        <div className="lg:sticky lg:top-28 lg:self-start">
+        <div className="min-w-0 lg:sticky lg:top-28 lg:self-start">
           <div className="lg:mx-auto lg:max-w-[calc((100svh-12rem)*0.8)]">
             {(() => {
               const current = gallery[activeImage] ?? gallery[0];
@@ -368,175 +404,138 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         </div>
 
         {/* Purchase column */}
-        <div>
-          {/* 01 category · 02 name · 03 label */}
-          <p className="font-sans text-[12px] font-semibold uppercase tracking-[0.14em] text-burgundy/55">
-            {product.categoryName}
-          </p>
-          <h1 className="mt-2 font-serif text-[28px] md:text-[34px] font-semibold leading-[1.12] text-burgundy">
-            {product.name}
-          </h1>
-          {(product.label || badges.length > 0) && (
-            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-              {product.label && (
-                <span className="mr-1 border-b border-burgundy/35 pb-px font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-burgundy">
-                  {product.label}
-                </span>
-              )}
-              {badges.map((b) => (
-                <span
-                  key={b}
-                  className="rounded-sm bg-burgundy/[0.07] px-2 py-0.5 font-sans text-[11px] font-semibold text-burgundy"
-                >
-                  {b}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Dünya Lezzetleri: the collection, the country and its line (lib/catalog/world-flavours) */}
-          {product.marks?.includes("world") && (
-            <div className="mt-4 flex items-start gap-3 rounded-lg border border-[#d8c08f]/60 bg-cream-light/70 px-3.5 py-3">
-              <WorldRibbon country={world?.country ?? null} className="block h-[46px] w-8 shrink-0" />
-              <div className="min-w-0">
-                <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-burgundy/70">Dünya Lezzetleri</p>
-                {world && (
-                  <p className="mt-1 flex items-center gap-2 font-sans text-[14px] font-medium text-espresso">
-                    <CountryFlag country={world.country} className="h-[13px] w-[19.5px]" />
-                    {world.countryName}
-                  </p>
+        <div className="max-lg:contents lg:flex lg:min-w-0 lg:flex-col">
+          <div className="min-w-0 max-lg:mt-5 [&_:is(a,button)]:scroll-my-28">
+            {/* 01 category · 02 name · 03 label */}
+            <p className="font-sans text-[12px] font-semibold uppercase leading-4 tracking-[0.14em] text-burgundy/55">
+              {product.categoryName}
+            </p>
+            <h1 className="mt-1 font-serif text-[28px] md:text-[34px] font-semibold leading-[1.12] text-burgundy">
+              {product.name}
+            </h1>
+            {(product.label || badges.length > 0) && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                {product.label && (
+                  <span className="mr-1 border-b border-burgundy/35 pb-px font-sans text-[11.5px] font-semibold uppercase tracking-[0.14em] text-burgundy">
+                    {product.label}
+                  </span>
                 )}
-                {world && <p className="mt-1 font-sans text-[13px] leading-relaxed text-warm-brown">{world.note}</p>}
+                {badges.map((b) => (
+                  <span
+                    key={b}
+                    className="rounded-sm bg-burgundy/[0.07] px-2 py-0.5 font-sans text-[11px] font-semibold text-burgundy"
+                  >
+                    {b}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Dünya Lezzetleri: the collection, the country and its story */}
+            {product.marks?.includes("world") && (
+              <div className="mt-[var(--gap)]">
+                <WorldFlavourStrip world={world} />
+              </div>
+            )}
+
+            {/* 04 price · 05 the earliest delivery (said once, here) */}
+            <div className="mt-[var(--gap)] flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="font-sans text-[24px] font-semibold leading-8 text-burgundy">{tl(unitPrice)}</p>
+              {oldPrice && <span className="font-sans text-[15px] text-taupe line-through">{oldPrice}</span>}
+              {topDelivery && <DeliveryPill label={topDelivery} />}
+            </div>
+
+            {editId && (
+              <div className="mt-[var(--gap)] flex items-center gap-3 rounded-md border border-burgundy/20 bg-burgundy/[0.04] py-2 pl-3 pr-2">
+                <p className="min-w-0 flex-1 font-sans text-[13px] leading-snug text-warm-brown">
+                  Sepetinizdeki bu ürünü düzenliyorsunuz. Kaydettiğinizde sepetteki aynı satır güncellenir.
+                </p>
                 <Link
-                  href="/dunya-lezzetleri"
-                  className="mt-1.5 inline-flex items-center gap-1 font-sans text-[12.5px] font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-4 hover:decoration-burgundy"
+                  href="/sepet"
+                  className="inline-flex h-10 shrink-0 items-center rounded-md border border-sand bg-cream-light px-3.5 font-sans text-[13.5px] font-semibold text-warm-brown transition-colors hover:border-burgundy/40 hover:text-burgundy"
                 >
-                  Koleksiyonu keşfedin <span aria-hidden>→</span>
+                  Vazgeç
                 </Link>
               </div>
-            </div>
-          )}
-
-          {/* 04 delivery availability */}
-          {topDelivery && (
-            <div className="mt-3">
-              <DeliveryPill label={topDelivery} />
-            </div>
-          )}
-
-          {/* 05 price */}
-          <div className="mt-4 flex items-baseline gap-2.5">
-            <p className="font-sans text-[24px] font-semibold text-burgundy">{tl(unitPrice)}</p>
-            {oldPrice && <span className="font-sans text-[15px] text-taupe line-through">{oldPrice}</span>}
-          </div>
-
-          <div ref={optionsRef} className="mt-6 scroll-mt-28 space-y-5">
-            {/* 06 variants */}
-            {hasVariants && (
-              <Field label={hasMixedOptions(product.variants) ? "Seçenekler" : VARIANT_TITLE[product.variantKind]}>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {product.variants.map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      aria-pressed={variantId === v.id}
-                      onClick={() => setVariantId(v.id)}
-                      className={`flex min-h-[48px] items-center justify-between rounded-md border px-3.5 py-2.5 text-left transition-colors duration-150 ${
-                        variantId === v.id
-                          ? "border-burgundy bg-burgundy/[0.06] ring-1 ring-burgundy"
-                          : "border-sand hover:border-burgundy/40"
-                      }`}
-                    >
-                      <span className="font-sans text-[13.5px] font-medium text-espresso">{v.label}</span>
-                      <span className="font-sans text-[13.5px] font-semibold text-burgundy">{tl(v.price)}</span>
-                    </button>
-                  ))}
-                </div>
-              </Field>
-            )}
-
-            {/* 07 fulfillment — branch routing + availability engine */}
-            <ProductFulfillment
-              productId={product.id}
-              productSlug={product.slug}
-              variantId={variantId}
-              quantity={qty}
-              onChange={handleFulfillmentChange}
-            />
-
-            {product.quantityEnabled && (
-              <Field label="Adet">
-                <div className="inline-flex items-center rounded-md border border-sand">
-                  <button
-                    type="button"
-                    onClick={() => setQty((q) => Math.max(1, q - 1))}
-                    aria-label="Azalt"
-                    className="flex h-11 w-11 items-center justify-center text-burgundy hover:bg-cream"
-                  >
-                    −
-                  </button>
-                  <span className="w-10 text-center font-sans text-[14px] font-semibold text-espresso">
-                    {qty}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setQty((q) => Math.min(20, q + 1))}
-                    aria-label="Artır"
-                    className="flex h-11 w-11 items-center justify-center text-burgundy hover:bg-cream"
-                  >
-                    +
-                  </button>
-                </div>
-              </Field>
-            )}
-          </div>
-
-          {/* 08 CTA */}
-          <div ref={ctaRef} className="mt-6">
-            {editId && (
-              <p className="mb-3 rounded-md border border-burgundy/20 bg-burgundy/[0.04] px-3.5 py-2.5 font-sans text-[13px] leading-relaxed text-warm-brown">
-                Sepetinizdeki bu ürünü düzenliyorsunuz. Kaydettiğinizde sepetteki aynı satır güncellenir.
-              </p>
             )}
             {editing === "missing" && (
-              <p className="mb-3 font-sans text-[12.5px] leading-relaxed text-taupe">
+              <p className="mt-[var(--gap)] font-sans text-[12.5px] leading-snug text-warm-brown">
                 Düzenlemek istediğiniz ürün sepetinizde bulunamadı; seçimleriniz yeni ürün olarak eklenir.
               </p>
             )}
-            <button
-              type="button"
-              onClick={handleAdd}
-              disabled={cta.disabled}
-              className={`flex h-[52px] w-full items-center justify-center gap-2 rounded-md font-sans text-[15.5px] font-semibold tracking-[0.01em] transition-colors duration-150 ${
-                cta.disabled
-                  ? "cursor-not-allowed bg-burgundy/35 text-cream-light"
-                  : "bg-burgundy text-cream-light hover:bg-chocolate-light"
-              }`}
-            >
-              {cta.label}
-            </button>
-            {editId && (
-              <Link
-                href="/sepet"
-                className="mt-2 flex h-11 w-full items-center justify-center rounded-md border border-sand font-sans text-[14px] font-semibold text-warm-brown transition-colors hover:border-burgundy/40 hover:text-burgundy"
-              >
-                Vazgeç
-              </Link>
-            )}
-            {qty > 1 && !cta.disabled && (
-              <p className="mt-2 text-center font-sans text-[13px] text-warm-brown">
-                Toplam <span className="font-semibold text-burgundy">{tl(total)}</span>
-              </p>
-            )}
-            {addError && (
-              <p role="alert" className="mt-2 font-sans text-[13px] leading-relaxed text-chocolate-light">
-                {addError}
-              </p>
-            )}
+
+            <div className="mt-[var(--gap)] space-y-[var(--gap)]">
+              {/* 06 variants */}
+              {hasVariants && (
+                <div data-step="size">
+                  <p
+                    id={`${uid}-size`}
+                    role={guide === "size" ? "alert" : undefined}
+                    className={`mb-1.5 font-sans text-[13px] font-semibold leading-5 ${guide === "size" ? "text-chocolate-light" : "text-espresso"}`}
+                  >
+                    {guide === "size"
+                      ? product.variantKind === "serving"
+                        ? "Lütfen boyut seçin"
+                        : "Lütfen bir seçenek seçin"
+                      : hasMixedOptions(product.variants)
+                        ? "Seçenekler"
+                        : VARIANT_TITLE[product.variantKind]}
+                  </p>
+                  <div
+                    role="group"
+                    aria-labelledby={`${uid}-size`}
+                    className={`grid gap-2 ${sizeColumns(product.variants)}`}
+                  >
+                    {product.variants.map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        aria-pressed={variantId === v.id}
+                        onClick={() => setVariantId(v.id)}
+                        className={`flex min-h-[44px] flex-wrap items-center justify-between gap-x-2 rounded-md border px-3 py-1.5 text-left transition-colors duration-150 ${
+                          variantId === v.id
+                            ? "border-burgundy bg-burgundy/[0.06] ring-1 ring-burgundy"
+                            : guide === "size"
+                              ? "border-burgundy/45 hover:border-burgundy"
+                              : "border-sand hover:border-burgundy/40"
+                        }`}
+                      >
+                        <span className="font-sans text-[13.5px] font-medium leading-5 text-espresso">{v.label}</span>
+                        <span className="font-sans text-[13.5px] font-semibold leading-5 text-burgundy">{tl(v.price)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 07 fulfillment — branch routing + availability engine */}
+              <ProductFulfillment
+                productId={product.id}
+                productSlug={product.slug}
+                variantId={variantId}
+                quantity={qty}
+                guide={guide === "size" ? null : guide}
+                onChange={handleFulfillmentChange}
+              />
+            </div>
           </div>
 
+          {/* 08 quantity, total, "Sepete Ekle" — one row, held in view on every screen */}
+          <PurchaseBar
+            qty={qty}
+            onQty={setQty}
+            total={total}
+            caption={selectedVariant?.label}
+            label={busy ? (editId ? "Kaydediliyor…" : "Ekleniyor…") : editId ? "Değişiklikleri Kaydet" : added ? "Sepete Eklendi ✓" : "Sepete Ekle"}
+            shortLabel={busy ? (editId ? "Kaydediliyor…" : "Ekleniyor…") : editId ? "Kaydet" : added ? "Eklendi ✓" : "Sepete Ekle"}
+            onPress={pressAdd}
+            busy={busy}
+            disabled={missing === "closed"}
+            error={addError}
+          />
+
           {/* 09–12: optional fields and product information, collapsed */}
-          <div className="mt-7 border-t border-sand-light">
+          <div className="min-w-0 border-t border-sand-light max-lg:mt-5 lg:mt-1 [&_:is(a,button,input,textarea)]:scroll-mb-28 [&_:is(a,button,input,textarea)]:scroll-mt-40">
             {product.extraOptions.length > 0 && (
               <Disclosure
                 title="Ek Seçenekler"
@@ -660,41 +659,15 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         </section>
       )}
 
-      {/* Mobile buy bar — slides in only while the main CTA is off screen */}
-      <div
-        data-sticky-cta
-        inert={!showBuyBar}
-        aria-hidden={!showBuyBar}
-        className={`fixed inset-x-0 bottom-0 z-30 border-t border-sand-light bg-cream-light/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none lg:hidden ${
-          showBuyBar ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-full opacity-0"
-        }`}
-      >
-        <div className="mx-auto flex max-w-xl items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-sans text-[12px] text-taupe">{selectedVariant?.label ?? product.name}</p>
-            <p className="font-sans text-[17px] font-semibold leading-tight text-burgundy">{tl(total)}</p>
-          </div>
-          <button
-            type="button"
-            onClick={cta.disabled ? goToOptions : handleAdd}
-            disabled={checking}
-            className="h-11 shrink-0 rounded-md bg-burgundy px-5 font-sans text-[14.5px] font-semibold text-cream-light transition-colors duration-150 hover:bg-chocolate-light disabled:opacity-60"
-          >
-            {cta.label}
-          </button>
-        </div>
-      </div>
     </Container>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <p className="mb-2 font-sans text-[13px] font-semibold text-espresso">{label}</p>
-      {children}
-    </div>
-  );
+/** The options side by side: one row where they fit (three weights), two columns otherwise; long names get a row each on phones. */
+function sizeColumns(variants: { label: string }[]): string {
+  if (variants.length === 1) return "grid-cols-1";
+  if (variants.length === 3) return variants.every((v) => v.label.length <= 8) ? "grid-cols-3" : "grid-cols-1 sm:grid-cols-3";
+  return "grid-cols-2";
 }
 
 /** Closed by default; the body slides open over ~220ms (grid-rows), the plus turns into a minus. */

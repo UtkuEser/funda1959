@@ -46,8 +46,12 @@ export function DeliveryCalendar({
     };
     window.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointer);
-    (panelRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-      panelRef.current?.querySelector<HTMLElement>("button:not([disabled])[data-day]"))?.focus();
+    const panel = panelRef.current;
+    // the page moves only as far as the calendar needs to be whole on screen
+    // (a plain focus() would put the focused day in the middle of the window)
+    (panel?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+      panel?.querySelector<HTMLElement>("button:not([disabled])[data-day]"))?.focus({ preventScroll: true });
+    if (panel && getComputedStyle(panel).position === "absolute") panel.scrollIntoView({ block: "nearest" });
     return () => {
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onPointer);
@@ -73,7 +77,7 @@ export function DeliveryCalendar({
         ref={panelRef}
         role="dialog"
         aria-label="Teslimat tarihi seçin"
-        className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-sand-light bg-cream-light px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 shadow-[0_-18px_48px_-20px_rgba(42,35,32,0.35)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[320px] sm:rounded-xl sm:px-4 sm:pb-4 sm:shadow-[0_18px_40px_-24px_rgba(42,35,32,0.45)]"
+        className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-sand-light bg-cream-light px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 shadow-[0_-18px_48px_-20px_rgba(42,35,32,0.35)] sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[320px] sm:scroll-mb-4 sm:scroll-mt-24 sm:rounded-xl sm:px-4 sm:pb-4 sm:shadow-[0_18px_40px_-24px_rgba(42,35,32,0.45)]"
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-sand sm:hidden" aria-hidden />
         <div className="flex items-center justify-between">

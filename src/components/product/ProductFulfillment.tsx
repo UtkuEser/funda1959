@@ -8,8 +8,7 @@ import { slotHasStarted } from "@/lib/delivery/slots";
 import { useNow } from "@/lib/time/use-now";
 import { AreasUnavailableNotice, NotServedNotice } from "@/components/delivery/AddressPicker";
 import { PickupStorePicker } from "@/components/delivery/PickupStorePicker";
-import { DeliveryPill } from "@/components/delivery/DeliveryPill";
-import { compactSlot, dateSlotText, deliverySummary, earliestLabel } from "@/lib/delivery/labels";
+import { compactSlot, dateSlotText } from "@/lib/delivery/labels";
 import { istanbulDateISO, addDaysISO, longDateTR, MONTHS_TR_SHORT, WEEKDAYS_TR_SHORT, weekdayOfISO } from "@/lib/time/istanbul";
 import { DeliveryCalendar } from "./DeliveryCalendar";
 
@@ -23,8 +22,13 @@ export type FulfillmentSelection = {
   slotId: string | null;
   slotLabel: string | null;
   deliveryFee: number;
-  /** earliest deliverable date at the branch — the top label uses it */
+  /** earliest deliverable date at the branch — the label beside the price uses it */
   earliestDate: string | null;
+  /**
+   * what is still open here, for "Sepete Ekle" to lead to: "wait" = the answer
+   * isn't in yet, "closed" = the branch has no bookable day (the box says why)
+   */
+  missing: "wait" | "day" | "slot" | "closed" | null;
 };
 
 const EMPTY: FulfillmentSelection = {
@@ -37,6 +41,7 @@ const EMPTY: FulfillmentSelection = {
   slotLabel: null,
   deliveryFee: 0,
   earliestDate: null,
+  missing: "wait",
 };
 
 const CARD_DAYS = 7;
@@ -46,12 +51,15 @@ export function ProductFulfillment({
   productSlug,
   variantId,
   quantity,
+  guide = null,
   onChange,
 }: {
   productId: string;
   productSlug: string;
   variantId: string | null;
   quantity: number;
+  /** "Sepete Ekle" was pressed with this choice still open: its label asks for it */
+  guide?: "store" | "day" | "slot" | null;
   onChange: (sel: FulfillmentSelection) => void;
 }) {
   const { context, isResolved, addressStatus, branch, setFulfillmentType, openSelector, chosenTime, chosenTimeExpired, rememberTime } =
@@ -73,6 +81,14 @@ export function ProductFulfillment({
   // Europe/Istanbul). The top label, date cards, calendar and slots all read it.
   const [availability, setAvailability] = useState<AvailabilityResult | null>(null);
   const [loading, setLoading] = useState(false);
+  // the address / store the answer on screen belongs to
+  const [answeredFor, setAnsweredFor] = useState<typeof context | null>(null);
+  // the quantity goes along with a check but never starts one: no answer depends on it
+  // (branches keep no stock counts), and "Sepete Ekle" checks again with it anyway
+  const quantityNow = useRef(quantity);
+  useEffect(() => {
+    quantityNow.current = quantity;
+  });
   useEffect(() => {
     if (!isResolved) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -85,12 +101,13 @@ export function ProductFulfillment({
       fetch("/api/availability", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "product", productId, productSlug, variantId, quantity, context, date: selectedDate ?? undefined }),
+        body: JSON.stringify({ kind: "product", productId, productSlug, variantId, quantity: quantityNow.current, context, date: selectedDate ?? undefined }),
         signal: ctrl.signal,
       })
         .then((r) => r.json())
         .then((data: AvailabilityResult) => {
           setAvailability(data);
+          setAnsweredFor(context);
           setLoading(false);
         })
         .catch(() => {});
@@ -99,7 +116,7 @@ export function ProductFulfillment({
       ctrl.abort();
       clearTimeout(id);
     };
-  }, [isResolved, productId, productSlug, variantId, quantity, context, selectedDate]);
+  }, [isResolved, productId, productSlug, variantId, context, selectedDate]);
 
   const [slotNotice, setSlotNotice] = useState<string | null>(null);
 
@@ -174,6 +191,21 @@ export function ProductFulfillment({
     setSlotNotice("Seçtiğiniz saat aralığı başladı; lütfen yeni bir saat seçin.");
   }, [chosenStarted]);
 
+  const missing: FulfillmentSelection["missing"] =
+    !availability || pendingSlot
+      ? "wait"
+      : !availability.earliestAvailableDate
+        ? "closed"
+        : !selectedDate
+          ? "day"
+          : !current
+            ? "wait"
+            : !chosenSlot
+              ? "slot"
+              : current.available && current.branchId
+                ? null
+                : "closed";
+
   // publish selection upward
   useEffect(() => {
     onChange(
@@ -188,6 +220,7 @@ export function ProductFulfillment({
             slotLabel: chosenSlot.label,
             deliveryFee: current.deliveryFee,
             earliestDate: availability.earliestAvailableDate,
+            missing,
           }
         : {
             ...EMPTY,
@@ -195,12 +228,24 @@ export function ProductFulfillment({
             branchName: availability?.branchName ?? null,
             deliveryType: context.fulfillmentType,
             earliestDate: isResolved ? (availability?.earliestAvailableDate ?? null) : null,
+            missing,
           },
     );
-  }, [availability, current, chosenSlot, context.fulfillmentType, isResolved, onChange]);
+  }, [availability, current, chosenSlot, missing, context.fulfillmentType, isResolved, onChange]);
+
+  // the day just picked opens its windows below: brought into view if the window's edge (or the
+  // purchase row held there) covers them. Never for a remembered day — the page doesn't move on its own
+  const slotsRef = useRef<HTMLDivElement>(null);
+  const justPicked = useRef(false);
+  useEffect(() => {
+    if (!justPicked.current) return;
+    justPicked.current = false;
+    slotsRef.current?.scrollIntoView({ block: "nearest" });
+  }, [selectedDate]);
 
   const pickDate = (iso: string) => {
     if (iso === selectedDate) return;
+    justPicked.current = true;
     setSelectedDate(iso);
     setSelectedSlotId(null);
     setPendingSlot(null);
@@ -209,40 +254,43 @@ export function ProductFulfillment({
 
   const cardDays = availability?.dates.slice(0, CARD_DAYS) ?? [];
   const selectedBeyondCards = Boolean(selectedDate && !cardDays.some((d) => d.date === selectedDate));
-  const topLabel = availability?.earliestAvailableDate ? earliestLabel(availability.earliestAvailableDate) : null;
   // the first bookable window, shown (never selected) until the customer picks a day
   const firstSlot = availability?.earliestAvailableSlot ?? null;
 
-  return (
-    <div className="rounded-lg border border-sand-light bg-cream-light p-4">
-      <p className="font-sans text-[13px] font-semibold text-espresso">Teslimat</p>
+  // another address or store was chosen: the windows on screen are the old branch's until its answer is in
+  const stale = loading && answeredFor !== context;
 
-      {/* fulfilment type */}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {(["delivery", "pickup"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            aria-pressed={context.fulfillmentType === t}
-            onClick={() => {
-              if (t === context.fulfillmentType) return;
-              setFulfillmentType(t);
-              setSelectedSlotId(null);
-              setPendingSlot(null);
-            }}
-            className={`rounded-md border px-3 py-2 font-sans text-[13px] font-medium transition-colors ${
-              context.fulfillmentType === t
-                ? "border-burgundy bg-burgundy/[0.05] text-burgundy"
-                : "border-sand text-warm-brown hover:border-burgundy/40"
-            }`}
-          >
-            {t === "delivery" ? "Adrese Teslim" : "Mağazadan Teslim"}
-          </button>
-        ))}
+  return (
+    <div className="rounded-lg border border-sand-light bg-cream-light p-3 sm:p-3.5">
+      {/* fulfilment type — the box's title shares the line (phones: the two buttons alone) */}
+      <div className="flex items-center gap-4">
+        <p className="shrink-0 font-sans text-[13px] font-semibold text-espresso max-sm:sr-only">Teslimat</p>
+        <div className="grid flex-1 grid-cols-2 gap-2">
+          {(["delivery", "pickup"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={context.fulfillmentType === t}
+              onClick={() => {
+                if (t === context.fulfillmentType) return;
+                setFulfillmentType(t);
+                setSelectedSlotId(null);
+                setPendingSlot(null);
+              }}
+              className={`h-10 rounded-md border px-2 font-sans text-[13px] font-medium transition-colors lg:h-9 ${
+                context.fulfillmentType === t
+                  ? "border-burgundy bg-burgundy/[0.05] text-burgundy"
+                  : "border-sand text-warm-brown hover:border-burgundy/40"
+              }`}
+            >
+              {t === "delivery" ? "Adrese Teslim" : "Mağazadan Teslim"}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* where: delivery -> the address (branch follows from it); pickup -> the store */}
-      <div className="mt-3">
+      <div className="mt-2" data-step="store">
         {context.fulfillmentType === "pickup" ? (
           <PickupStorePicker />
         ) : addressStatus === "none" ? (
@@ -256,24 +304,27 @@ export function ProductFulfillment({
           </button>
         ) : (
           <>
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[13px] text-warm-brown">
-              <span className="font-medium text-espresso">
-                {context.district}, {context.neighborhood}
-              </span>
-              {branch && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span>{branch.shortName} şubesinden hazırlanır</span>
-                </>
-              )}
+            {/* one line; a long neighbourhood name is cut, its full text on hover */}
+            <div className="flex items-center gap-3 font-sans text-[13px] leading-5 text-warm-brown">
+              <p className="min-w-0 flex-1 truncate leading-5" title={`${context.district}, ${context.neighborhood}`}>
+                <span className="font-medium text-espresso">
+                  {context.district}, {context.neighborhood}
+                </span>
+                {branch && (
+                  <>
+                    <span aria-hidden className="px-1.5">·</span>
+                    {branch.shortName} şubesi<span className="max-sm:hidden">nden hazırlanır</span>
+                  </>
+                )}
+              </p>
               <button
                 type="button"
                 onClick={() => openSelector()}
-                className="font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-2 hover:decoration-burgundy"
+                className="-my-2 shrink-0 py-2 font-semibold text-burgundy underline decoration-burgundy/30 underline-offset-2 hover:decoration-burgundy"
               >
                 Değiştir
               </button>
-            </p>
+            </div>
             {addressStatus === "unserved" && (
               <NotServedNotice
                 className="mt-1.5"
@@ -291,50 +342,52 @@ export function ProductFulfillment({
 
       {/* availability */}
       {!isResolved ? (
-        <p className="mt-3 font-sans text-[12.5px] leading-relaxed text-taupe">
+        <p
+          role="status"
+          className={`mt-2 font-sans text-[12.5px] leading-snug ${guide === "store" ? "font-semibold text-chocolate-light" : "text-warm-brown"}`}
+        >
           {context.fulfillmentType === "pickup"
             ? "Teslim alma gününü görmek için bir mağaza seçin."
             : "Teslimat gününü ve saatini görmek için adresinizi girin."}
         </p>
       ) : !availability ? (
-        <div aria-hidden className="mt-4 space-y-3">
-          <div className="h-6 w-40 animate-pulse rounded-full bg-sand-light" />
-          <div className="flex gap-2">
-            {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="h-[72px] w-16 animate-pulse rounded-lg bg-sand-light/70" />
+        // as tall as the days and the line under them, so nothing below moves when they arrive
+        <div aria-hidden className="mt-2.5">
+          <div className="h-5 w-32 animate-pulse rounded bg-sand-light" />
+          <div className="mt-1.5 flex gap-1.5 overflow-hidden">
+            {Array.from({ length: CARD_DAYS }, (_, i) => (
+              <div key={i} className="h-12 w-[58px] shrink-0 animate-pulse rounded-md bg-sand-light/70 sm:w-auto sm:flex-1" />
             ))}
           </div>
+          <div className="mt-2 h-5 w-4/5 animate-pulse rounded bg-sand-light/70" />
         </div>
       ) : availability.reason === "PRODUCT_DISABLED_AT_BRANCH" ? (
-        <div className="mt-3 rounded-md border border-sand bg-cream px-3 py-2.5">
+        <div className="mt-2.5 rounded-md border border-sand bg-cream px-3 py-2.5">
           <p className="font-sans text-[13px] font-medium text-warm-brown">{reasonMessage(availability.reason)}</p>
           <Link href="/hizli-siparis" className="mt-1 inline-flex font-sans text-[12.5px] font-semibold text-burgundy hover:text-chocolate-light">
             Bu bölgede uygun ürünleri gör →
           </Link>
         </div>
       ) : !availability.earliestAvailableDate ? (
-        <p className="mt-3 font-sans text-[13px] text-warm-brown">
+        <p className="mt-2.5 font-sans text-[13px] text-warm-brown">
           {isDeliveryFeeReason(availability.reason)
             ? reasonMessage(availability.reason)
             : "Önümüzdeki günlerde bu ürün için teslimat saati bulunmuyor. Lütfen şubemizle iletişime geçin."}
         </p>
       ) : (
         <>
-          {/* top label — same engine result as the cards, calendar and slots */}
-          {topLabel && <DeliveryPill label={topLabel} className="mt-3" />}
-
           {/* day cards + calendar trigger */}
-          <div className="relative mt-3">
+          <div className="relative mt-2.5" data-step="day">
             <div className="flex items-center justify-between gap-3">
-              <p id="delivery-day-label" className="font-sans text-[12px] font-semibold uppercase tracking-[0.08em] text-burgundy/60">
+              <StepLabel id="delivery-day-label" ask={guide === "day"} question="Lütfen teslimat gününü seçin">
                 Teslimat günü
-              </p>
+              </StepLabel>
               <button
                 type="button"
                 onClick={() => setCalendarOpen((v) => !v)}
                 aria-expanded={calendarOpen}
                 aria-haspopup="dialog"
-                className="inline-flex items-center gap-1.5 rounded-md border border-sand px-2.5 py-1.5 font-sans text-[12.5px] font-semibold text-burgundy transition-colors hover:border-burgundy/40"
+                className="-my-2 inline-flex shrink-0 items-center gap-1.5 py-2 font-sans text-[12.5px] font-semibold leading-5 text-burgundy transition-colors hover:text-chocolate-light"
               >
                 <svg aria-hidden className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M7 3v3M17 3v3M4 9h16M5 5.5h14a1 1 0 011 1V19a1 1 0 01-1 1H5a1 1 0 01-1-1V6.5a1 1 0 011-1z" />
@@ -346,7 +399,7 @@ export function ProductFulfillment({
             <div
               role="radiogroup"
               aria-labelledby="delivery-day-label"
-              className="-mx-1 mt-2 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="-mx-1 mt-1.5 flex gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {cardDays.map((d) => {
                 const on = d.date === selectedDate;
@@ -361,27 +414,35 @@ export function ProductFulfillment({
                     disabled={!d.available}
                     aria-label={`${longDateTR(d.date)}${rel ? `, ${rel.toLowerCase()}` : ""}${d.available ? "" : ", seçilemez"}`}
                     onClick={() => pickDate(d.date)}
-                    className={`flex min-h-[64px] w-[58px] shrink-0 flex-col sm:w-auto sm:min-w-[52px] sm:flex-1 items-center justify-center rounded-lg border px-1 py-1.5 font-sans transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 ${
+                    className={`flex h-12 w-[58px] shrink-0 flex-col items-center justify-center gap-1 rounded-md border px-1 font-sans transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 sm:w-auto sm:min-w-[52px] sm:flex-1 ${
                       on
                         ? "border-burgundy bg-burgundy text-cream-light"
                         : d.available
-                          ? "border-sand bg-cream-light text-espresso hover:border-burgundy/45"
+                          ? `${guide === "day" ? "border-burgundy/45" : "border-sand"} bg-cream-light text-espresso hover:border-burgundy/45`
                           : "cursor-not-allowed border-sand-light bg-cream-light/60 text-taupe/45"
                     }`}
                   >
-                    <span className={`text-[11px] font-medium uppercase tracking-[0.04em] ${on ? "text-cream-light/80" : ""}`}>
-                      {WEEKDAYS_TR_SHORT[weekdayOfISO(d.date)]}
+                    {/* "Bugün" / "Yarın" stand where the weekday does: two lines, not four */}
+                    <span
+                      className={`text-[11px] uppercase leading-none tracking-[0.03em] ${rel ? "font-semibold" : "font-medium"} ${
+                        on ? "text-cream-light/85" : rel && d.available ? "text-burgundy" : ""
+                      }`}
+                    >
+                      {rel || WEEKDAYS_TR_SHORT[weekdayOfISO(d.date)]}
                     </span>
-                    <span className="mt-0.5 text-[17px] font-semibold leading-none">{dd}</span>
-                    <span className={`mt-0.5 text-[11px] ${on ? "text-cream-light/80" : "text-taupe"}`}>{MONTHS_TR_SHORT[mm - 1]}</span>
-                    <span className={`mt-0.5 h-3.5 text-[10.5px] font-semibold ${on ? "text-cream-light" : "text-burgundy/75"}`}>{rel}</span>
+                    <span className="whitespace-nowrap text-[16px] font-semibold leading-none">
+                      {dd}
+                      <span className={`ml-[3px] text-[11px] font-medium ${on ? "text-cream-light/85" : d.available ? "text-warm-brown" : ""}`}>
+                        {MONTHS_TR_SHORT[mm - 1]}
+                      </span>
+                    </span>
                   </button>
                 );
               })}
             </div>
 
             {selectedBeyondCards && selectedDate && (
-              <p className="mt-2 inline-flex items-center gap-2 rounded-md border border-burgundy bg-burgundy/[0.05] px-2.5 py-1.5 font-sans text-[12.5px] font-semibold text-burgundy">
+              <p className="mt-1.5 font-sans text-[12.5px] font-semibold leading-5 text-burgundy">
                 Takvimden seçildi: {longDateTR(selectedDate)}
               </p>
             )}
@@ -397,80 +458,101 @@ export function ProductFulfillment({
             )}
           </div>
 
-          {/* one-hour slots */}
-          <div className="mt-3">
-            <p id="delivery-slot-label" className="font-sans text-[12px] font-semibold uppercase tracking-[0.08em] text-burgundy/60">
-              Teslimat saati
-            </p>
+          {/* one-hour slots — until a day is chosen, one line with the first bookable window */}
+          <div ref={slotsRef} className="mt-2 scroll-mb-24 scroll-mt-28" data-step="slot">
             {!selectedDate ? (
-              <p className="mt-2 font-sans text-[12.5px] leading-relaxed text-warm-brown">
+              <p className="font-sans text-[12.5px] leading-5 text-warm-brown">
                 {firstSlot && (
                   <>
                     İlk uygun zaman: <span className="font-semibold text-burgundy">{dateSlotText(firstSlot.date, firstSlot.label)}</span>.{" "}
                   </>
                 )}
-                Saatleri görmek için bir gün seçin.
+                Saatler için bir gün seçin.
               </p>
-            ) : !current || loading ? (
-              <div aria-hidden className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {Array.from({ length: 8 }, (_, i) => (
-                  <div key={i} className="h-10 animate-pulse rounded-md bg-sand-light/70" />
-                ))}
-              </div>
-            ) : liveSlots.length === 0 ? (
-              <p className="mt-2 font-sans text-[12.5px] text-taupe">{reasonMessage(current.reason)}</p>
             ) : (
-              <div role="radiogroup" aria-labelledby="delivery-slot-label" className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {liveSlots.map((s) => {
-                  const on = selectedSlotId === s.slotId && s.available;
-                  return (
-                    <button
-                      key={s.slotId}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      disabled={!s.available}
-                      title={s.available ? undefined : reasonMessage(s.reason)}
-                      onClick={() => {
-                        setSelectedSlotId(s.slotId);
-                        setSlotNotice(null);
-                        // remembered for the next product, quick order and the cards
-                        if (current) {
-                          rememberTime(current.requestedDate, s.label);
-                          appliedTime.current = `${context.fulfillmentType}|${current.branchId}|${current.requestedDate}|${s.label}`;
-                        }
-                      }}
-                      className={`h-10 rounded-md border px-1 font-sans text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 ${
-                        on
-                          ? "border-burgundy bg-burgundy text-cream-light"
-                          : s.available
-                            ? "border-sand bg-cream-light text-espresso hover:border-burgundy/45"
-                            : "cursor-not-allowed border-sand-light text-taupe/45"
-                      }`}
-                    >
-                      {compactSlot(s.label)}
-                    </button>
-                  );
-                })}
-              </div>
+              <>
+                {/* the chosen day and window share the label's line, so choosing one moves nothing */}
+                <div className="flex flex-wrap items-center justify-between gap-x-3">
+                  <StepLabel id="delivery-slot-label" ask={guide === "slot"} question="Lütfen teslimat saatini seçin">
+                    Teslimat saati
+                  </StepLabel>
+                  <p className="font-sans text-[12.5px] font-semibold leading-5 text-burgundy" aria-live="polite">
+                    {current && chosenSlot ? dateSlotText(current.requestedDate, chosenSlot.label) : ""}
+                  </p>
+                </div>
+                {/* its own width decides the columns: 3 on phones, 4, then 6 (all twelve windows in two rows) */}
+                <div className="@container mt-1.5">
+                  {!current || stale ? (
+                    <div aria-hidden className={SLOT_GRID}>
+                      {Array.from({ length: 12 }, (_, i) => (
+                        <div key={i} className="h-10 animate-pulse rounded-md bg-sand-light/70 lg:h-9" />
+                      ))}
+                    </div>
+                  ) : liveSlots.length === 0 ? (
+                    <p className="font-sans text-[12.5px] text-warm-brown">{reasonMessage(current.reason)}</p>
+                  ) : (
+                    <div role="radiogroup" aria-labelledby="delivery-slot-label" className={SLOT_GRID}>
+                      {liveSlots.map((s) => {
+                        const on = selectedSlotId === s.slotId && s.available;
+                        return (
+                          <button
+                            key={s.slotId}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            disabled={!s.available}
+                            title={s.available ? undefined : reasonMessage(s.reason)}
+                            onClick={() => {
+                              setSelectedSlotId(s.slotId);
+                              setSlotNotice(null);
+                              // remembered for the next product, quick order and the cards
+                              if (current) {
+                                rememberTime(current.requestedDate, s.label);
+                                appliedTime.current = `${context.fulfillmentType}|${current.branchId}|${current.requestedDate}|${s.label}`;
+                              }
+                            }}
+                            className={`h-10 whitespace-nowrap rounded-md border px-0.5 font-sans text-[12.5px] font-medium tabular-nums tracking-[-0.01em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/40 lg:h-9 ${
+                              on
+                                ? "border-burgundy bg-burgundy text-cream-light"
+                                : s.available
+                                  ? `${guide === "slot" ? "border-burgundy/45" : "border-sand"} bg-cream-light text-espresso hover:border-burgundy/45`
+                                  : "cursor-not-allowed border-sand-light text-taupe/45"
+                            }`}
+                          >
+                            {compactSlot(s.label)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </>
             )}
             {slotNotice && !chosenSlot && (
-              <p className="mt-2 font-sans text-[12.5px] text-chocolate-light" aria-live="polite">
+              <p className="mt-1.5 font-sans text-[12.5px] leading-snug text-chocolate-light" aria-live="polite">
                 {slotNotice}
               </p>
             )}
           </div>
 
-          {/* summary */}
-          {current && chosenSlot && (
-            <p className="mt-3 rounded-md bg-cream px-3 py-2 font-sans text-[13.5px] font-semibold text-burgundy" aria-live="polite">
-              {deliverySummary(current.requestedDate, chosenSlot.label)}
-            </p>
-          )}
-
           {/* the delivery fee is shown from the cart on, not on the product page */}
         </>
       )}
     </div>
+  );
+}
+
+const SLOT_GRID = "grid grid-cols-3 gap-1.5 @min-[380px]:grid-cols-4 @min-[530px]:grid-cols-6";
+
+/** A choice's label; asked for by "Sepete Ekle", it turns into the request itself — in the same line. */
+function StepLabel({ id, ask, question, children }: { id: string; ask: boolean; question: string; children: string }) {
+  return (
+    <p
+      id={id}
+      role={ask ? "alert" : undefined}
+      className={`font-sans text-[12px] font-semibold leading-5 ${ask ? "text-chocolate-light" : "uppercase tracking-[0.08em] text-burgundy/65"}`}
+    >
+      {ask ? question : children}
+    </p>
   );
 }
