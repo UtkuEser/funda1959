@@ -2,14 +2,8 @@ import Link from "next/link";
 import Image from "next/image";
 import type { CampaignPage } from "@/lib/campaigns/pages";
 import type { CatalogProduct } from "@/lib/data";
-import {
-  WORLD_COUNTRIES,
-  WORLD_COUNTRY_ORDER,
-  WORLD_GROUP_LABEL,
-  worldFlavourOf,
-  type WorldCountry,
-  type WorldFlavourGroup,
-} from "@/lib/catalog/world-flavours";
+import { MAIN_CATEGORIES, subCategory } from "@/lib/catalog/taxonomy";
+import { WORLD_COUNTRIES, WORLD_COUNTRY_ORDER, worldInfoOf } from "@/lib/catalog/world-flavours";
 import { Container } from "@/components/shared/Container";
 import { ProductCardGrid } from "@/components/catalog/ProductCardGrid";
 import { CountryFlag } from "@/components/catalog/CountryFlag";
@@ -19,8 +13,8 @@ import { PRODUCT_PLACEHOLDER_IMAGE, isPhotoSrc } from "@/lib/product-images";
  * One campaign's page (/kampanyalar/<slug>): the visual (4:5, shown whole),
  * title, a short lead, the campaign's details and conditions, its products
  * and a way to shop. Dünya Lezzetleri adds its countries and, for each
- * product, the flag and a line (lib/catalog/world-flavours) — every product
- * opens its own product page.
+ * product, the flag and a line (stored with the product's badge) — every
+ * product opens its own product page.
  */
 
 function Arrow() {
@@ -158,11 +152,7 @@ export function CampaignDetail({
 
 /** The countries the shown products come from, each with its flag and line. */
 function WorldCountries({ products }: { products: CatalogProduct[] }) {
-  const present = new Set<WorldCountry>();
-  for (const p of products) {
-    const w = worldFlavourOf(p.id);
-    if (w) present.add(w.country);
-  }
+  const present = new Set(products.map((p) => worldInfoOf(p)?.country));
   const countries = WORLD_COUNTRY_ORDER.filter((c) => present.has(c));
   if (countries.length === 0) return null;
   return (
@@ -192,31 +182,21 @@ function WorldCountries({ products }: { products: CatalogProduct[] }) {
   );
 }
 
-/** The collection by group (Pastalar, Kuru Pastalar): photo, flag + country, name, line — each opens its product page. */
+/** The collection by main category (Pastalar, Kuru Pastalar): photo, flag + country, name, line — each opens its product page. */
 function WorldProducts({ products }: { products: CatalogProduct[] }) {
-  const groups: { group: WorldFlavourGroup | "other"; items: CatalogProduct[] }[] = [];
-  const by = new Map<string, CatalogProduct[]>();
-  for (const p of products) {
-    const g = worldFlavourOf(p.id)?.group ?? "other";
-    if (!by.has(g)) by.set(g, []);
-    by.get(g)!.push(p);
-  }
-  for (const g of ["pasta", "kuru-pasta", "other"] as const) {
-    const items = by.get(g);
-    if (items?.length) groups.push({ group: g, items });
-  }
+  const groups = MAIN_CATEGORIES.map((m) => ({
+    id: m.id,
+    label: m.label,
+    items: products.filter((p) => subCategory(p.categorySlug)?.mainId === m.id),
+  })).filter((g) => g.items.length > 0);
   return (
     <div className="space-y-12">
-      {groups.map(({ group, items }) => (
-        <div key={group}>
-          {groups.length > 1 && (
-            <h3 className="mb-5 font-serif text-[21px] font-semibold text-espresso">
-              {group === "other" ? "Diğer Lezzetler" : WORLD_GROUP_LABEL[group]}
-            </h3>
-          )}
+      {groups.map(({ id, label, items }) => (
+        <div key={id}>
+          {groups.length > 1 && <h3 className="mb-5 font-serif text-[21px] font-semibold text-espresso">{label}</h3>}
           <ul className="grid grid-cols-2 gap-x-5 gap-y-9 lg:grid-cols-4">
             {items.map((p) => {
-              const w = worldFlavourOf(p.id);
+              const w = worldInfoOf(p);
               const src = p.image && isPhotoSrc(p.image) ? p.image : PRODUCT_PLACEHOLDER_IMAGE;
               return (
                 <li key={p.id}>
@@ -230,16 +210,16 @@ function WorldProducts({ products }: { products: CatalogProduct[] }) {
                         className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                       />
                     </div>
-                    {w && (
+                    {w?.country && (
                       <p className="mt-3 flex items-center gap-2 font-sans text-[12px] font-semibold uppercase tracking-[0.1em] text-burgundy/70">
                         <CountryFlag country={w.country} className="h-[12px] w-[18px]" />
-                        {w.countryName}
+                        {WORLD_COUNTRIES[w.country].name}
                       </p>
                     )}
                     <p className="mt-1.5 font-serif text-[18px] font-semibold leading-snug text-espresso group-hover:text-burgundy group-focus-visible:underline">
                       {p.name}
                     </p>
-                    {w && <p className="mt-1 font-sans text-[13.5px] leading-relaxed text-warm-brown">{w.note}</p>}
+                    {w?.note && <p className="mt-1 font-sans text-[13.5px] leading-relaxed text-warm-brown">{w.note}</p>}
                     <span className="mt-2 inline-flex items-center gap-1 font-sans text-[13px] font-semibold text-burgundy">
                       Ürünü İncele <span aria-hidden className="transition-transform duration-200 group-hover:translate-x-0.5">→</span>
                     </span>

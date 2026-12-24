@@ -11,16 +11,18 @@ import {
   type AllergenInfo,
   type LactoseInfo,
 } from "@/lib/catalog/allergens";
-import { sortMarks, TAG_LIMITS, type ProductTag, type TagMark } from "@/lib/catalog/tags";
+import { TAG_LIMITS, type ProductTag, type TagMark } from "@/lib/catalog/tags";
+import type { WorldCountry } from "@/lib/catalog/world-flavours";
 import { ProductAllergenSection } from "@/components/product/ProductAllergenSection";
 import { ProductLabel } from "@/components/catalog/ProductGridCard";
 import { MarkIcon, ProductMarks } from "@/components/catalog/ProductMarks";
 import { AllergenIcon } from "@/components/product/AllergenIcon";
 
 /**
- * İçindekiler, alerjenler, ürün kodu ve "Ürün Etiketleri" (migration 0018;
- * several per product from 0023 on) —
- * Merkez only. Saved on its own (PUT /api/admin/products/details) with its own
+ * İçindekiler, alerjenler, ürün kodu ve yazı etiketleri (migration 0018;
+ * several per product from 0023 on) — Merkez only. The three badges have
+ * their own panel (ProductBadges) and are not touched by this save.
+ * Saved on its own (PUT /api/admin/products/details) with its own
  * version, so it never touches the product's other fields, prices or stock.
  * Nothing is guessed from the ingredients: only what is ticked here is shown
  * on the product page, and "not entered" is never shown as allergen-free.
@@ -76,6 +78,8 @@ export function ProductExtrasEditor({
   productName,
   description = "",
   imageUrl = null,
+  marks = [],
+  country = null,
   canSave,
 }: {
   /** null: the product isn't saved yet — the fields can be filled, saving waits */
@@ -83,12 +87,16 @@ export function ProductExtrasEditor({
   productName: string;
   description?: string;
   imageUrl?: string | null;
+  /** the badges chosen in "Ürün Rozetleri", for the preview */
+  marks?: readonly TagMark[];
+  country?: WorldCountry | null;
   canSave: boolean;
 }) {
   const [load, setLoad] = useState<"idle" | "loading" | "ready" | "not-ready" | "failed">(productId ? "loading" : "idle");
   const [version, setVersion] = useState(0);
   const [tags, setTags] = useState<ProductTag[]>([]);
-  const [tagIds, setTagIds] = useState<string[]>([]);
+  /** the product's text labels; its badges are not listed here */
+  const [labelIds, setLabelIds] = useState<string[]>([]);
   // several labels per product (0023); before it one at most
   const [multi, setMulti] = useState(true);
   const [productCode, setProductCode] = useState("");
@@ -105,9 +113,9 @@ export function ProductExtrasEditor({
   const [dirty, setDirty] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
 
-  const apply = (e: Extras) => {
+  const apply = (e: Extras, all: ProductTag[]) => {
     setVersion(e.version);
-    setTagIds(e.tagIds ?? []);
+    setLabelIds((e.tagIds ?? []).filter((id) => !all.find((t) => t.id === id)?.mark));
     setProductCode(e.productCode ?? "");
     setIngredients(e.ingredients ?? "");
     setDeclared(e.allergens.status === "declared");
@@ -135,9 +143,10 @@ export function ProductExtrasEditor({
           setLoad("not-ready");
           return;
         }
-        setTags((data.tags as ProductTag[]) ?? []);
+        const all = (data.tags as ProductTag[]) ?? [];
+        setTags(all);
         if (typeof data.multi === "boolean") setMulti(data.multi);
-        if (data.extras) apply(data.extras as Extras);
+        if (data.extras) apply(data.extras as Extras, all);
         setLoad(productId ? "ready" : "idle");
       })
       .catch(() => {
@@ -171,15 +180,12 @@ export function ProductExtrasEditor({
       : { status: "unknown", contains: [], mayContain: [], nutsContain: [], nutsMayContain: [], lactose: null, warning: warning.trim() || null };
   }, [declared, levels, nutLevels, lactose, warning]);
 
-  // the icon labels first (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar), then the others in their order
-  const markOrder = (t: ProductTag) => (t.mark ? ["chef", "world", "bestseller"].indexOf(t.mark) : 9);
-  const shownTags = tags.filter((t) => t.active || tagIds.includes(t.id)).sort((a, b) => markOrder(a) - markOrder(b) || a.sortOrder - b.sortOrder);
-  const chosen = tags.filter((t) => tagIds.includes(t.id) && t.active).sort((a, b) => a.sortOrder - b.sortOrder);
-  const previewMarks: TagMark[] = sortMarks(chosen.flatMap((t) => (t.mark ? [t.mark] : [])));
-  const previewLabel = chosen.find((t) => !t.mark)?.name ?? null;
-  const toggleTag = (id: string) => {
+  const labels = tags.filter((t) => !t.mark).sort((a, b) => a.sortOrder - b.sortOrder);
+  const shownLabels = labels.filter((t) => t.active || labelIds.includes(t.id));
+  const previewLabel = labels.find((t) => t.active && labelIds.includes(t.id))?.name ?? null;
+  const toggleLabel = (id: string) => {
     touch();
-    setTagIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : multi ? [...cur, id] : [id]));
+    setLabelIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : multi ? [...cur, id] : [id]));
   };
   const disabled = !canSave || load === "not-ready";
   const savable = !disabled && productId !== null && load === "ready";
@@ -197,7 +203,7 @@ export function ProductExtrasEditor({
         body: JSON.stringify({
           productId,
           expectedVersion: version,
-          tagIds,
+          labelIds,
           details: {
             productCode: productCode.trim() || null,
             ingredients: ingredients.trim() || null,
@@ -211,7 +217,7 @@ export function ProductExtrasEditor({
         setError((data?.error as string) ?? "Kaydedilemedi. Lütfen tekrar deneyin.");
         return;
       }
-      apply(data.extras as Extras);
+      apply(data.extras as Extras, tags);
       setDone("Alerjen ve etiket bilgileri kaydedildi.");
     } catch {
       setError("Bağlantı kurulamadı; kaydedilmedi. Lütfen tekrar deneyin.");
@@ -262,11 +268,11 @@ export function ProductExtrasEditor({
 
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
             <div>
-              <p id="px-tags" className={labelClass}>Ürün Etiketleri</p>
+              <p id="px-tags" className={labelClass}>Diğer etiketler</p>
               <div role="group" aria-labelledby="px-tags" className="flex flex-wrap gap-2">
-                {shownTags.length === 0 && <span className="text-[12.5px] text-neutral-500">Etiket yok.</span>}
-                {shownTags.map((t) => {
-                  const on = tagIds.includes(t.id);
+                {shownLabels.length === 0 && <span className="text-[12.5px] text-neutral-500">Etiket yok.</span>}
+                {shownLabels.map((t) => {
+                  const on = labelIds.includes(t.id);
                   return (
                     <label
                       key={t.id}
@@ -274,7 +280,7 @@ export function ProductExtrasEditor({
                         on ? "border-[#6E2230] bg-[#6E2230]/[0.06] text-[#6E2230]" : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400"
                       } ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
                     >
-                      <input type="checkbox" className="sr-only" checked={on} disabled={disabled} onChange={() => toggleTag(t.id)} />
+                      <input type="checkbox" className="sr-only" checked={on} disabled={disabled} onChange={() => toggleLabel(t.id)} />
                       <span
                         aria-hidden
                         className={`flex h-3.5 w-3.5 items-center justify-center rounded-[3px] border ${on ? "border-[#6E2230] bg-[#6E2230] text-white" : "border-neutral-400 bg-white"}`}
@@ -285,7 +291,6 @@ export function ProductExtrasEditor({
                           </svg>
                         )}
                       </span>
-                      {t.mark && <MarkIcon mark={t.mark} className="h-[17px] w-[17px] text-[#6E2230]" />}
                       {t.name}
                       {!t.active && <span className="text-[11px] font-normal text-neutral-500">(pasif — sitede görünmez)</span>}
                     </label>
@@ -293,8 +298,8 @@ export function ProductExtrasEditor({
                 })}
               </div>
               <p className={hintClass}>
-                Kategoriden bağımsızdır. Şefin Seçimi, Dünya Lezzetleri ve Çok Satanlar ürün görselinin sol üstünde simge olarak, diğer
-                etiketler yazı olarak görünür.{" "}
+                Kategoriden bağımsızdır; ürün görselinin üstünde küçük bir yazı olarak görünür. Dünya Lezzetleri, Çok Satanlar ve Şefin İmza
+                Lezzeti yukarıdaki “Ürün Rozetleri” bölümünden verilir.{" "}
                 {multi ? "Bir üründe birden fazla etiket olabilir. " : "Bu veritabanında şimdilik bir ürüne tek etiket verilebilir (migration 0023 bekleniyor). "}
                 <button type="button" className="font-semibold text-neutral-700 underline underline-offset-2" onClick={() => setManageOpen((v) => !v)}>
                   {manageOpen ? "Etiket yönetimini kapat" : "Etiketleri yönet"}
@@ -329,7 +334,7 @@ export function ProductExtrasEditor({
               disabled={disabled}
               onTags={(next) => {
                 setTags(next);
-                setTagIds((cur) => cur.filter((id) => next.some((t) => t.id === id)));
+                setLabelIds((cur) => cur.filter((id) => next.some((t) => t.id === id)));
               }}
             />
           )}
@@ -491,7 +496,7 @@ export function ProductExtrasEditor({
               ) : (
                 <div className="flex h-full items-center justify-center text-[12px] text-taupe">Kart görseli</div>
               )}
-              <ProductMarks marks={previewMarks} className="absolute left-2.5 top-2.5" />
+              <ProductMarks marks={marks} country={country} className="absolute left-2.5 top-2.5" />
               {previewLabel && <ProductLabel label={previewLabel} />}
             </div>
             {previewLabel && (
@@ -506,7 +511,7 @@ export function ProductExtrasEditor({
   );
 }
 
-/** Create, rename, (de)activate and delete labels. Deleting a label never deletes a product. */
+/** Create, rename, (de)activate and delete labels; the three badges can only be switched on or off. Deleting a label never deletes a product. */
 function TagManager({ tags, disabled, onTags }: { tags: ProductTag[]; disabled: boolean; onTags: (t: ProductTag[]) => void }) {
   const [newName, setNewName] = useState("");
   const [edit, setEdit] = useState<Record<string, string>>({});
@@ -553,9 +558,11 @@ function TagManager({ tags, disabled, onTags }: { tags: ProductTag[]; disabled: 
                 />
               ) : (
                 <span className="min-w-0 flex-1 text-[13px] text-neutral-900">
+                  {t.mark && <MarkIcon mark={t.mark} className="mr-1.5 inline h-4 w-4 align-[-3px] text-[#6E2230]" />}
                   {t.name}{" "}
                   <span className="text-[11.5px] text-neutral-500">
-                    · {t.productCount} ürün{t.active ? "" : " · pasif"}
+                    · {t.mark && "rozet · "}
+                    {t.productCount} ürün{t.active ? "" : " · pasif"}
                   </span>
                 </span>
               )}
@@ -579,9 +586,11 @@ function TagManager({ tags, disabled, onTags }: { tags: ProductTag[]; disabled: 
                 </>
               ) : (
                 <>
-                  <button type="button" className={smallButton} disabled={disabled || busy !== null} onClick={() => setEdit((cur) => ({ ...cur, [t.id]: t.name }))}>
-                    Düzenle
-                  </button>
+                  {!t.mark && (
+                    <button type="button" className={smallButton} disabled={disabled || busy !== null} onClick={() => setEdit((cur) => ({ ...cur, [t.id]: t.name }))}>
+                      Düzenle
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={smallButton}
@@ -594,18 +603,20 @@ function TagManager({ tags, disabled, onTags }: { tags: ProductTag[]; disabled: 
                   >
                     {t.active ? "Pasifleştir" : "Etkinleştir"}
                   </button>
-                  <button
-                    type="button"
-                    className={smallButton}
-                    disabled={disabled || busy !== null}
-                    onClick={() => {
-                      const warn = t.productCount > 0 ? ` ${t.productCount} üründen kaldırılacak; ürünler silinmez.` : "";
-                      if (!window.confirm(`“${t.name}” etiketi silinsin mi?${warn}`)) return;
-                      void call(t.id, "DELETE", { id: t.id }, (d) => `Etiket silindi${Number(d.removedFromProducts) > 0 ? `; ${d.removedFromProducts} üründen kaldırıldı` : ""}. Ürünler silinmedi.`);
-                    }}
-                  >
-                    Sil
-                  </button>
+                  {!t.mark && (
+                    <button
+                      type="button"
+                      className={smallButton}
+                      disabled={disabled || busy !== null}
+                      onClick={() => {
+                        const warn = t.productCount > 0 ? ` ${t.productCount} üründen kaldırılacak; ürünler silinmez.` : "";
+                        if (!window.confirm(`“${t.name}” etiketi silinsin mi?${warn}`)) return;
+                        void call(t.id, "DELETE", { id: t.id }, (d) => `Etiket silindi${Number(d.removedFromProducts) > 0 ? `; ${d.removedFromProducts} üründen kaldırıldı` : ""}. Ürünler silinmedi.`);
+                      }}
+                    >
+                      Sil
+                    </button>
+                  )}
                 </>
               )}
             </li>
@@ -633,7 +644,10 @@ function TagManager({ tags, disabled, onTags }: { tags: ProductTag[]; disabled: 
         </button>
       </form>
       {message && <p role="status" className="mt-2 text-[12px] font-medium text-neutral-800">{message}</p>}
-      <p className="mt-2 text-[11.5px] text-neutral-400">Etiketi yalnızca Merkez yönetir. Silmek ürünü silmez; yalnızca etiketi kaldırır.</p>
+      <p className="mt-2 text-[11.5px] text-neutral-400">
+        Etiketi yalnızca Merkez yönetir. Silmek ürünü silmez; yalnızca etiketi kaldırır. Üç rozet silinemez; pasifleştirilen rozet ürünlerde kayıtlı
+        kalır ama sitede görünmez.
+      </p>
     </div>
   );
 }

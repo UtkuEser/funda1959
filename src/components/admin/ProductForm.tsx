@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { Badge, Panel } from "./ui";
-import { ProductExtrasEditor } from "./ProductExtrasEditor";
+import { ProductLabels } from "./ProductLabels";
 import { IMAGE_RULES, PRODUCT_LIMITS, imageProblem, type FieldErrors } from "@/lib/catalog/rules";
 import type { AdminProduct, BranchId, ProductStatus } from "@/lib/catalog/types";
 import { productCategoryId } from "@/lib/catalog/taxonomy";
@@ -125,6 +125,7 @@ export function ProductForm({
   const [allergens, setAllergens] = useState(initial?.allergens ?? "");
   const [cakeMessage, setCakeMessage] = useState(initial?.cakeMessage ?? false);
   const [isNew, setIsNew] = useState(initial?.isNew ?? false);
+  // the older "Çok Satan" flag: only kept as it is — the badge is managed in "Ürün Rozetleri", which also clears it
   const [isBestSeller, setIsBestSeller] = useState(initial?.isBestSeller ?? false);
   const [isGift, setIsGift] = useState(initial?.isGift ?? false);
   const [photo, setPhoto] = useState<Photo | null>(() => initialPhoto(initial));
@@ -549,9 +550,6 @@ export function ProductForm({
                 {(
                   [
                     ["Yeni", isNew, setIsNew],
-                    // Çok Satanlar is now a product label (Ürün Etiketleri below); the old flag is shown only
-                    // on a product that still has it, so it can be taken off
-                    ...(initial?.isBestSeller ? ([["Çok Satan (eski işaret)", isBestSeller, setIsBestSeller]] as const) : []),
                     ["Hediyelik", isGift, setIsGift],
                   ] as const
                 ).map(([label, value, set]) => (
@@ -719,12 +717,18 @@ export function ProductForm({
         </Panel>
       </div>
     </div>
-    <ProductExtrasEditor
+    <ProductLabels
       productId={saved?.id ?? null}
       productName={name}
       description={shortDescription}
       imageUrl={photo?.previewUrl ?? null}
       canSave={canSave}
+      onBadgesSaved={(after, before) => {
+        // "Çok Satanlar" switched off also clears the older flag on the product, which gives it a new version:
+        // this form goes on from there — unless somebody else changed the product meanwhile (then its save is refused)
+        if (!after.bestseller) setIsBestSeller(false);
+        setSaved((s) => (s && after.productVersion !== null && before.productVersion === s.version ? { ...s, version: after.productVersion } : s));
+      }}
     />
     </div>
   );

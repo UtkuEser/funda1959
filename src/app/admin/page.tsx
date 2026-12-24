@@ -12,7 +12,9 @@ import { areaAssignments, areasState } from "@/lib/delivery/zones";
 import { adminAreaRecords, areaStoreStatus, refreshDeliveryAreas } from "@/lib/delivery/areas-server";
 import { DeliveryAreaTable } from "@/components/admin/DeliveryAreaTable";
 import { refreshDeliveryFees } from "@/lib/delivery/fees-server";
-import { catalogProducts, catalogWithHidden, categories as catalogCategoriesData, hiddenProductIds, productSizes, SIZE_OPTIONS, variantKindFor } from "@/lib/data";
+import { catalogProducts, catalogWithHidden, categories as catalogCategoriesData, hiddenProductIds, productSizes, SIZE_OPTIONS, storefrontExtras, variantKindFor } from "@/lib/data";
+import { sortMarks } from "@/lib/catalog/tags";
+import { worldCountryFor } from "@/lib/catalog/world-flavours";
 import { refreshCatalog } from "@/lib/catalog/server";
 import { mainCategory, productCategoryId, subCategory } from "@/lib/catalog/taxonomy";
 import { gramsOf, isStoredPriceKey } from "@/lib/catalog/weight";
@@ -22,7 +24,7 @@ import { ProductNotReadyError, ProductStoreUnavailableError } from "@/lib/catalo
 import { readHiddenProducts } from "@/lib/catalog/visibility";
 import { BRANCH_IDS, type AdminProduct } from "@/lib/catalog/types";
 import { ProductForm, type ProductFormCategory } from "@/components/admin/ProductForm";
-import { ProductExtrasEditor } from "@/components/admin/ProductExtrasEditor";
+import { ProductLabels } from "@/components/admin/ProductLabels";
 import { ProductImport } from "@/components/admin/ProductImport";
 import {
   catalogPriceSuffix,
@@ -939,6 +941,8 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
       productId: p.id,
       name: p.name,
       category: p.categoryName,
+      marks: p.marks ?? [],
+      country: worldCountryFor(p),
       unit: sizes.length > 0 ? "" : catalogPriceSuffix(p),
       prices:
         sizes.length > 0
@@ -958,6 +962,8 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
     };
   });
   // panel products not on the site (drafts, unpublished): listed with their form's prices
+  // (their badges come with the same catalog read)
+  const extras = storefrontExtras();
   const listedIds = new Set(listed.map((p) => p.id));
   for (const a of panelRead.list) {
     if (listedIds.has(a.id)) continue;
@@ -968,6 +974,8 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
       productId: a.id,
       name: a.name,
       category: catalogCategoriesData.find((c) => c.slug === categoryId)?.name ?? "Kategori seçilmedi",
+      marks: sortMarks([...(extras[a.id]?.marks ?? []), ...(a.isBestSeller ? (["bestseller"] as const) : [])]),
+      country: worldCountryFor(extras[a.id] ?? {}),
       unit: "",
       prices: a.sizes.map((s) => ({
         variantKey: s.key,
@@ -1100,7 +1108,7 @@ async function ProductNewSection({ scope }: { scope: AdminScope }) {
  * field. Merkez only, test data only. The 18 code products are not edited here.
  */
 async function ProductEditSection({ scope, id }: { scope: AdminScope; id: string | undefined }) {
-  // one of the 18 products in the code: only its ingredients, allergens and label are edited here (0018)
+  // one of the products in the code: only its badges, ingredients, allergens and labels are edited here (0018)
   const codeProduct = id ? catalogProducts.find((p) => p.id === id) : undefined;
   if (codeProduct) {
     const open = isProductManagementOpen();
@@ -1108,7 +1116,7 @@ async function ProductEditSection({ scope, id }: { scope: AdminScope; id: string
       <>
         <BackToProducts />
         <PageIntro>
-          {codeProduct.name} · {codeProduct.categoryName}. Bu üründe yalnızca içindekiler, alerjen bilgileri, ürün kodu ve ürün etiketi
+          {codeProduct.name} · {codeProduct.categoryName}. Bu üründe yalnızca rozetler, içindekiler, alerjen bilgileri, ürün kodu ve etiketler
           düzenlenir; adı, fiyatı, görseli ve stoğu değişmez.
         </PageIntro>
         {!open && (
@@ -1116,13 +1124,15 @@ async function ProductEditSection({ scope, id }: { scope: AdminScope; id: string
             {PRODUCTS_CLOSED}
           </p>
         )}
-        <ProductExtrasEditor
-          productId={codeProduct.id}
-          productName={codeProduct.name}
-          description={codeProduct.shortDescription}
-          imageUrl={codeProduct.image?.startsWith("/") ? codeProduct.image : null}
-          canSave={open}
-        />
+        <div className="space-y-5">
+          <ProductLabels
+            productId={codeProduct.id}
+            productName={codeProduct.name}
+            description={codeProduct.shortDescription}
+            imageUrl={codeProduct.image?.startsWith("/") ? codeProduct.image : null}
+            canSave={open}
+          />
+        </div>
       </>
     );
   }

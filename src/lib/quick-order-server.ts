@@ -122,6 +122,7 @@ function rowProduct(p: CatalogProduct): CatalogProduct {
     ...(p.cardUnit ? { cardUnit: p.cardUnit } : {}),
     ...(p.customizable ? { customizable: true } : {}),
     ...(p.marks?.length ? { marks: p.marks } : {}),
+    ...(p.world ? { world: { ...p.world, note: null } } : {}),
   };
 }
 

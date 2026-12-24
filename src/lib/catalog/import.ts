@@ -284,7 +284,7 @@ function columns(): Column[] {
       key: "tag",
       header: "Ürün Etiketi",
       required: "Hayır",
-      help: "Paneldeki etiketler (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar …), birden fazlaysa virgülle ayrılır; ya da “Etiketsiz”. Hücre ürünün tüm etiketlerini yazar. Yeni etiket Excel’den oluşturulmaz.",
+      help: "Paneldeki etiketler (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar …), birden fazlaysa virgülle ayrılır; ya da “Etiketsiz”. Hücre ürünün tüm etiketlerini yazar. Yeni etiket Excel’den oluşturulmaz. Dünya Lezzetleri ülkesiyle birlikte verildiği için ürüne yalnızca panelden (Düzenle → Ürün Rozetleri) eklenir.",
       width: 20,
       aliases: ["Etiket"],
     },
@@ -1034,6 +1034,11 @@ function planExtras(
     }
     if (tagIds.length > 1 && !ctx.multiTags) {
       errors.push("Bir ürüne birden fazla etiket için veritabanı güncellemesi (migration 0023) gerekiyor; şimdilik tek etiket yazın.");
+      tagOk = false;
+    }
+    const world = ctx.tags.find((t) => t.mark === "world");
+    if (world && tagIds.includes(world.id) && !current.tagIds.includes(world.id)) {
+      errors.push(`“${world.name}” rozeti ülkesiyle birlikte verilir; ürünün Düzenle ekranındaki “Ürün Rozetleri” bölümünden ekleyin.`);
       tagOk = false;
     }
     const same = tagIds.length === current.tagIds.length && tagIds.every((id) => current.tagIds.includes(id));

@@ -2,6 +2,8 @@
 import { allCatalogProducts, hiddenProductIds, resolveCatalogListing, type ProductDetail } from "@/lib/data";
 import { PRODUCT_PLACEHOLDER_IMAGE, isPhotoSrc } from "@/lib/product-images";
 import { CATALOG_DISPLAY_MAX_AGE_MS, catalogReadConfirmed, refreshCatalog } from "@/lib/catalog/server";
+import { worldProducts } from "@/lib/catalog/world-flavours";
+import { APPROVED_WORLD_COUNTS, worldCounts, worldTexts } from "@/lib/catalog/world-words";
 
 /**
  * Whether a product listing has products on the shop (SEO Aşama 1.11).
@@ -56,6 +58,17 @@ export function listingSeoTitle(title: string): string {
   const key = nameKey(title);
   const hidden = new Set(hiddenProductIds());
   return allCatalogProducts().some((p) => !hidden.has(p.id) && nameKey(p.name) === key) ? `${title} Çeşitleri` : title;
+}
+
+/**
+ * Title and description of the Dünya Lezzetleri collection, with the numbers
+ * of the products that carry the badge now (the approved ones while the
+ * catalog can't be read). Call after a catalog read.
+ */
+export function worldSeo(): { title: string; description: string } {
+  const list = worldProducts(allCatalogProducts());
+  const { seoTitle, seoDescription } = worldTexts(list.length > 0 || catalogReadConfirmed() ? worldCounts(list) : APPROVED_WORLD_COUNTS);
+  return { title: seoTitle, description: seoDescription };
 }
 
 /** "500 g, 750 g ve 1 kg" */

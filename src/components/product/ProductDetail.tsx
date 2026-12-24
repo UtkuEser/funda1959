@@ -19,7 +19,7 @@ import { ProductAllergenSection } from "./ProductAllergenSection";
 import { PurchaseBar } from "./PurchaseBar";
 import { WorldFlavourStrip } from "./WorldFlavourStrip";
 import { ProductMarks } from "@/components/catalog/ProductMarks";
-import { worldCountryFor, worldFlavourOf } from "@/lib/catalog/world-flavours";
+import { worldCountryFor, worldInfoOf } from "@/lib/catalog/world-flavours";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { sizeGallery } from "@/lib/size-images";
 import { defaultOption, hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
@@ -129,7 +129,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const activeImage = activePick.gallery === galleryKey && activePick.index < gallery.length ? activePick.index : 0;
   const setActiveImage = (index: number) => setActivePick({ gallery: galleryKey, index });
   const imageLabel = (i: number) => (variantGallery ? `${product.name} ${i + 1}` : product.imageLabels[i] ?? product.name);
-  const world = worldFlavourOf(product.id);
+  const world = worldInfoOf(product);
   const hasCakeMessage = Boolean(product.customizable && product.maxCakeMessageLength);
   // Pastalar (Yaş / Adet / Baton) with the "Kutlama Kartı" extra: a card message under it
   const cardField = cardMessageCategory(product.categorySlug) && product.extraOptions.includes(CARD_OPTION);
@@ -432,7 +432,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
             )}
 
             {/* Dünya Lezzetleri: the collection, the country and its story */}
-            {product.marks?.includes("world") && (
+            {world && (
               <div className="mt-[var(--gap)]">
                 <WorldFlavourStrip world={world} />
               </div>

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { campaignPage, fourForThreePage, type CampaignPage } from "@/lib/campaigns/pages";
+import { campaignPage, fourForThreePage, worldPage, type CampaignPage } from "@/lib/campaigns/pages";
 import { campaignIsRunning, readCampaignForPage, type CampaignRead } from "@/lib/campaigns/products-server";
 import { allCatalogProducts, type CatalogProduct } from "@/lib/data";
 import { getStorefrontData } from "@/lib/catalog/server";
-import { WORLD_FLAVOUR_ORDER } from "@/lib/catalog/world-flavours";
+import { inWorldOrder, worldProducts } from "@/lib/catalog/world-flavours";
+import { readCatalogForSeo, worldSeo } from "@/lib/seo/catalog";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { generateBreadcrumbSchema } from "@/lib/schema";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -21,17 +22,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { kampanya } = await params;
   const page = campaignPage(kampanya);
   if (!page) return { title: "Kampanya Bulunamadı" };
-  return pageMetadata({ title: page.seoTitle, description: page.seoDescription, path: page.canonicalPath ?? `/kampanyalar/${page.slug}` });
+  const path = page.canonicalPath ?? `/kampanyalar/${page.slug}`;
+  if (page.products.kind === "world") {
+    // the collection's own title, the same as its sales page's
+    await readCatalogForSeo();
+    return pageMetadata({ ...worldSeo(), path });
+  }
+  return pageMetadata({ title: page.seoTitle, description: page.seoDescription, path });
 }
-
-// the collection's own order first (the brief's), then the catalog's
-const inWorldOrder = (list: CatalogProduct[]) => {
-  const rank = (id: string) => {
-    const i = WORLD_FLAVOUR_ORDER.indexOf(id);
-    return i === -1 ? Number.MAX_SAFE_INTEGER : i;
-  };
-  return [...list].sort((a, b) => rank(a.id) - rank(b.id));
-};
 
 /**
  * The page's products, from the same catalog the listings and product pages
@@ -57,13 +55,14 @@ function productsFor(page: CampaignPage, read: CampaignRead): CatalogProduct[] {
       return [...best, ...rest].slice(0, page.products.limit);
     }
     case "world":
-      // the collection is the "Dünya Lezzetleri" label (the same as the cards' icon)
-      return inWorldOrder(all.filter((p) => p.marks?.includes("world")));
+      // the collection is the "Dünya Lezzetleri" badge (the same as the cards' ribbon)
+      return worldProducts(all);
   }
 }
 
-/** The page's words and state for what the campaign covers now (only 4 Al 3 Öde is a rule the cart applies). */
+/** The page's words and state for the products it covers now (only 4 Al 3 Öde is a rule the cart applies). */
 function forSelection(page: CampaignPage, read: CampaignRead, list: CatalogProduct[]): { page: CampaignPage; running: boolean } {
+  if (page.products.kind === "world") return { page: worldPage(page, list), running: true };
   if (page.products.kind !== "category" || !read.ready) return { page, running: true };
   const slug = page.products.categorySlug;
   const kaseOnly = list.every((p) => p.categorySlug === slug);

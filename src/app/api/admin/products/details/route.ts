@@ -29,9 +29,11 @@ export async function GET(request: Request) {
 }
 
 /**
- * PUT { productId, expectedVersion, details?, tagIds? } — saves them in one
- * step. `details` left out = unchanged; `tagIds` left out = unchanged, [] =
- * etiketsiz. A stale `expectedVersion` -> 409 (nothing saved).
+ * PUT { productId, expectedVersion, details?, labelIds? } — saves them in one
+ * step. `details` left out = unchanged; `labelIds` (the text labels) left out =
+ * unchanged, [] = none. The three badges are saved on their own
+ * (/api/admin/products/badges) and stay as they are here. A stale
+ * `expectedVersion` -> 409 (nothing saved).
  */
 export async function PUT(request: Request) {
   const gate = await extrasGate(request, { write: true });
@@ -51,14 +53,14 @@ export async function PUT(request: Request) {
     if (!checked.ok) return extrasJson({ error: "Lütfen işaretli alanları düzeltin.", fields: checked.errors }, 400);
     details = checked.value;
   }
-  const tagIds =
-    body.tagIds === undefined ? undefined : Array.isArray(body.tagIds) && body.tagIds.length <= 20 && body.tagIds.every(isTagId) ? (body.tagIds as string[]) : false;
-  if (tagIds === false) return extrasJson({ error: "Etiket geçersiz." }, 400);
-  if (details === undefined && tagIds === undefined) return extrasJson({ error: "Kaydedilecek bir değişiklik yok." }, 400);
+  const labelIds =
+    body.labelIds === undefined ? undefined : Array.isArray(body.labelIds) && body.labelIds.length <= 20 && body.labelIds.every(isTagId) ? (body.labelIds as string[]) : false;
+  if (labelIds === false) return extrasJson({ error: "Etiket geçersiz." }, 400);
+  if (details === undefined && labelIds === undefined) return extrasJson({ error: "Kaydedilecek bir değişiklik yok." }, 400);
 
   try {
     if (!(await productKnown(gate.scope, body.productId))) return extrasJson({ error: "Ürün bulunamadı." }, 404);
-    const extras = await saveProductExtras(gate.actor, body.productId as string, { expectedVersion, details, tagIds });
+    const extras = await saveProductExtras(gate.actor, body.productId as string, { expectedVersion, details, labelIds });
     invalidateCatalog();
     return extrasJson({ ok: true, extras });
   } catch (err) {

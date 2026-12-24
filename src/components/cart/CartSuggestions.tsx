@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { InlineLabel } from "@/components/catalog/InlineLabel";
 import { ProductMarks } from "@/components/catalog/ProductMarks";
-import { worldCountryFor } from "@/lib/catalog/world-flavours";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { addToCart } from "@/lib/cart";
@@ -130,7 +129,7 @@ function SuggestionCard({
             {product.name.charAt(0)}
           </span>
         )}
-        <ProductMarks marks={product.marks} country={worldCountryFor(product)} size="small" className="absolute left-2 top-2" />
+        <ProductMarks marks={product.marks} country={product.country} size="small" className="absolute left-2 top-2" />
         <button
           type="button"
           onClick={onPlus}

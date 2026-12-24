@@ -14,6 +14,7 @@ import { catalogWithHidden, categories, type CatalogProduct } from "./data";
 import { getQuickOrderMode } from "./quick-order-utils";
 import { normalize } from "./search";
 import type { TagMark } from "./catalog/tags";
+import type { WorldCountry } from "./catalog/world-flavours";
 
 /** One suggestion as POST /api/cart-suggestions answers it — current prices, the sizes to choose from. */
 export type CartSuggestion = {
@@ -25,6 +26,8 @@ export type CartSuggestion = {
   label?: string;
   /** icon labels (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar) */
   marks?: TagMark[];
+  /** Dünya Lezzetleri: the country its ribbon shows */
+  country?: WorldCountry;
   image: string | null;
   gradient: string;
   /** the single price (a product without sizes) */

@@ -3,7 +3,8 @@ import { CAKE_EXTRA_OPTIONS, cardMessageCategory } from "./birthday-card";
 import type { AllergenInfo } from "./catalog/allergens";
 import { LEGACY_WORLD_CATEGORY, sortMarks, type TagMark } from "./catalog/tags";
 import { currentSizeKey, defaultOption, KG_KEY, sellsByWeight, withWeightOptions } from "./catalog/weight";
-import { WORLD_FLAVOUR_ORDER } from "./catalog/world-flavours";
+import { worldProducts, type WorldInfo } from "./catalog/world-flavours";
+import { worldCounts, worldTexts } from "./catalog/world-words";
 import {
   ALL_LISTING_SLUGS,
   inListing,
@@ -70,6 +71,8 @@ export type CatalogProduct = Product &
     label?: string;
     /** icon labels on the photo (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar), in their fixed order */
     marks?: TagMark[];
+    /** Dünya Lezzetleri: country, story line and place in the collection (only with that mark) */
+    world?: WorldInfo;
     /** a product sold by weight: the option the card's price is for ("500 g", or "Porsiyon" when it comes first) */
     cardUnit?: string;
   };
@@ -497,8 +500,8 @@ export type PublishedProduct = {
   listingOnly?: true;
 };
 
-/** Per product: its active label, ingredients and allergen information (0018), as the storefront shows them. */
-export type StorefrontExtras = Record<string, { label: string | null; marks?: TagMark[]; ingredients: string | null; allergens: AllergenInfo }>;
+/** Per product: its active label and badges, ingredients and allergen information (0018), as the storefront shows them. */
+export type StorefrontExtras = Record<string, { label: string | null; marks?: TagMark[]; world?: WorldInfo; ingredients: string | null; allergens: AllergenInfo }>;
 
 type AddedCatalog = {
   /** published products + hidden code products + extras: changes when any does */
@@ -577,13 +580,16 @@ function withLabel(p: CatalogProduct, extras: StorefrontExtras): CatalogProduct 
   const x = extras[p.id];
   const label = x?.label ?? undefined;
   const marks = sortMarks([...baseMarks(p, false), ...(x?.marks ?? [])]);
-  const sameMarks = marks.join() === (p.marks ?? []).join();
+  const world = marks.includes("world") ? x?.world : undefined;
+  const sameMarks = marks.join() === (p.marks ?? []).join() && world === p.world;
   if (label === p.label && sameMarks) return p;
   const next = { ...p };
   if (label) next.label = label;
   else delete next.label;
   if (marks.length > 0) next.marks = marks;
   else delete next.marks;
+  if (world) next.world = world;
+  else delete next.world;
   // the Çok Satanlar label counts as the flag (home section, sorting, Hızlı Sipariş filter)
   if (marks.includes("bestseller")) next.isBestSeller = true;
   return next;
@@ -770,20 +776,15 @@ export function resolveCatalogListing(slug: string): CatalogListing | null {
   // the Dünya Lezzetleri sales page (/dunya-lezzetleri): the products with the label — the cards' icon,
   // the product pages and the campaign page read the same — in the collection's own order
   if (slug === WORLD_LISTING_SLUG) {
-    const rank = (id: string) => {
-      const i = WORLD_FLAVOUR_ORDER.indexOf(id);
-      return i === -1 ? Number.MAX_SAFE_INTEGER : i;
-    };
+    const products = worldProducts(allCatalogProducts());
     return {
       slug,
       title: "Dünya Lezzetleri",
-      description: "Sekiz ülkenin pastane geleneğinden ilham alan on üç lezzet; Funda ustalığıyla, her gün taze.",
+      description: worldTexts(worldCounts(products)).listing,
       // not a category: no category of the menu is marked as the current one
       mainSlug: WORLD_LISTING_SLUG,
       subSlug: null,
-      products: allCatalogProducts()
-        .filter((p) => p.marks?.includes("world"))
-        .sort((a, b) => rank(a.id) - rank(b.id)),
+      products,
     };
   }
   if (slug === "tumu") {

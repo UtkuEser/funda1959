@@ -10,6 +10,7 @@ import { allCatalogProducts } from "@/lib/data";
 import { applyPrice, displayPriceMap, priceRowsForDisplay, pricedSizes } from "@/lib/pricing/prices";
 import { getQuickOrderMode } from "@/lib/quick-order-utils";
 import { SUGGESTION_LIMIT, suggestionCandidates, type CartSuggestion } from "@/lib/cart-suggestions";
+import { worldCountryFor } from "@/lib/catalog/world-flavours";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
     const p = applyPrice(candidate, prices);
     const mode = getQuickOrderMode(p);
     if (mode.kind === "detailed") continue;
+    const country = worldCountryFor(p);
     suggestions.push({
       id: p.id,
       slug: p.slug,
@@ -79,6 +81,7 @@ export async function POST(request: Request) {
       categoryName: p.categoryName,
       ...(p.label ? { label: p.label } : {}),
       ...(p.marks?.length ? { marks: p.marks } : {}),
+      ...(country ? { country } : {}),
       image: p.image,
       gradient: p.gradient,
       price: p.priceValue,

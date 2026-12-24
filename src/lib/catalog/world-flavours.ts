@@ -1,13 +1,14 @@
 /**
- * Dünya Lezzetleri (2026-12-22) — the one source for the collection's
- * countries and words. Client-safe.
+ * Dünya Lezzetleri (2026-12-22) — the collection's eight countries and what
+ * the shop knows about a product of it. Client-safe.
  *
- * Which products belong to the collection is the "Dünya Lezzetleri" label
- * (product_tag_assignments, managed by Merkez): the cards' icon, the product
- * page and /kampanyalar/dunya-lezzetleri all read that same label. This file
- * only adds, by the product's permanent id, the country (shown with its flag)
- * and a short line. A labelled product missing here is still shown — without
- * a country — and never invented.
+ * Which products belong to the collection is the "Dünya Lezzetleri" badge
+ * (product_tag_assignments, given by Merkez in the panel): the cards' ribbon,
+ * the product page, the sales page and /kampanyalar/dunya-lezzetleri all read
+ * that same badge. The country, the story line and the place in the collection
+ * are stored with the badge (migration 0028) and come along with the product,
+ * so a change in the panel needs no new deployment. A badge without a country
+ * is still shown — without a flag, never with a guessed one.
  */
 
 export type WorldCountry =
@@ -58,110 +59,39 @@ export const WORLD_COUNTRIES: Record<WorldCountry, { name: string; text: string 
 /** the order the countries are introduced in */
 export const WORLD_COUNTRY_ORDER: WorldCountry[] = ["de", "fr", "at", "ch", "it", "ar", "id", "ir"];
 
-export type WorldFlavourGroup = "pasta" | "kuru-pasta";
+export function isWorldCountry(v: unknown): v is WorldCountry {
+  return typeof v === "string" && Object.hasOwn(WORLD_COUNTRIES, v);
+}
 
-export const WORLD_GROUP_LABEL: Record<WorldFlavourGroup, string> = {
-  pasta: "Pastalar",
-  "kuru-pasta": "Kuru Pastalar",
+/** longest story line a badge can carry (the database checks the same) */
+export const WORLD_NOTE_MAX = 300;
+
+/** What is stored with a product's Dünya Lezzetleri badge. */
+export type WorldInfo = {
+  country: WorldCountry | null;
+  /** the short story line on the product page and the collection's page */
+  note: string | null;
+  /** its place in the collection (null: after the ones that have one) */
+  position: number | null;
 };
 
-/** By permanent product id (catalog_products.id). Names in comments are for reading only. */
-const WORLD_FLAVOURS: Record<string, { country: WorldCountry; group: WorldFlavourGroup; note: string }> = {
-  // Pastalar
-  nddae69329b70: {
-    // Vişneli Franuar
-    country: "de",
-    group: "pasta",
-    note: "Adını Fransızca \"Forêt Noire\"dan, yani Kara Orman'dan alan klasik: çikolatalı krema, pandispanya ve vişnenin buluşması.",
-  },
-  n90059c47ac6e: {
-    // Şarlot Kestane (Kestaneli Şarlot)
-    country: "fr",
-    group: "pasta",
-    note: "Fransız şarlot geleneğinin kestaneli yorumu; pastacı kreması, pandispanya ve kestane.",
-  },
-  ne09d0b12ac5f: {
-    // Çilekli Fraiser
-    country: "fr",
-    group: "pasta",
-    note: "Adını çilekten (fraise) alan Fransız klasiği; pandispanya, pastacı kreması ve çilek.",
-  },
-  n34ddc9e3625e: {
-    // Sacher
-    country: "at",
-    group: "pasta",
-    note: "Viyana'nın en bilinen pastasından ilhamla; fındıklı çikolatalı kek, kayısı marmelatı ve parlak kaplama.",
-  },
-  n9f908d9f7182: {
-    // Budapeşte (Orman Meyveli Budapeşte)
-    country: "ch",
-    group: "pasta",
-    note: "Fındıklı bezenin çıtırlığı, çikolatalı krema ve orman meyvelerinin ferahlığı.",
-  },
-  // Kuru Pastalar
-  n85dec5bf8639: {
-    // Nastar
-    country: "id",
-    group: "kuru-pasta",
-    note: "Endonezya'nın bayram sofralarının vazgeçilmezi; tereyağlı hamur ve ananas.",
-  },
-  n2fe4f7912f03: {
-    // Alfajor
-    country: "ar",
-    group: "kuru-pasta",
-    note: "İki yumuşak bisküvi arasında süt reçeli; portakal kabuğu ve fildişi kuvertürle.",
-  },
-  n273cf533a515: {
-    // Baci di Dama
-    country: "it",
-    group: "kuru-pasta",
-    note: "İtalyanca \"hanımın öpücükleri\" anlamındaki adıyla; fındıklı iki küçük bisküvi, ortasında kuvertür.",
-  },
-  n54ede434a450: {
-    // Basler Brunsli
-    country: "ch",
-    group: "kuru-pasta",
-    note: "Basel'in geleneksel kurabiyesi; badem unu, kakao, bitter kuvertür, tarçın ve karanfil.",
-  },
-  n841434a43070: {
-    // Kuliçe (İran Kurabiyesi) — the product is named "Kuliçe (Irak Kurabiyesi)"; one product, never two
-    country: "ir",
-    group: "kuru-pasta",
-    note: "Kakule ve cevizle hazırlanan, mayalı hamurdan yumuşak dokulu geleneksel kurabiye.",
-  },
-  ne19c5d44d588: {
-    // Linzer
-    country: "at",
-    group: "kuru-pasta",
-    note: "Linz'in tarihi tarifinden ilhamla; bademli, tarçınlı, limon kabuklu hamur ve frambuaz dolgu.",
-  },
-  n156ed1f737c3: {
-    // Landoşe
-    country: "fr",
-    group: "kuru-pasta",
-    note: "Fransızca \"langue de chat\", yani \"kedi dili\"nden adını alan ince bisküvi; elma marmelatı ve kuvertürle.",
-  },
-  n1f24db29356a: {
-    // Elisenlebkuchen
-    country: "de",
-    group: "kuru-pasta",
-    note: "Nürnberg'in bayram kurabiyesinden ilhamla; bal, badem, fındık, tarçın, zencefil ve karanfil.",
-  },
-};
+type WorldProduct = { marks?: readonly string[]; world?: WorldInfo };
 
-/** the order the products are listed in (the brief's order) */
-export const WORLD_FLAVOUR_ORDER: string[] = Object.keys(WORLD_FLAVOURS);
-
-export type WorldFlavourInfo = { country: WorldCountry; countryName: string; group: WorldFlavourGroup; note: string };
-
-/** The product's country and line, or null (not in the collection, or not described here). */
-export function worldFlavourOf(productId: string): WorldFlavourInfo | null {
-  const w = WORLD_FLAVOURS[productId];
-  return w ? { ...w, countryName: WORLD_COUNTRIES[w.country].name } : null;
+/** The product's Dünya Lezzetleri details — only while it carries the badge. */
+export function worldInfoOf(p: WorldProduct): WorldInfo | null {
+  return p.marks?.includes("world") ? (p.world ?? { country: null, note: null, position: null }) : null;
 }
 
 /** The country to show next to a product's Dünya Lezzetleri mark (only when it carries the mark). */
-export function worldCountryFor(p: { id: string; marks?: readonly string[] }): WorldCountry | null {
-  if (!p.marks?.includes("world")) return null;
-  return WORLD_FLAVOURS[p.id]?.country ?? null;
+export function worldCountryFor(p: WorldProduct): WorldCountry | null {
+  return worldInfoOf(p)?.country ?? null;
 }
+
+/** The products of the collection, in the collection's own order. */
+export function inWorldOrder<T extends WorldProduct>(products: readonly T[]): T[] {
+  const place = (p: T) => p.world?.position ?? Number.MAX_SAFE_INTEGER;
+  return [...products].sort((a, b) => place(a) - place(b));
+}
+
+export const worldProducts = <T extends WorldProduct>(products: readonly T[]): T[] =>
+  inWorldOrder(products.filter((p) => p.marks?.includes("world")));

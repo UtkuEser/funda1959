@@ -69,7 +69,8 @@ export async function productKnown(scope: AdminScope, productId: unknown): Promi
 
 export function extrasErrorResponse(err: unknown, where: string): NextResponse {
   if (err instanceof ExtrasRefusedError) {
-    const status = err.code === "forbidden" ? 403 : err.code === "version_conflict" || err.code === "code_taken" || err.code === "name_taken" ? 409 : err.code === "tag_not_found" ? 404 : 400;
+    const conflict = ["version_conflict", "code_taken", "name_taken", "badge_protected", "badges_not_ready"].includes(err.code);
+    const status = err.code === "forbidden" ? 403 : conflict ? 409 : err.code === "tag_not_found" ? 404 : 400;
     return extrasJson({ error: extrasRefusalMessage(err.code), code: err.code }, status);
   }
   if (err instanceof ExtrasNotReadyError) return extrasJson({ error: EXTRAS_NOT_READY, code: "not_ready" }, 503);

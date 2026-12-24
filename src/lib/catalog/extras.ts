@@ -21,7 +21,9 @@ import path from "node:path";
 import { isLocalProductPreview, localPreviewExtrasFile } from "../local-preview-mode";
 import { isSupabaseConfigured, SupabaseRestError, supabaseRest, supabaseRestAll } from "../supabase-server";
 import { EMPTY_ALLERGENS, type AllergenInfo, type ProductDetailsFields } from "./allergens";
-import { INITIAL_TAG_NAMES, markOfTag, sortMarks, tagNameKey, type ProductTag, type TagMark } from "./tags";
+import { INITIAL_TAG_NAMES, markOfTag, sortMarks, TAG_MARK_INFO, tagNameKey, type ProductTag, type TagMark } from "./tags";
+import { isWorldCountry, type WorldInfo } from "./world-flavours";
+import { seedPosition, WORLD_SEED } from "./world-seed";
 
 if (typeof window !== "undefined") {
   throw new Error("catalog/extras.ts must never be imported on the client");
@@ -40,9 +42,26 @@ export type ExtrasRefusal =
   | "name_taken"
   | "invalid_name"
   /** several labels for one product before migration 0023 */
-  | "multi_not_ready";
+  | "multi_not_ready"
+  /** Dünya Lezzetleri without a country (0028) */
+  | "country_required"
+  /** one of the three badges deleted or renamed as a label (0028) */
+  | "badge_protected"
+  /** a badge change only migration 0028 can store (a country, a story line) */
+  | "badges_not_ready";
 
-const REFUSALS = new Set<string>(["forbidden", "invalid_product", "version_conflict", "code_taken", "invalid_fields", "tag_not_found", "name_taken", "invalid_name"]);
+const REFUSALS = new Set<string>([
+  "forbidden",
+  "invalid_product",
+  "version_conflict",
+  "code_taken",
+  "invalid_fields",
+  "tag_not_found",
+  "name_taken",
+  "invalid_name",
+  "country_required",
+  "badge_protected",
+]);
 
 export class ExtrasRefusedError extends Error {
   constructor(readonly code: ExtrasRefusal) {
@@ -73,6 +92,8 @@ export type StorefrontExtra = {
   label: string | null;
   /** its ACTIVE icon labels (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar) */
   marks?: TagMark[];
+  /** with the Dünya Lezzetleri badge: its country, story line and place in the collection */
+  world?: WorldInfo;
   ingredients: string | null;
   allergens: AllergenInfo;
 };
@@ -112,11 +133,14 @@ type DetailsRow = {
   version: number;
 };
 
+/** what 0028 stores with the Dünya Lezzetleri badge */
+type StoredWorld = { country?: string | null; note?: string | null; position?: number | null };
+
 /** one row per product; `tags` (0023) lists every active label, `tag_name` (0018) the first */
 type StorefrontRow = DetailsRow & {
   tag_id: string | null;
   tag_name: string | null;
-  tags?: { name: string; seed_key: string | null }[] | null;
+  tags?: ({ name: string; seed_key: string | null } & StoredWorld)[] | null;
 };
 
 /** a product's active labels -> its text label and its icon marks */
@@ -129,6 +153,25 @@ function labelsOf(tags: { name: string; seedKey?: string | null }[]): { label: s
     else label ??= t.name;
   }
   return { label, marks: sortMarks(marks) };
+}
+
+/**
+ * The details of a product's Dünya Lezzetleri badge: the stored ones — or,
+ * while the database has no place for them (before 0028), the collection's
+ * starting list in the code. Never a guess: an unknown country stays null.
+ */
+export function worldInfoFrom(productId: string, stored: StoredWorld | undefined): WorldInfo {
+  if (stored && "country" in stored) {
+    return { country: isWorldCountry(stored.country) ? stored.country : null, note: stored.note ?? null, position: stored.position ?? null };
+  }
+  const seed = WORLD_SEED[productId];
+  return { country: seed?.country ?? null, note: seed?.note ?? null, position: seedPosition(productId) };
+}
+
+/** A product's active labels as the storefront reads them. */
+function shownLabels(productId: string, tags: { name: string; seedKey?: string | null }[], stored: StoredWorld | undefined) {
+  const labels = labelsOf(tags);
+  return { ...labels, ...(labels.marks.includes("world") ? { world: worldInfoFrom(productId, stored) } : {}) };
 }
 
 const DETAIL_COLUMNS =
@@ -160,11 +203,11 @@ function detailsPayload(d: ProductDetailsFields) {
   };
 }
 
-const isMissing = (err: unknown) =>
+export const isMissing = (err: unknown) =>
   err instanceof SupabaseRestError &&
   (err.status === 404 || err.code === "PGRST202" || err.code === "PGRST205" || err.code === "42P01" || err.code === "42883");
 
-async function db<T>(what: string, run: () => Promise<T>): Promise<T> {
+export async function db<T>(what: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (err) {
@@ -184,6 +227,8 @@ type LocalFile = {
   tags: { id: string; name: string; key: string; active: boolean; sortOrder: number }[];
   /** product -> its labels (an older file: one label id) */
   assignments: Record<string, string | string[]>;
+  /** product -> country and story line of its Dünya Lezzetleri badge, once changed here */
+  world?: Record<string, WorldInfo>;
 };
 
 const assignedIds = (v: string | string[] | undefined): string[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
@@ -198,7 +243,7 @@ const seedTagId = (key: string) => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 };
 
-async function readLocal(): Promise<LocalFile> {
+export async function readLocal(): Promise<LocalFile> {
   try {
     const parsed = JSON.parse(await readFile(/*turbopackIgnore: true*/ localPath(), "utf8")) as LocalFile;
     if (parsed?.schema === 1) return parsed;
@@ -213,7 +258,7 @@ async function readLocal(): Promise<LocalFile> {
   };
 }
 
-async function writeLocal(file: LocalFile): Promise<void> {
+export async function writeLocal(file: LocalFile): Promise<void> {
   const p = localPath();
   await mkdir(path.dirname(p), { recursive: true });
   const tmp = `${p}.${process.pid}.tmp`;
@@ -242,20 +287,21 @@ export async function readStorefrontExtras(): Promise<{ map: Record<string, Stor
         .map((t) => active.get(t))
         .filter((t) => t !== undefined)
         .sort((a, b) => a.sortOrder - b.sortOrder);
-      map[id] = { ...labelsOf(tags), ingredients: d?.ingredients ?? null, allergens: d ? allergensOf(d) : EMPTY_ALLERGENS };
+      map[id] = { ...shownLabels(id, tags, f.world?.[id]), ingredients: d?.ingredients ?? null, allergens: d ? allergensOf(d) : EMPTY_ALLERGENS };
     }
     return { map, ready: true };
   }
   try {
     // one row per product, every row (paged past the row limit; an incomplete read throws).
-    // `*`: the view has `tags` from 0023 on, only `tag_name` before it
+    // `*`: the view has `tags` from 0023 on (with the badge's country from 0028 on), only `tag_name` before it
     const rows = await supabaseRestAll<StorefrontRow>("/product_storefront_extras?select=*", {
       order: "product_id.asc",
       key: (r) => r.product_id,
     });
     for (const r of rows ?? []) {
       const tags = Array.isArray(r.tags) ? r.tags.map((t) => ({ name: t.name, seedKey: t.seed_key })) : r.tag_name ? [{ name: r.tag_name }] : [];
-      map[r.product_id] = { ...labelsOf(tags), ingredients: r.ingredients ?? null, allergens: allergensOf(r) };
+      const world = Array.isArray(r.tags) ? r.tags.find((t) => t.seed_key === TAG_MARK_INFO.world.seedKey) : undefined;
+      map[r.product_id] = { ...shownLabels(r.product_id, tags, world), ingredients: r.ingredients ?? null, allergens: allergensOf(r) };
     }
     return { map, ready: true };
   } catch (err) {
@@ -332,7 +378,11 @@ export async function listAllExtras(): Promise<ProductExtras[]> {
 
 /**
  * Saves a product's details and/or labels in one step. `details` left out =
- * details unchanged; `tagIds` undefined = labels unchanged, [] = etiketsiz.
+ * details unchanged. Labels, at most one of:
+ *   `labelIds` — the text labels only ([] = none); the three badges stay as
+ *     they are (they are saved on their own, catalog/badges.ts);
+ *   `tagIds`   — every label and badge of the product, [] = etiketsiz (Excel);
+ *   neither    — labels unchanged.
  * `expectedVersion` is the details version the panel read (0 = none yet).
  * Before migration 0023 a product keeps one label at most (two or more ->
  * `multi_not_ready`, nothing saved).
@@ -340,15 +390,24 @@ export async function listAllExtras(): Promise<ProductExtras[]> {
 export async function saveProductExtras(
   actor: ExtrasActor,
   productId: string,
-  input: { expectedVersion: number; details?: ProductDetailsFields; tagIds?: string[] },
+  input: { expectedVersion: number; details?: ProductDetailsFields; labelIds?: string[]; tagIds?: string[] },
 ): Promise<ProductExtras> {
   const mode = extrasMode();
   if (mode === "none") throw new ExtrasUnavailableError();
-  const tagIds = input.tagIds === undefined ? undefined : [...new Set(input.tagIds)];
+  let tagIds = input.tagIds === undefined ? undefined : [...new Set(input.tagIds)];
+  let labelIds: string[] | undefined;
+  if (input.labelIds !== undefined) {
+    labelIds = [...new Set(input.labelIds)];
+    const [all, current] = await Promise.all([listTags(), readProductExtras(productId)]);
+    const badgeIds = new Set(all.filter((t) => t.mark).map((t) => t.id));
+    if (labelIds.some((id) => badgeIds.has(id))) throw new ExtrasRefusedError("tag_not_found");
+    // for a database that doesn't know `label_ids` (before 0028): the same list with the badges it carries now
+    tagIds = [...current.tagIds.filter((id) => badgeIds.has(id)), ...labelIds];
+  }
   if (mode === "local") return saveLocal(actor, productId, { ...input, tagIds });
   const multi = tagIds !== undefined && (await multiTagsSupported());
   if (tagIds && tagIds.length > 1 && !multi) throw new ExtrasRefusedError("multi_not_ready");
-  const tag = tagIds === undefined ? undefined : multi ? { tag_ids: tagIds } : { tag_id: tagIds[0] ?? null };
+  const tag = tagIds === undefined ? undefined : multi ? { tag_ids: tagIds, ...(labelIds ? { label_ids: labelIds } : {}) } : { tag_id: tagIds[0] ?? null };
   await db("save_product_extras", () =>
     supabaseRest("/rpc/save_product_extras", {
       method: "POST",
@@ -457,10 +516,20 @@ export async function listTags(): Promise<ProductTag[]> {
   return (rows ?? []).map(tagOfRow).sort(byOrder);
 }
 
+/** The three badges are switched on or off, never renamed or deleted as a label (0028 refuses it in the database too). */
+async function refuseBadge(id: string): Promise<void> {
+  if ((await listTags()).some((t) => t.id === id && t.mark)) throw new ExtrasRefusedError("badge_protected");
+}
+
 /** Create (no id) or rename / (de)activate a label. */
 export async function saveTag(actor: ExtrasActor, input: { id?: string; name?: string; active?: boolean }): Promise<ProductTag> {
   const mode = extrasMode();
   if (mode === "none") throw new ExtrasUnavailableError();
+  if (input.name) {
+    if (input.id) await refuseBadge(input.id);
+    // a label named like a badge ("Çok Satan") would be shown as that badge
+    if (markOfTag({ name: input.name })) throw new ExtrasRefusedError("name_taken");
+  }
   if (mode === "local") {
     if (actor.account !== "merkez") throw new ExtrasRefusedError("forbidden");
     const f = await readLocal();
@@ -501,6 +570,7 @@ export async function saveTag(actor: ExtrasActor, input: { id?: string; name?: s
 export async function deleteTag(actor: ExtrasActor, id: string): Promise<number> {
   const mode = extrasMode();
   if (mode === "none") throw new ExtrasUnavailableError();
+  await refuseBadge(id);
   if (mode === "local") {
     if (actor.account !== "merkez") throw new ExtrasRefusedError("forbidden");
     const f = await readLocal();
@@ -548,5 +618,11 @@ export function extrasRefusalMessage(code: ExtrasRefusal): string {
       return "Etiket adı geçersiz.";
     case "multi_not_ready":
       return "Bir ürüne birden fazla etiket vermek için veritabanı güncellemesi (migration 0023) gerekiyor. Şimdilik tek etiket seçin.";
+    case "country_required":
+      return "Dünya Lezzetleri rozeti için ülke seçin.";
+    case "badge_protected":
+      return "Dünya Lezzetleri, Çok Satanlar ve Şefin Seçimi rozetleri silinemez ve adları değiştirilemez; yalnızca etkinleştirilip pasifleştirilebilir.";
+    case "badges_not_ready":
+      return "Bu değişiklik için veritabanı güncellemesi (migration 0028) gerekiyor; ülke ve hikâye bilgisi henüz saklanamıyor. Hiçbir şey kaydedilmedi.";
   }
 }

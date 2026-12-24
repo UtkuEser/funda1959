@@ -1,15 +1,19 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatTL } from "@/lib/cart-utils";
 import { dayTime } from "@/lib/admin/format";
 import { priceKey, type ProductPriceRecord } from "@/lib/pricing/prices";
 import type { ProductStatus } from "@/lib/catalog/types";
+import type { TagMark } from "@/lib/catalog/tags";
+import type { WorldCountry } from "@/lib/catalog/world-flavours";
+import { BadgeIcons } from "./ProductBadges";
 import { ProductPriceEditor, type EditorStatus } from "./ProductPriceEditor";
 import { ProductPublishToggle } from "./ProductPublishToggle";
 import { Badge, Panel, Th } from "./ui";
+import { useUnsavedWarning } from "./useUnsavedWarning";
 import { KG_KEY, weightPrice } from "@/lib/catalog/weight";
 
 /** One price of a product: its single price, or one of its sizes. */
@@ -32,6 +36,9 @@ export type ProductPriceProduct = {
   productId: string;
   name: string;
   category: string;
+  /** the badges the shop shows on it, in their order, and the country of Dünya Lezzetleri */
+  marks: TagMark[];
+  country: WorldCountry | null;
   /** " / adet" … written after the amount in the catalog ('' for products with sizes) */
   unit: string;
   /** one entry with variantKey '' for a single price, else one per size (smallest first) */
@@ -67,6 +74,17 @@ const HINTS: [EditorStatus, string][] = [
   ["unknown", "Kayıt durumu bilinmiyor"],
   ["dirty", "Kaydedilmemiş değişiklik"],
 ];
+
+/** "Rozet" filter of the list */
+type BadgeFilter = "all" | TagMark | "none";
+const BADGE_FILTERS: { id: BadgeFilter; label: string }[] = [
+  { id: "all", label: "Tüm ürünler" },
+  { id: "world", label: "Dünya Lezzetleri" },
+  { id: "bestseller", label: "Çok Satanlar" },
+  { id: "chef", label: "Şefin İmza Lezzeti" },
+  { id: "none", label: "Rozetsiz ürünler" },
+];
+const hasBadge = (p: ProductPriceProduct, f: BadgeFilter) => f === "all" || (f === "none" ? p.marks.length === 0 : p.marks.includes(f));
 
 // a table from xl up; below that every row is a stacked block, so nothing is wider than the screen
 const CELL = "border-b border-neutral-100 px-3 py-2.5 text-neutral-800 max-xl:border-0 max-xl:p-0";
@@ -134,6 +152,7 @@ export function ProductPricesTable({
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [publishSaving, setPublishSaving] = useState(false);
   const [publishNote, setPublishNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [badge, setBadge] = useState<BadgeFilter>("all");
   const router = useRouter();
   const onSaved = useCallback((row: ProductPriceRecord) => setSaved((s) => ({ ...s, [priceKey(row.productId, row.variantKey)]: row })), []);
   const onStatusChange = useCallback((productId: string, variantKey: string, next: EditorStatus) => {
@@ -225,33 +244,7 @@ export function ProductPricesTable({
 
   // leaving with pending ticks asks first: links in the panel, reloading or closing the page
   const hasPending = pendingIds.length > 0;
-  const pendingRef = useRef(hasPending);
-  useEffect(() => {
-    pendingRef.current = hasPending;
-  });
-  useEffect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!pendingRef.current) return;
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    const onClick = (e: MouseEvent) => {
-      if (!pendingRef.current || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target === "_blank" || a.hasAttribute("download") || a.getAttribute("href")?.startsWith("#")) return;
-      if (a.href === window.location.href) return;
-      if (!window.confirm("Kaydedilmemiş yayın değişiklikleri var. Ayrılırsanız kaybolacak. Devam edilsin mi?")) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    document.addEventListener("click", onClick, true);
-    return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
-      document.removeEventListener("click", onClick, true);
-    };
-  }, []);
+  useUnsavedWarning(hasPending, "Kaydedilmemiş yayın değişiklikleri var. Ayrılırsanız kaybolacak. Devam edilsin mi?");
 
   const storedOf = (productId: string, e: ProductPriceEntry) => {
     const key = priceKey(productId, e.variantKey);
@@ -392,9 +385,32 @@ export function ProductPricesTable({
     );
   };
 
+  // a filtered-out product stays in the page, only hidden: a typed price or a running save is not lost
+  const shown = products.filter((p) => hasBadge(p, badge)).length;
+
   return (
     <Panel>
-      <div className="xl:overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-neutral-200 px-4 py-3">
+        <div role="radiogroup" aria-label="Rozete göre filtrele" className="flex flex-wrap gap-1.5">
+          {BADGE_FILTERS.map((f) => (
+            <label
+              key={f.id}
+              className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-neutral-900 ${
+                badge === f.id ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400"
+              }`}
+            >
+              <input type="radio" name="rozet-filtresi" className="sr-only" checked={badge === f.id} onChange={() => setBadge(f.id)} />
+              {f.label}
+              <span className={`tabular-nums ${badge === f.id ? "text-white/70" : "text-neutral-500"}`}>{products.filter((p) => hasBadge(p, f.id)).length}</span>
+            </label>
+          ))}
+        </div>
+        <span role="status" className="ml-auto text-[12.5px] font-medium tabular-nums text-neutral-700">
+          {shown} ürün
+        </span>
+      </div>
+      {shown === 0 && <p className="px-4 py-8 text-center text-[13px] text-neutral-500">Bu filtreye uyan ürün yok.</p>}
+      <div className="xl:overflow-x-auto" hidden={shown === 0}>
         <table className="w-full border-collapse text-[13px] max-xl:block">
           <thead className="max-xl:hidden">
             <tr>
@@ -408,14 +424,16 @@ export function ProductPricesTable({
           </thead>
           <tbody className="max-xl:block">
             {products.map((p) => {
+              const out = !hasBadge(p, badge);
               const single = p.prices.length === 1 && p.prices[0].variantKey === "";
               if (single || p.prices.length === 0) {
                 return (
-                  <tr key={p.productId} className={`${ROW} max-xl:px-4`}>
+                  <tr key={p.productId} hidden={out} className={`${ROW} max-xl:px-4`}>
                     {publishCell(p)}
                     <td className={`${CELL} max-xl:mb-1 max-xl:block`}>
                       <div className="xl:pl-5">
                         <span className="font-medium text-neutral-900">{p.name}</span>
+                        <BadgeIcons marks={p.marks} country={p.country} />
                         <span className="block text-[12px] text-neutral-500">{p.category}</span>
                         {nameNotes(p)}
                       </div>
@@ -444,7 +462,7 @@ export function ProductPricesTable({
               })).filter((n) => n.sizes.length > 0);
               return (
                 <Fragment key={p.productId}>
-                  <tr className={`${ROW} max-xl:px-4`}>
+                  <tr hidden={out} className={`${ROW} max-xl:px-4`}>
                     {publishCell(p)}
                     <td className={`${CELL} max-xl:mb-1 max-xl:block`}>
                       <button
@@ -457,6 +475,7 @@ export function ProductPricesTable({
                         <Chevron open={isOpen} />
                         <span>{p.name}</span>
                       </button>
+                      <BadgeIcons marks={p.marks} country={p.country} />
                       <div className="pl-5">
                         <span className="block text-[12px] text-neutral-500">
                           {p.category} · {p.prices.length} boyut
@@ -494,7 +513,7 @@ export function ProductPricesTable({
                     <tr
                       key={`${p.productId}|${e.variantKey}`}
                       id={sizeRowId(p.productId, e.variantKey)}
-                      hidden={!isOpen}
+                      hidden={!isOpen || out}
                       className={`${ROW} bg-neutral-50/70 max-xl:pl-9 max-xl:pr-4`}
                     >
                       <td className={`${CELL} max-xl:hidden`} />

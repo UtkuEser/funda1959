@@ -18,6 +18,8 @@
 import { FUNDA_POINTS_EARN_RATE_PERCENT_DISPLAY, FUNDA_POINTS_RULES } from "@/lib/funda-points/config";
 import { fourForThreeText } from "./four-for-three";
 import { FOUR_FOR_THREE_CAMPAIGN } from "./offer";
+import type { WorldInfo } from "@/lib/catalog/world-flavours";
+import { worldCounts, worldKinds, worldTexts } from "@/lib/catalog/world-words";
 
 export type CampaignPageSlug = "4-al-3-ode" | "funda-puan" | "dunya-lezzetleri";
 
@@ -179,5 +181,20 @@ export function fourForThreePage(page: CampaignPage, { wholeCategory, kaseOnly }
     productsTitle: "Kampanyaya Dahil Ürünler",
     productsSubtitle: "Dört alıp üçünün ücretini ödeyebileceğiniz lezzetlerimiz.",
     cta,
+  };
+}
+
+/**
+ * The Dünya Lezzetleri page in words that count the products it lists: as
+ * approved for the 13 products it started with, right for any other number.
+ */
+export function worldPage(page: CampaignPage, products: readonly { categorySlug: string; world?: WorldInfo }[]): CampaignPage {
+  const { lead, browse } = worldTexts(worldCounts(products));
+  const kinds = worldKinds(products);
+  return {
+    ...page,
+    lead,
+    details: [...(kinds ? [`Koleksiyonda ${kinds} yer alır.`] : []), ...page.details.slice(1)],
+    cta: { ...page.cta, label: browse },
   };
 }

@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { allCatalogProducts, catalogListingSlugs } from "@/lib/data";
+import { WORLD_LISTING_SLUG, allCatalogProducts, catalogListingSlugs } from "@/lib/data";
 import { catalogReadConfirmed } from "@/lib/catalog/server";
 import { absoluteUrl } from "@/lib/seo/site";
 import { isKnownEmpty, listingContentNow, readCatalogForSeo } from "@/lib/seo/catalog";
@@ -39,6 +39,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // one catalog read for every category: a slow or failing database costs one
   // time-out, not one per category
   await readCatalogForSeo();
+  // the Dünya Lezzetleri page follows the same rule as a category: out only while it is known to be empty
+  const pages = isKnownEmpty(listingContentNow(WORLD_LISTING_SLUG)) ? PAGES.filter((p) => p !== `/${WORLD_LISTING_SLUG}`) : PAGES;
   const categories = catalogListingSlugs
     // the category addresses of the 2026-12-18 category list; former ones redirect (next.config.ts) and are not listed
     .filter((slug) => slug !== "tumu")
@@ -48,5 +50,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // catalog could not be read none is listed this time — the sitemap shrinks for a moment, no page is
   // taken out of the index by that
   const products = catalogReadConfirmed() ? allCatalogProducts().map((p) => `/urunler/${p.slug}`) : [];
-  return [...PAGES, ...categories, ...products].map((path) => ({ url: absoluteUrl(path) }));
+  return [...pages, ...categories, ...products].map((path) => ({ url: absoluteUrl(path) }));
 }

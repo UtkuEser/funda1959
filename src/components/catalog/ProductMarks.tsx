@@ -110,7 +110,7 @@ export function ProductMarks({
 
   return (
     <div ref={rowRef} className={`z-[2] ${className}`}>
-      <div className={`flex items-start ${s.gap}`}>
+      <div className={`flex flex-wrap items-start ${s.gap}`}>
         {marks.map((m) => (
           <button
             key={m}

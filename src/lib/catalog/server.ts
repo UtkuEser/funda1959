@@ -182,7 +182,15 @@ export async function getListingData(listingSlug: string): Promise<{ prices: Pri
   const extras: StorefrontExtras = {};
   for (const id of ids) {
     const x = all[id];
-    if (x?.label || x?.marks?.length) extras[id] = { label: x.label, ...(x.marks?.length ? { marks: x.marks } : {}), ingredients: null, allergens: EMPTY_ALLERGENS };
+    if (!x?.label && !x?.marks?.length) continue;
+    extras[id] = {
+      label: x.label,
+      ...(x.marks?.length ? { marks: x.marks } : {}),
+      // the card's flag and the collection's order; the story line stays on the product page
+      ...(x.world ? { world: { ...x.world, note: null } } : {}),
+      ingredients: null,
+      allergens: EMPTY_ALLERGENS,
+    };
   }
   return {
     prices: displayPriceMap(listed, priceRowsForDisplay()),
