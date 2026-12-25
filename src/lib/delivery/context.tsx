@@ -94,7 +94,7 @@ export type SelectorReason = "cart" | "stock";
 /** delivery address state: nothing entered / served by a branch / outside every zone / the zone map could not be loaded */
 export type AddressStatus = "none" | "served" | "unserved" | "unknown";
 
-type DeliveryContextApi = {
+export type DeliveryContextApi = {
   context: DeliveryContextValue;
   /** false until the stored choice has been read on the client */
   isHydrated: boolean;
@@ -131,6 +131,8 @@ type DeliveryContextApi = {
 };
 
 const Ctx = createContext<DeliveryContextApi | null>(null);
+/** for the panel's product preview, which stands in for a visitor without an address */
+export { Ctx as DeliveryStateContext };
 
 /**
  * Re-derives the branch from the rest of the context: delivery -> the zone of

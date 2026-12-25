@@ -9,10 +9,8 @@
 import { NextResponse } from "next/server";
 import { resolveAdminScope, type AdminScope } from "../admin/access";
 import { isSameOrigin } from "../customer-auth/next";
-import { catalogWithHidden } from "../data";
 import { PersistenceUnavailableError, assertPersistentWrite, logPersistenceRefusal } from "../persistence";
 import { DataEnvironmentError } from "../supabase-server";
-import { getProduct } from "./admin";
 import { isProductManagementOpen } from "./config";
 import {
   ExtrasNotReadyError,
@@ -21,9 +19,8 @@ import {
   extrasMode,
   extrasRefusalMessage,
   type ExtrasActor,
+  type ExtrasRefusal,
 } from "./extras";
-import { ProductNotReadyError } from "./store";
-import { isDetailProductId } from "./tags";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -54,24 +51,15 @@ export async function extrasGate(request: Request, { write }: { write: boolean }
   return { scope, actor: { account: "merkez", name: scope.user.name } };
 }
 
-/** Is this a product the panel may give details / a label to? (a code product, or a panel product that exists) */
-export async function productKnown(scope: AdminScope, productId: unknown): Promise<boolean> {
-  if (!isDetailProductId(productId)) return false;
-  if (/^p[0-9]+$/.test(productId)) return catalogWithHidden().some((p) => p.id === productId);
-  if (extrasMode() !== "database") return true; // no product table to ask (local design work)
-  try {
-    return (await getProduct(scope, productId)) !== null;
-  } catch (err) {
-    if (err instanceof ProductNotReadyError) return false;
-    throw err;
-  }
+export function extrasRefusalStatus(code: ExtrasRefusal): number {
+  if (code === "forbidden") return 403;
+  if (code === "tag_not_found") return 404;
+  return ["version_conflict", "code_taken", "name_taken", "badge_protected", "badges_not_ready"].includes(code) ? 409 : 400;
 }
 
 export function extrasErrorResponse(err: unknown, where: string): NextResponse {
   if (err instanceof ExtrasRefusedError) {
-    const conflict = ["version_conflict", "code_taken", "name_taken", "badge_protected", "badges_not_ready"].includes(err.code);
-    const status = err.code === "forbidden" ? 403 : conflict ? 409 : err.code === "tag_not_found" ? 404 : 400;
-    return extrasJson({ error: extrasRefusalMessage(err.code), code: err.code }, status);
+    return extrasJson({ error: extrasRefusalMessage(err.code), code: err.code }, extrasRefusalStatus(err.code));
   }
   if (err instanceof ExtrasNotReadyError) return extrasJson({ error: EXTRAS_NOT_READY, code: "not_ready" }, 503);
   if (err instanceof ExtrasUnavailableError || err instanceof DataEnvironmentError) {

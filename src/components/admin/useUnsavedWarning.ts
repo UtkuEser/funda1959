@@ -3,8 +3,8 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Asks before unsaved changes are lost: links inside the panel, reloading and
- * closing the page. (A link opened in a new tab or a file download leaves the
+ * Asks before unsaved changes are lost: links inside the panel, the browser's
+ * back button, reloading and closing the page. (A link opened in a new tab or a file download leaves the
  * page as it is and is never asked about.)
  */
 export function useUnsavedWarning(unsaved: boolean, question: string) {
@@ -28,9 +28,24 @@ export function useUnsavedWarning(unsaved: boolean, question: string) {
         e.stopPropagation();
       }
     };
+    // back / forward: heard before the router's own listener; staying means going back to this entry
+    let returning = false;
+    const onPopState = (e: PopStateEvent) => {
+      if (returning) {
+        returning = false;
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (!now.current.unsaved || window.confirm(now.current.question)) return;
+      e.stopImmediatePropagation();
+      returning = true;
+      window.history.forward();
+    };
     window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("popstate", onPopState, true);
     document.addEventListener("click", onClick, true);
     return () => {
+      window.removeEventListener("popstate", onPopState, true);
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("click", onClick, true);
     };

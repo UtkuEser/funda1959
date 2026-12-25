@@ -48,6 +48,8 @@ export function isSupabaseConfigured(): boolean {
 export class SupabaseRestError extends Error {
   /** Postgres error message, e.g. the text of a `raise exception` in an RPC */
   readonly dbMessage: string | null;
+  /** its DETAIL, e.g. the field a `version_conflict` is about */
+  readonly dbDetail: string | null;
   constructor(
     readonly status: number,
     readonly code: string | null,
@@ -55,13 +57,14 @@ export class SupabaseRestError extends Error {
   ) {
     super(`Supabase ${status}: ${body.slice(0, 500)}`);
     this.name = "SupabaseRestError";
-    let message: unknown = null;
+    let answer: { message?: unknown; details?: unknown } = {};
     try {
-      message = (JSON.parse(body) as { message?: unknown }).message;
+      answer = (JSON.parse(body) ?? {}) as { message?: unknown; details?: unknown };
     } catch {
       /* non-JSON error body */
     }
-    this.dbMessage = typeof message === "string" ? message : null;
+    this.dbMessage = typeof answer.message === "string" ? answer.message : null;
+    this.dbDetail = typeof answer.details === "string" ? answer.details : null;
   }
 }
 

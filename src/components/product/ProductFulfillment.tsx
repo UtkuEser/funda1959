@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useDelivery } from "@/lib/delivery/context";
-import { isDeliveryFeeReason, reasonMessage, type AvailabilityResult, type SlotAvailability } from "@/lib/availability";
+import { isDeliveryFeeReason, reasonMessage, type AvailabilityResult, type FulfillmentType, type SlotAvailability } from "@/lib/availability";
 import { slotHasStarted } from "@/lib/delivery/slots";
 import { useNow } from "@/lib/time/use-now";
 import { AreasUnavailableNotice, NotServedNotice } from "@/components/delivery/AddressPicker";
@@ -51,6 +51,7 @@ export function ProductFulfillment({
   productSlug,
   variantId,
   quantity,
+  only = null,
   guide = null,
   onChange,
 }: {
@@ -58,12 +59,16 @@ export function ProductFulfillment({
   productSlug: string;
   variantId: string | null;
   quantity: number;
+  /** the product is handed over this way only (panel "Teslimat uygunluğu"); null: the customer chooses */
+  only?: FulfillmentType | null;
   /** "Sepete Ekle" was pressed with this choice still open: its label asks for it */
-  guide?: "store" | "day" | "slot" | null;
+  guide?: "type" | "store" | "day" | "slot" | null;
   onChange: (sel: FulfillmentSelection) => void;
 }) {
-  const { context, isResolved, addressStatus, branch, setFulfillmentType, openSelector, chosenTime, chosenTimeExpired, rememberTime } =
+  const { context, isHydrated, isResolved, addressStatus, branch, setFulfillmentType, openSelector, chosenTime, chosenTimeExpired, rememberTime } =
     useDelivery();
+  // the customer's method doesn't fit this product: nothing to ask the engine until it does
+  const wrongWay = isHydrated && only !== null && context.fulfillmentType !== only;
 
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
@@ -90,7 +95,7 @@ export function ProductFulfillment({
     quantityNow.current = quantity;
   });
   useEffect(() => {
-    if (!isResolved) {
+    if (!isResolved || wrongWay) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setAvailability(null);
       return;
@@ -116,7 +121,7 @@ export function ProductFulfillment({
       ctrl.abort();
       clearTimeout(id);
     };
-  }, [isResolved, productId, productSlug, variantId, context, selectedDate]);
+  }, [isResolved, wrongWay, productId, productSlug, variantId, context, selectedDate]);
 
   const [slotNotice, setSlotNotice] = useState<string | null>(null);
 
@@ -263,7 +268,7 @@ export function ProductFulfillment({
   return (
     <div className="rounded-lg border border-sand-light bg-cream-light p-3 sm:p-3.5">
       {/* fulfilment type — the box's title shares the line (phones: the two buttons alone) */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4" data-step="type">
         <p className="shrink-0 font-sans text-[13px] font-semibold text-espresso max-sm:sr-only">Teslimat</p>
         <div className="grid flex-1 grid-cols-2 gap-2">
           {(["delivery", "pickup"] as const).map((t) => (
@@ -271,6 +276,7 @@ export function ProductFulfillment({
               key={t}
               type="button"
               aria-pressed={context.fulfillmentType === t}
+              disabled={only !== null && t !== only}
               onClick={() => {
                 if (t === context.fulfillmentType) return;
                 setFulfillmentType(t);
@@ -278,9 +284,11 @@ export function ProductFulfillment({
                 setPendingSlot(null);
               }}
               className={`h-10 rounded-md border px-2 font-sans text-[13px] font-medium transition-colors lg:h-9 ${
-                context.fulfillmentType === t
-                  ? "border-burgundy bg-burgundy/[0.05] text-burgundy"
-                  : "border-sand text-warm-brown hover:border-burgundy/40"
+                only !== null && t !== only
+                  ? "cursor-not-allowed border-sand-light text-taupe/45"
+                  : context.fulfillmentType === t
+                    ? "border-burgundy bg-burgundy/[0.05] text-burgundy"
+                    : `${guide === "type" ? "border-burgundy/45" : "border-sand"} text-warm-brown hover:border-burgundy/40`
               }`}
             >
               {t === "delivery" ? "Adrese Teslim" : "Mağazadan Teslim"}
@@ -289,8 +297,17 @@ export function ProductFulfillment({
         </div>
       </div>
 
+      {only !== null && (wrongWay || !isResolved) && (
+        <p
+          role="status"
+          className={`mt-2 font-sans text-[12.5px] leading-snug ${guide === "type" ? "font-semibold text-chocolate-light" : "text-warm-brown"}`}
+        >
+          {reasonMessage(only === "pickup" ? "PRODUCT_PICKUP_ONLY" : "PRODUCT_DELIVERY_ONLY")}
+        </p>
+      )}
+
       {/* where: delivery -> the address (branch follows from it); pickup -> the store */}
-      <div className="mt-2" data-step="store">
+      <div className="mt-2" data-step="store" hidden={wrongWay}>
         {context.fulfillmentType === "pickup" ? (
           <PickupStorePicker />
         ) : addressStatus === "none" ? (
@@ -341,7 +358,7 @@ export function ProductFulfillment({
       </div>
 
       {/* availability */}
-      {!isResolved ? (
+      {wrongWay ? null : !isResolved ? (
         <p
           role="status"
           className={`mt-2 font-sans text-[12.5px] leading-snug ${guide === "store" ? "font-semibold text-chocolate-light" : "text-warm-brown"}`}

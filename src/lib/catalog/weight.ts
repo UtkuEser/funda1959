@@ -101,14 +101,22 @@ export function isWeightOnly(options: { id: string }[]): boolean {
 
 /**
  * The option a product starts with — the one its card price is for, chosen
- * first on the product page, in Hızlı Sipariş and in the add-to-cart panels
- * (2026-12-22): 1 kg for a product sold only by weight (500 g and 750 g stay
- * on offer); for any other product its first option, as before (Porsiyon,
- * Adet, Kişilik, a fixed pack, or a mixed list that starts with one of them).
+ * first on the product page, in Hızlı Sipariş and in the add-to-cart panels:
+ * the one Merkez chose for the product (`preferred`, 0029); without a choice
+ * 1 kg for a product sold only by weight (500 g and 750 g stay on offer) and
+ * for any other product its first option (Porsiyon, Adet, Kişilik, a fixed
+ * pack, or a mixed list that starts with one of them).
  */
-export function defaultOption<T extends { id: string }>(options: T[]): T | undefined {
+export function defaultOption<T extends { id: string; preferred?: boolean }>(options: T[]): T | undefined {
+  const chosen = options.find((o) => o.preferred);
+  if (chosen) return chosen;
   if (isWeightOnly(options)) return options.find((o) => o.id === KG_KEY) ?? options[0];
   return options[0];
+}
+
+/** The option already chosen when a product opens (Merkez's choice, or 1 kg); null: the customer chooses one first. */
+export function openingOption(options: { id: string; preferred?: boolean }[]): string | null {
+  return isWeightOnly(options) || options.some((o) => o.preferred) ? (defaultOption(options)?.id ?? null) : null;
 }
 
 /**

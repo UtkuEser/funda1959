@@ -16,8 +16,9 @@
 import { subCategoriesOf, subCategory } from "./catalog/taxonomy";
 
 export const CARD_OPTION = "Kutlama Kartı";
-/** the extras every Pastalar product offers (product page "Ek Seçenekler") */
-export const CAKE_EXTRA_OPTIONS: readonly string[] = ["Mum Ekle", CARD_OPTION];
+export const CANDLE_OPTION = "Mum Ekle";
+/** the extras every Pastalar product offers (product page "Ek Seçenekler"); the panel can change them per product (lib/catalog/content) */
+export const CAKE_EXTRA_OPTIONS: readonly string[] = [CANDLE_OPTION, CARD_OPTION];
 /** former names of the card extra, still found in older carts and orders */
 const FORMER_CARD_OPTIONS: readonly string[] = ["Doğum Günü Kartı"];
 
@@ -73,15 +74,16 @@ export type CardMessageCheck = { ok: true; message: string | null } | { ok: fals
 
 /**
  * The server's check of one order line. No text, or the extra not ticked
- * with no text: fine, nothing kept. A text needs the Pastalar category and
- * the ticked extra, and must fit the limit.
+ * with no text: fine, nothing kept. A text needs a product that takes one
+ * (`allowed`: lib/catalog/content `cardMessageAllowed`) and the ticked extra,
+ * and must fit the limit.
  */
-export function checkCardMessage(input: { raw: unknown; categorySlug: string; extras: string[]; productName: string }): CardMessageCheck {
+export function checkCardMessage(input: { raw: unknown; allowed: boolean; extras: string[]; productName: string }): CardMessageCheck {
   if (input.raw == null || input.raw === "") return { ok: true, message: null };
   if (typeof input.raw !== "string") return { ok: false, error: "Kutlama kartı mesajı geçersiz." };
   const message = normalizeCardMessage(input.raw);
   if (!message) return { ok: true, message: null };
-  if (!cardMessageCategory(input.categorySlug)) {
+  if (!input.allowed) {
     return { ok: false, error: `${input.productName} için kutlama kartı mesajı eklenemez.` };
   }
   if (!currentExtras(input.extras).includes(CARD_OPTION)) {

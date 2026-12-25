@@ -34,11 +34,12 @@
  * can't be read.
  */
 
-import { allCatalogProducts, catalogWithHidden, getProductDetail } from "./data";
+import { allCatalogProducts, catalogWithHidden, getProductDetail, storefrontExtras } from "./data";
 import { getBranch, listBranches } from "./branch";
 import { findArea } from "./delivery/zones";
 import { isAcceptedPaymentMethod, isPaymentMethod, paymentMethodFits, type OrderQuote } from "./order";
 import { checkCardMessage, currentExtras } from "./birthday-card";
+import { cardMessageAllowed, withdrawnExtra } from "./catalog/content";
 import { deliveryMinimumShortfall, MIN_DELIVERY_ORDER_TL, roundMoney } from "./order-rules";
 import { fourForThree } from "./campaigns/four-for-three";
 import { offerCoversBranch, type FourForThreeOffer } from "./campaigns/offer";
@@ -46,6 +47,7 @@ import { formatTL } from "./cart-utils";
 import {
   HORIZON_DAYS,
   getCartAvailability,
+  isDeliveryTypeReason,
   reasonMessage,
   resolveContextBranch,
   type DeliveryContext,
@@ -195,7 +197,11 @@ export function buildOrderPayload(
     const extras = currentExtras(Array.isArray(r.extras) ? r.extras.filter((x): x is string => typeof x === "string") : []);
     const cakeMessage = str(r.cakeMessage).trim();
     const note = str(r.note).trim();
-    const card = checkCardMessage({ raw: r.cardMessage, categorySlug: product.categorySlug, extras, productName: product.name });
+    // what the panel says about this product's extras (0029); without it, its category decides
+    const content = storefrontExtras()[product.id]?.content;
+    const gone = withdrawnExtra(extras, content);
+    if (gone) return fail(`${product.name}: “${gone}” seçeneği artık sunulmuyor. Lütfen sepetinizde ürünü düzenleyin.`);
+    const card = checkCardMessage({ raw: r.cardMessage, allowed: cardMessageAllowed(product.categorySlug, content), extras, productName: product.name });
     if (!card.ok) return fail(card.error);
     const cardMessage = card.message;
 
@@ -288,6 +294,9 @@ export function buildOrderPayload(
   const cart = getCartAvailability({ context, items: cartLines, date, slotStart, now });
   if (!cart.available) {
     const slot = cart.slots.find((s) => s.startTime === slotStart);
+    // a product handed over one way only (panel): the customer needs to know which one it is
+    const wrongWay = cart.itemIssues.find((i) => isDeliveryTypeReason(i.reason));
+    if (wrongWay) return unavailable(`${wrongWay.productName}: ${reasonMessage(wrongWay.reason)}`, wrongWay.reason);
     const reason = cart.itemIssues[0]?.reason ?? slot?.reason ?? null;
     if (!slot && !cart.itemIssues.length) {
       return unavailable("Seçilen teslimat saati bu mağaza için tanımlı değil.", "NO_SLOTS_DEFINED");

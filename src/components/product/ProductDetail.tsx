@@ -22,8 +22,8 @@ import { ProductMarks } from "@/components/catalog/ProductMarks";
 import { worldCountryFor, worldInfoOf } from "@/lib/catalog/world-flavours";
 import { isPhotoSrc as isPhoto } from "@/lib/product-images";
 import { sizeGallery } from "@/lib/size-images";
-import { defaultOption, hasMixedOptions, isWeightOnly } from "@/lib/catalog/weight";
-import { CARD_OPTION, CARD_MESSAGE_MAX, cardMessageCategory, cardMessageLength, currentExtras, normalizeCardMessage } from "@/lib/birthday-card";
+import { defaultOption, hasMixedOptions, openingOption } from "@/lib/catalog/weight";
+import { CARD_OPTION, CARD_MESSAGE_MAX, cardMessageLength, currentExtras, normalizeCardMessage } from "@/lib/birthday-card";
 
 const VARIANT_TITLE: Record<string, string> = {
   serving: "Boyut Seçin",
@@ -33,7 +33,7 @@ const VARIANT_TITLE: Record<string, string> = {
 };
 
 /** a choice still open on the page — "Sepete Ekle" leads to it (`data-step` marks each one) */
-type OpenStep = "size" | "store" | "day" | "slot";
+type OpenStep = "size" | "type" | "store" | "day" | "slot";
 
 /** how long a press waits for the delivery answer before it says so */
 const ANSWER_WAIT_MS = 10_000;
@@ -51,7 +51,9 @@ function badgesFor(p: ProductDetailType): string[] {
 
 export function ProductDetail({ product }: { product: ProductDetailType }) {
   const hasVariants = product.variants.length > 0;
-  const showCakeFields = product.variantKind === "serving" || product.customizable;
+  const hasCakeMessage = Boolean(product.customizable && product.maxCakeMessageLength);
+  // the panel can say the product is handed over one way only
+  const onlyWay = product.availableDeliveryTypes.length === 1 ? (product.availableDeliveryTypes[0] === "pickup" ? "pickup" : "delivery") : null;
 
   const { context: deliveryContext, isHydrated, isResolved, openSelector, rememberTime } = useDelivery();
   const { requestAdd } = useCartFlow();
@@ -59,9 +61,10 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
 
   // the chosen thumbnail, kept per gallery: another size's photos start from their first
   const [activePick, setActivePick] = useState<{ gallery: string; index: number }>({ gallery: "", index: 0 });
-  // a product sold only by weight opens with 1 kg chosen (500 g / 750 g one tap away); any other waits for a choice.
+  // a product sold only by weight opens with 1 kg chosen (500 g / 750 g one tap away), one with a default set in
+  // the panel with that; any other waits for a choice.
   // Kept per product: moving to another product page shows that product's own default.
-  const defaultVariant = isWeightOnly(product.variants) ? (defaultOption(product.variants)?.id ?? null) : null;
+  const defaultVariant = openingOption(product.variants);
   const [variantChoice, setVariantChoice] = useState<{ productId: string; id: string | null }>({ productId: product.id, id: defaultVariant });
   const variantId = variantChoice.productId === product.id ? variantChoice.id : defaultVariant;
   const setVariantId = (id: string | null) => setVariantChoice({ productId: product.id, id });
@@ -121,18 +124,19 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
   const shownSize = selectedVariant ?? defaultOption(product.variants) ?? null;
   const oldPrice = shownSize?.oldPrice && oldPriceShown(shownSize.oldPrice, unitPrice) ? shownSize.oldPrice : null;
   const total = unitPrice * qty;
-  // a size with its own photos (lib/size-images): they become the gallery; the first goes on the cart line
-  const variantGallery = sizeGallery(product.slug, selectedVariant?.id);
+  // a size with its own photos (the panel's, else lib/size-images): they become the gallery; the first goes on the cart line
+  const optionPhotos = selectedVariant ? product.optionPhotos[selectedVariant.id] : undefined;
+  const variantGallery = optionPhotos?.map((p) => p.url) ?? sizeGallery(product.slug, selectedVariant?.id);
   const variantImage = variantGallery?.[0] ?? null;
   const gallery = variantGallery ?? product.images;
   const galleryKey = variantGallery ? `size:${selectedVariant?.id}` : "product";
   const activeImage = activePick.gallery === galleryKey && activePick.index < gallery.length ? activePick.index : 0;
   const setActiveImage = (index: number) => setActivePick({ gallery: galleryKey, index });
-  const imageLabel = (i: number) => (variantGallery ? `${product.name} ${i + 1}` : product.imageLabels[i] ?? product.name);
+  const imageLabel = (i: number) => (gallery.length > 1 ? `${product.name} ${i + 1}` : product.imageLabels[i] ?? product.name);
+  const imageAlt = (i: number) => (optionPhotos ? optionPhotos[i]?.alt : variantGallery ? undefined : product.imageAlts[i]) ?? product.name;
   const world = worldInfoOf(product);
-  const hasCakeMessage = Boolean(product.customizable && product.maxCakeMessageLength);
-  // Pastalar (Yaş / Adet / Baton) with the "Kutlama Kartı" extra: a card message under it
-  const cardField = cardMessageCategory(product.categorySlug) && product.extraOptions.includes(CARD_OPTION);
+  // "Kutlama Kartı" with a message of the customer's own under it (Pastalar, and any product the panel gave the card to)
+  const cardField = product.cardMessage && product.extraOptions.includes(CARD_OPTION);
 
   // The one thing the order still needs, in the page's own order; null = ready to add.
   // "wait": the saved address or the delivery answer isn't in yet; "closed": nothing bookable at this branch
@@ -141,16 +145,18 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
       ? "size"
       : !isHydrated
         ? "wait"
-        : !isResolved
-          ? deliveryContext.fulfillmentType === "pickup"
-            ? "store"
-            : "address"
-          : fulfillment?.canAddToCart
-            ? null
-            : (fulfillment?.missing ?? "wait");
+        : onlyWay && deliveryContext.fulfillmentType !== onlyWay
+          ? "type"
+          : !isResolved
+            ? deliveryContext.fulfillmentType === "pickup"
+              ? "store"
+              : "address"
+            : fulfillment?.canAddToCart
+              ? null
+              : (fulfillment?.missing ?? "wait");
   // once pressed with something missing, the open choice asks for itself — and then the next one
   const [guiding, setGuiding] = useState(false);
-  const guide = guiding && (missing === "size" || missing === "store" || missing === "day" || missing === "slot") ? missing : null;
+  const guide = guiding && missing !== null && missing !== "address" && missing !== "wait" && missing !== "closed" ? missing : null;
   // pressed before the delivery answer was in: carried on when it is
   const [waiting, setWaiting] = useState(false);
 
@@ -234,10 +240,11 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
         customization: {
           // the cake writing only where the product takes one (an edited line keeps nothing stale)
           message: hasCakeMessage ? message.trim() || undefined : undefined,
-          note: note.trim() || undefined,
+          note: product.noteField ? note.trim() || undefined : undefined,
           extras,
-          // only while "Kutlama Kartı" is ticked — unticked, the text stays on the page but isn't ordered
-          cardMessage: cardField && extras.includes(CARD_OPTION) ? normalizeCardMessage(cardMessage) || undefined : undefined,
+          // only while "Kutlama Kartı" is ticked — unticked, the text stays on the page but isn't ordered;
+          // ticked without a text: kept as empty, so the cart still offers to write one
+          cardMessage: cardField && extras.includes(CARD_OPTION) ? normalizeCardMessage(cardMessage) : undefined,
         },
       },
       time: fulfillment.date && fulfillment.slotLabel ? { date: fulfillment.date, slotLabel: fulfillment.slotLabel } : null,
@@ -291,8 +298,9 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
 
   // "Ürün Açıklaması" always shows (description, ingredients, allergens — or that
   // they aren't entered yet); other info sections without text are left out (D45)
-  const description = product.longDescription.trim() || product.shortDescription.trim();
+  const description = descriptionOf(product);
   const infoSections = [
+    { title: "Ürün Bilgilendirmesi", body: product.infoNote },
     { title: "Saklama & Tüketim", body: product.storageInfo },
     { title: "Teslimat Bilgileri", body: product.deliveryInfo },
   ].filter((section) => section.body.trim().length > 0);
@@ -344,7 +352,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                   {photo ? (
                     <Image
                       src={current}
-                      alt={product.name}
+                      alt={imageAlt(activeImage)}
                       fill
                       priority
                       sizes="(max-width: 1024px) 92vw, 640px"
@@ -440,7 +448,11 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
 
             {/* 04 price · 05 the earliest delivery (said once, here) */}
             <div className="mt-[var(--gap)] flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="font-sans text-[24px] font-semibold leading-8 text-burgundy">{tl(unitPrice)}</p>
+              <p className="font-sans text-[24px] font-semibold leading-8 text-burgundy">
+                {tl(unitPrice)}
+                {/* what the single price is for, when the panel says so ("1 Kutu") */}
+                {product.unit && <span className="ml-1.5 text-[13.5px] font-normal text-warm-brown">{product.unit}</span>}
+              </p>
               {oldPrice && <span className="font-sans text-[15px] text-taupe line-through">{oldPrice}</span>}
               {topDelivery && <DeliveryPill label={topDelivery} />}
             </div>
@@ -514,6 +526,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                 productSlug={product.slug}
                 variantId={variantId}
                 quantity={qty}
+                only={onlyWay}
                 guide={guide === "size" ? null : guide}
                 onChange={handleFulfillmentChange}
               />
@@ -586,10 +599,10 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
               </Disclosure>
             )}
 
-            {showCakeFields && (
+            {(hasCakeMessage || product.noteField) && (
               // the cake writing and this product's own note — the order-wide gift note is on the payment page
               <Disclosure
-                title={hasCakeMessage ? "Pasta Yazısı ve Ürün Notu" : "Ürün Notu"}
+                title={!hasCakeMessage ? "Ürün Notu" : product.noteField ? "Pasta Yazısı ve Ürün Notu" : "Pasta Yazısı"}
                 hint="İsteğe bağlı"
                 meta={noteFilled ? "Eklendi" : undefined}
                 openWhen={Boolean(editId) && noteFilled}
@@ -613,17 +626,21 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
                       </p>
                     </div>
                   )}
-                  <label className="block font-sans text-[13px] font-semibold text-espresso">
-                    Ürün Notu
-                    <textarea
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      rows={3}
-                      placeholder="Bu ürünün hazırlığıyla ilgili notunuzu ekleyebilirsiniz."
-                      className="mt-1.5 w-full resize-none rounded-md border border-sand bg-cream-light px-3.5 py-2.5 font-sans text-[14px] font-normal text-espresso placeholder:text-taupe/60 focus:border-burgundy focus:outline-none"
-                    />
-                  </label>
-                  <p className="font-sans text-[12px] text-taupe">Notunuz ürünle birlikte sepete eklenir.</p>
+                  {product.noteField && (
+                    <>
+                      <label className="block font-sans text-[13px] font-semibold text-espresso">
+                        Ürün Notu
+                        <textarea
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          rows={3}
+                          placeholder="Bu ürünün hazırlığıyla ilgili notunuzu ekleyebilirsiniz."
+                          className="mt-1.5 w-full resize-none rounded-md border border-sand bg-cream-light px-3.5 py-2.5 font-sans text-[14px] font-normal text-espresso placeholder:text-taupe/60 focus:border-burgundy focus:outline-none"
+                        />
+                      </label>
+                      <p className="font-sans text-[12px] text-taupe">Notunuz ürünle birlikte sepete eklenir.</p>
+                    </>
+                  )}
                 </div>
               </Disclosure>
             )}
@@ -639,7 +656,7 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
 
             {infoSections.map((section) => (
               <Disclosure key={section.title} title={section.title}>
-                <p className="font-sans text-[14px] leading-relaxed text-warm-brown">{section.body}</p>
+                <p className="whitespace-pre-line font-sans text-[14px] leading-relaxed text-warm-brown">{section.body}</p>
               </Disclosure>
             ))}
           </div>
@@ -661,6 +678,12 @@ export function ProductDetail({ product }: { product: ProductDetailType }) {
 
     </Container>
   );
+}
+
+/** The short description, then the long one; one of them alone (or the same text twice) is said once. */
+function descriptionOf(p: Pick<ProductDetailType, "shortDescription" | "longDescription">): string {
+  const parts = [p.shortDescription.trim(), p.longDescription.trim()].filter(Boolean);
+  return [...new Set(parts)].join("\n\n");
 }
 
 /** The options side by side: one row where they fit (three weights), two columns otherwise; long names get a row each on phones. */

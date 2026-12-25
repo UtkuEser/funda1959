@@ -4,6 +4,7 @@ import { PRODUCT_PLACEHOLDER_IMAGE, isPhotoSrc } from "@/lib/product-images";
 import { CATALOG_DISPLAY_MAX_AGE_MS, catalogReadConfirmed, refreshCatalog } from "@/lib/catalog/server";
 import { worldProducts } from "@/lib/catalog/world-flavours";
 import { APPROVED_WORLD_COUNTS, worldCounts, worldTexts } from "@/lib/catalog/world-words";
+import { productPageTitleText, productSeoDescription, productTitleText, sameSeoName } from "./product-texts";
 
 /**
  * Whether a product listing has products on the shop (SEO Aşama 1.11).
@@ -38,8 +39,6 @@ export async function listingContent(slug: string): Promise<ListingContent> {
 /** Only a listing known to be empty is kept out of the index and the sitemap. */
 export const isKnownEmpty = (content: ListingContent) => content === "empty";
 
-const nameKey = (s: string) => s.toLocaleLowerCase("tr").replace(/\s+/g, " ").trim();
-
 /**
  * Page titles that tell same-named pages apart (2026-12-20): a product that
  * shares its name with another shop product (Yaş / Adet / Baton Pastalar
@@ -48,16 +47,17 @@ const nameKey = (s: string) => s.toLocaleLowerCase("tr").replace(/\s+/g, " ").tr
  * Every other title stays as it was. Call after a catalog read.
  */
 export function productSeoTitle(product: { id: string; name: string; categoryName: string }): string {
-  const key = nameKey(product.name);
+  return productTitleText(product, hasTwin(product));
+}
+
+function hasTwin(product: { id: string; name: string }): boolean {
   const hidden = new Set(hiddenProductIds());
-  const twin = allCatalogProducts().some((p) => p.id !== product.id && !hidden.has(p.id) && nameKey(p.name) === key);
-  return twin && product.categoryName ? `${product.name} – ${product.categoryName}` : product.name;
+  return allCatalogProducts().some((p) => p.id !== product.id && !hidden.has(p.id) && sameSeoName(p.name, product.name));
 }
 
 export function listingSeoTitle(title: string): string {
-  const key = nameKey(title);
   const hidden = new Set(hiddenProductIds());
-  return allCatalogProducts().some((p) => !hidden.has(p.id) && nameKey(p.name) === key) ? `${title} Çeşitleri` : title;
+  return allCatalogProducts().some((p) => !hidden.has(p.id) && sameSeoName(p.name, title)) ? `${title} Çeşitleri` : title;
 }
 
 /**
@@ -71,44 +71,14 @@ export function worldSeo(): { title: string; description: string } {
   return { title: seoTitle, description: seoDescription };
 }
 
-/** "500 g, 750 g ve 1 kg" */
-function joinTr(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} ve ${items[items.length - 1]}`;
+/** The product page's title: the panel's own (0029) when it has one, else the automatic one. */
+export function productSeoPageTitle(product: Pick<ProductDetail, "id" | "name" | "categoryName" | "seoTitle">): string {
+  return product.seoTitle ?? productPageTitleText(product, hasTwin(product));
 }
 
-/** the page title with the order intent, unless that would make it too long to show whole */
-export function productSeoPageTitle(product: { id: string; name: string; categoryName: string }): string {
-  const title = productSeoTitle(product);
-  // a title that already carries its category ("Budapeşte – Adet Pastalar") is left as it is
-  if (title !== product.name) return title;
-  const withIntent = `${title} – Ankara Online Sipariş`;
-  return `${withIntent} | Funda 1959`.length <= 70 ? withIntent : title;
-}
-
-/**
- * The product's meta description, from what the page itself shows: its name,
- * its category, the sizes it is sold in and the two ways to receive it. No
- * price (it changes and the structured data carries it), no ingredient, no
- * lead time and no claim the product does not make.
- */
-export function productSeoDescription(product: Pick<ProductDetail, "name" | "categoryName" | "variants" | "availableDeliveryTypes">): string {
-  const labels = product.variants.map((v) => v.label).filter(Boolean).slice(0, 4);
-  const sizes = labels.length > 1 ? `${joinTr(labels)} seçenekleriyle ` : "";
-  const types = product.availableDeliveryTypes;
-  const delivery =
-    types.includes("address") && types.includes("pickup")
-      ? "; adrese teslim veya mağazadan teslim"
-      : types.includes("pickup")
-        ? "; mağazadan teslim"
-        : types.includes("address")
-          ? "; adrese teslim"
-          : "";
-  const lead = product.categoryName ? `${product.name}, Funda 1959'un ${product.categoryName} kategorisinde.` : `${product.name}, Funda 1959'dan.`;
-  const build = (withSizes: boolean) => `${lead} ${withSizes ? sizes : ""}Ankara'da online sipariş verin${delivery}.`.replace(/\s+/g, " ");
-  // the sizes go first to make room: a search result cuts a description at about 160 characters
-  const full = build(true);
-  return full.length <= 160 || !sizes ? full : build(false);
+/** Its meta description: the panel's own (0029) when it has one, else the automatic one. */
+export function productMetaDescription(product: Pick<ProductDetail, "name" | "categoryName" | "variants" | "availableDeliveryTypes" | "seoDescription">): string {
+  return product.seoDescription ?? productSeoDescription(product);
 }
 
 /**

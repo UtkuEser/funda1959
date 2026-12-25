@@ -34,7 +34,7 @@ function RecommendationCard({
         {product.image ? (
           <Image
             src={product.image}
-            alt={product.name}
+            alt={product.imageAlt ?? product.name}
             fill
             sizes="(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw"
             className="object-cover"

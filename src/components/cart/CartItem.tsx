@@ -161,8 +161,8 @@ export function CartItemRow({
   const delivery = deliverySummary({ ...item, deliveryDate: null, deliveryTime: null });
   const earliest = deliveryLabel(verdict);
   const { message, note, extras = [], cardMessage } = item.customization ?? {};
-  // the editor shows for a Pastalar line with "Kutlama Kartı" ticked (or one that already carries a message)
-  const cardOn = extras.includes(CARD_OPTION) && (cardMessageCategoryName(item.categoryName) || Boolean(cardMessage));
+  // the editor shows for a line with "Kutlama Kartı" ticked whose product takes a message: Pastalar, or one added with the message field
+  const cardOn = extras.includes(CARD_OPTION) && (cardMessageCategoryName(item.categoryName) || cardMessage !== undefined);
 
   return (
     <div className="flex gap-4 border-b border-sand-light py-6">

@@ -13,6 +13,7 @@ import {
 } from "@/lib/campaigns";
 import { FOUR_FOR_THREE_CAMPAIGN } from "@/lib/campaigns/offer";
 import { campaignPageByKey } from "@/lib/campaigns/pages";
+import { selectionNote } from "@/lib/campaigns/selection-note";
 import { ProductPicker } from "@/components/admin/ProductPicker";
 import { Panel, Table, TableWrap, Th, Td, Row, EmptyRow, Badge } from "@/components/admin/ui";
 
@@ -28,17 +29,6 @@ type Selections = {
 type Reply = { ok?: boolean; campaigns?: Campaign[]; selections?: Selections; error?: string };
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && new Set([...a, ...b]).size === a.length;
-
-/** What choosing products does for this campaign — said next to the list, so nothing is promised that isn't so. */
-function selectionNote(seedKey: string | null | undefined): string {
-  if (seedKey === FOUR_FOR_THREE_CAMPAIGN) {
-    return "İndirim, sepet hatırlatmaları ve kampanya sayfası yalnızca burada seçili ürünler için geçerlidir. Hiç ürün seçili değilse indirim uygulanmaz.";
-  }
-  if (campaignPageByKey(seedKey)) {
-    return "Seçtiğiniz ürünler kampanyanın sayfasında listelenir. Hiç ürün seçilmezse sayfa kendi listesini gösterir. Bu kampanya sepette indirim oluşturmaz.";
-  }
-  return "Seçim kampanyayla birlikte kaydedilir. Bu kampanyanın ayrı bir ürün sayfası yoktur ve sepette indirim oluşturmaz.";
-}
 
 const TR_MONTHS_SHORT = [
   "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara",

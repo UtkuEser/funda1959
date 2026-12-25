@@ -99,6 +99,12 @@ export const ALLERGENS: AllergenDef[] = [
     fg: "#4A4168",
     aliases: ["sülfit", "sülfitler", "kükürt dioksit", "kukurt dioksit", "so2", "so₂", "e220", "sulphites", "sulfites"],
   },
+  { id: "mustard", label: "Hardal", fullLabel: "Hardal", bg: "#EFE3BE", fg: "#6B5514", aliases: ["hardal tohumu", "mustard"] },
+  { id: "celery", label: "Kereviz", fullLabel: "Kereviz", bg: "#DEE8D4", fg: "#41562F", aliases: ["celery"] },
+  { id: "fish", label: "Balık", fullLabel: "Balık", bg: "#D9E4E9", fg: "#2C4C5C", aliases: ["balık ürünleri", "fish"] },
+  { id: "crustaceans", label: "Kabuklular", fullLabel: "Kabuklular (karides, yengeç, ıstakoz)", bg: "#EFD9D2", fg: "#7A3A2A", aliases: ["kabuklu deniz ürünleri", "karides", "yengeç", "ıstakoz", "crustaceans"] },
+  { id: "molluscs", label: "Yumuşakçalar", fullLabel: "Yumuşakçalar (midye, kalamar, ahtapot)", bg: "#E4DDE6", fg: "#51415A", aliases: ["yumuşakça", "midye", "kalamar", "ahtapot", "molluscs"] },
+  { id: "lupin", label: "Acı bakla", fullLabel: "Acı bakla (lupin)", bg: "#E6E3CE", fg: "#565027", aliases: ["lupin", "termiye", "acı bakla ürünleri"] },
 ];
 
 export const ALLERGEN_BY_ID = new Map(ALLERGENS.map((a) => [a.id, a]));
@@ -139,6 +145,9 @@ export type AllergenInfo = {
   mayContain: AllergenId[];
   nutsContain: string[];
   nutsMayContain: string[];
+  /** allergens outside the registry, in Merkez's own words (0029) */
+  customContains?: string[];
+  customMayContain?: string[];
   lactose: LactoseInfo;
   /** the product's own written allergen note ("Buğday, süt ... içerir.") */
   warning: string | null;
@@ -286,14 +295,14 @@ export function allergenLabel(id: string, nuts: string[] = []): string {
 }
 
 export function containsText(info: AllergenInfo): string {
-  return joinTr(info.contains.map((id) => allergenLabel(id, info.nutsContain)));
+  return joinTr([...info.contains.map((id) => allergenLabel(id, info.nutsContain)), ...(info.customContains ?? [])]);
 }
 
 export function mayContainText(info: AllergenInfo): string {
   const parts = info.mayContain.map((id) => allergenLabel(id, id === "tree_nuts" ? info.nutsMayContain : []));
   // nut kinds that are only "may contain" while tree nuts are "contains" still need saying
   if (!info.mayContain.includes("tree_nuts") && info.nutsMayContain.length > 0) parts.push(allergenLabel("tree_nuts", info.nutsMayContain));
-  return joinTr(parts);
+  return joinTr([...parts, ...(info.customMayContain ?? [])]);
 }
 
 export function hasAllergenInfo(info: AllergenInfo | null | undefined): info is AllergenInfo {

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { getProductDetail, productMainCategory } from "@/lib/data";
-import { productPhotos, productSeoDescription, productSeoPageTitle, productShareImage } from "@/lib/seo/catalog";
+import { productMetaDescription, productPhotos, productSeoPageTitle, productShareImage } from "@/lib/seo/catalog";
 import { productPageMetadata } from "@/lib/seo/metadata";
 import { ProductDetail } from "@/components/product/ProductDetail";
 import { applyPriceToDetail } from "@/lib/pricing/prices";
@@ -25,13 +25,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   await refreshCatalog({ maxAgeMs: CATALOG_DISPLAY_MAX_AGE_MS });
   const product = getProductDetail(slug);
   if (!product) return { title: "Ürün Bulunamadı" };
-  // same-named products (Yaş / Adet Pastalar) get their category in the title; the others carry the order intent
+  // the panel's own texts first (0029); else same-named products (Yaş / Adet Pastalar) get their category in the title, the others the order intent
   return productPageMetadata({
     title: productSeoPageTitle(product),
-    description: productSeoDescription(product),
+    description: productMetaDescription(product),
     path: `/urunler/${product.slug}`,
     image: productShareImage(product),
-    imageAlt: product.name,
+    imageAlt: product.imageAlt ?? product.name,
   });
 }
 

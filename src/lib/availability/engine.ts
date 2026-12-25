@@ -9,7 +9,7 @@
  * Pure given its inputs (`now` is injectable). No network, no storage.
  */
 
-import { allCatalogProducts, type CatalogProduct } from "../data";
+import { allCatalogProducts, storefrontExtras, type CatalogProduct } from "../data";
 import {
   getBranch,
   isBranchOpenOn,
@@ -47,6 +47,17 @@ function resolveProduct(idOrSlug: string, slug?: string): CatalogProduct | null 
     allCatalogProducts().find((p) => p.id === idOrSlug || p.slug === idOrSlug) ??
     (slug ? allCatalogProducts().find((p) => p.slug === slug) ?? null : null)
   );
+}
+
+/**
+ * The panel can say a product is handed over one way only (0029). Comes on
+ * top of the branch rules: it never opens anything a branch has closed.
+ */
+function deliveryTypeProblem(productId: string, ctx: DeliveryContext): ReasonCode | null {
+  const only = storefrontExtras()[productId]?.content?.deliveryType;
+  if (only === "pickup" && ctx.fulfillmentType !== "pickup") return "PRODUCT_PICKUP_ONLY";
+  if (only === "address" && ctx.fulfillmentType === "pickup") return "PRODUCT_DELIVERY_ONLY";
+  return null;
 }
 
 /** shown price of a product / size (display reading of the price store; orders price on their own) */
@@ -184,8 +195,9 @@ export function getProductAvailability(req: ProductAvailabilityRequest): Availab
   const { branch, zoneId, deliveryFee, deliveryFeeState } = resolved;
 
   const bp = getBranchProduct(branch.id, product.id);
-  if (!bp || !bp.active) {
-    return emptyResult("PRODUCT_DISABLED_AT_BRANCH", requestedDate, {
+  const refused = !bp || !bp.active ? "PRODUCT_DISABLED_AT_BRANCH" : deliveryTypeProblem(product.id, req.context);
+  if (!bp || refused) {
+    return emptyResult(refused ?? "PRODUCT_DISABLED_AT_BRANCH", requestedDate, {
       branchId: branch.id,
       branchName: branch.name,
       deliveryZoneId: zoneId,
@@ -354,9 +366,11 @@ export function getCartAvailability(req: CartAvailabilityRequest): CartAvailabil
 
   // the first stock reason any item has on a date (a passive item holds the whole order to tomorrow)
   const stockBlock = (iso: string): ReasonCode | null => {
-    for (const { item } of perItem) {
-      const bp = getBranchProduct(branch.id, resolveProduct(item.productId, item.productSlug)?.id ?? "");
+    for (const { product } of perItem) {
+      const bp = getBranchProduct(branch.id, product?.id ?? "");
       if (!bp) return "PRODUCT_DISABLED_AT_BRANCH";
+      const wrongWay = deliveryTypeProblem(product?.id ?? "", req.context);
+      if (wrongWay) return wrongWay;
       const stock = branchDayCheck(bp, iso, todayISO);
       if (!stock.ok) return stock.reason;
     }

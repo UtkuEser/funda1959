@@ -12,7 +12,7 @@ export type CartCustomization = {
   message?: string;
   note?: string;
   extras: string[];
-  /** "Kutlama Kartı" message — only with that extra ticked, Pastalar only (lib/birthday-card.ts) */
+  /** "Kutlama Kartı" message — only with that extra ticked; "" = the product takes one, none written yet (lib/birthday-card.ts) */
   cardMessage?: string;
 };
 
@@ -168,7 +168,7 @@ export function patchEachItem(patch: (item: CartItem) => Partial<Omit<CartItem, 
 export function setCardMessage(id: string, message: string): void {
   write(
     read().map((i) =>
-      i.id === id ? { ...i, customization: { ...i.customization, cardMessage: message || undefined } } : i,
+      i.id === id ? { ...i, customization: { ...i.customization, cardMessage: message } } : i,
     ),
   );
 }

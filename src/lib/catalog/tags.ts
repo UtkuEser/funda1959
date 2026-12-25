@@ -6,8 +6,8 @@
  *   - optional: a product has no label unless Merkez gives it one;
  *   - several labels per product once migration 0023 is applied (before it the
  *     assignment table's key is the product: one label at most);
- *   - three labels are icons on the product photo (TagMark): Şefin Seçimi,
- *     Dünya Lezzetleri, Çok Satanlar; any other label is a small text mark;
+ *   - three labels are icons on the product photo (TagMark): Şefin İmza
+ *     Lezzeti, Dünya Lezzetleri, Çok Satanlar; any other label is a small text mark;
  *   - an inactive label stays assigned but is shown nowhere;
  *   - deleting a label removes its assignments, never a product;
  *   - only Merkez manages labels (the APIs check the session's role).
@@ -26,7 +26,7 @@ export type ProductTag = {
 
 /** The labels the migrations create (definitions only — no product gets one). */
 export const INITIAL_TAG_NAMES = [
-  "Şefin Seçimi",
+  "Şefin İmza Lezzeti",
   "Dünya Lezzetleri",
   "Funda Klasiği",
   "Mevsime Özel",
@@ -41,17 +41,18 @@ export type TagMark = "chef" | "world" | "bestseller";
 export const TAG_MARKS: readonly TagMark[] = ["chef", "world", "bestseller"];
 
 export const TAG_MARK_INFO: Record<TagMark, { name: string; seedKey: string }> = {
-  chef: { name: "Şefin Seçimi", seedKey: "chef-signature" },
+  chef: { name: "Şefin İmza Lezzeti", seedKey: "chef-signature" },
   world: { name: "Dünya Lezzetleri", seedKey: "world-flavours" },
   bestseller: { name: "Çok Satanlar", seedKey: "best-seller" },
 };
 
-// by seed key (0018/0023) or by name (a label renamed back, the local file);
-// "Şefin İmza Ürünü" is the 0018 name of Şefin Seçimi
+// by seed key (0018/0023) or by name (an older Excel file, the local file);
+// Şefin İmza Lezzeti was "Şefin İmza Ürünü" (0018), then "Şefin Seçimi" (0023, until 2026-12-25)
 const MARK_BY_SEED = new Map<string, TagMark>(TAG_MARKS.map((m) => [TAG_MARK_INFO[m].seedKey, m]));
 const MARK_BY_NAME = new Map<string, TagMark>([
   ...TAG_MARKS.map((m) => [tagNameKey(TAG_MARK_INFO[m].name), m] as const),
   [tagNameKey("Şefin İmza Ürünü"), "chef"],
+  [tagNameKey("Şefin Seçimi"), "chef"],
   [tagNameKey("Çok Satan"), "bestseller"],
 ]);
 
@@ -59,6 +60,9 @@ const MARK_BY_NAME = new Map<string, TagMark>([
 export function markOfTag(t: { name: string; seedKey?: string | null }): TagMark | null {
   return (t.seedKey ? MARK_BY_SEED.get(t.seedKey) : undefined) ?? MARK_BY_NAME.get(tagNameKey(t.name)) ?? null;
 }
+
+/** What a label is called: a badge has one name everywhere, whatever name its row still carries. */
+export const shownTagName = (name: string, mark: TagMark | null): string => (mark ? TAG_MARK_INFO[mark].name : name);
 
 /** Marks in their fixed order, each once. */
 export const sortMarks = (marks: Iterable<TagMark>): TagMark[] => {
@@ -84,9 +88,6 @@ export function checkTagName(raw: unknown): { ok: true; name: string } | { ok: f
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const isTagId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
-
-/** A product id the details/labels tables accept: a code product (p1…) or a panel product (n + 12 hex). */
-export const isDetailProductId = (v: unknown): v is string => typeof v === "string" && /^(p[0-9]{1,3}|n[0-9a-f]{12})$/.test(v);
 
 /**
  * The former "Dünya Lezzetleri" sub-category (removed 2026-12): a product still

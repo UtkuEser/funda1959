@@ -301,7 +301,7 @@ html {
   .wr-sweep { animation: none; opacity: 0; }
 }
 
-/* Şefin Seçimi / Çok Satanlar seals (MarkMedal): the ribbon's shadow, one
+/* Şefin İmza Lezzeti / Çok Satanlar seals (MarkMedal): the ribbon's shadow, one
    light passing over every 4.5 s and the sparkles catching it as it goes.
    Çok Satanlar runs 1.5 s later, so two seals side by side do not flash
    together. None of it with reduced motion. */

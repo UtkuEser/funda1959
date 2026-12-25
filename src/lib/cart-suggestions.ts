@@ -24,11 +24,12 @@ export type CartSuggestion = {
   categoryName: string;
   /** premium label (0018), if the product has an active one */
   label?: string;
-  /** icon labels (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar) */
+  /** icon labels (Şefin İmza Lezzeti, Dünya Lezzetleri, Çok Satanlar) */
   marks?: TagMark[];
   /** Dünya Lezzetleri: the country its ribbon shows */
   country?: WorldCountry;
   image: string | null;
+  imageAlt?: string;
   gradient: string;
   /** the single price (a product without sizes) */
   price: number;
@@ -36,7 +37,7 @@ export type CartSuggestion = {
   displayPrice: string;
   /** "Kişi sayısı" / "Gramaj" / "Paket" when a size must be chosen; null = one price */
   sizeLabel: string | null;
-  sizes: { id: string; label: string; price: number }[];
+  sizes: { id: string; label: string; price: number; preferred?: true }[];
 };
 
 /** `category`: sub-category ids of the shared taxonomy (lib/catalog/taxonomy.ts) */

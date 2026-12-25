@@ -25,7 +25,7 @@ export function SearchResultItem({
         className={`relative h-14 w-12 shrink-0 overflow-hidden rounded-md bg-gradient-to-br ${product.gradient}`}
       >
         {product.image ? (
-          <Image src={product.image} alt={product.name} fill sizes="48px" className="object-cover" />
+          <Image src={product.image} alt={product.imageAlt ?? product.name} fill sizes="48px" className="object-cover" />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center font-serif text-lg text-espresso/15">
             {product.name.charAt(0)}

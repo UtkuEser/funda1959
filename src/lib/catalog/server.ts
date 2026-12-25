@@ -24,6 +24,7 @@ import {
   type StorefrontExtras,
 } from "../data";
 import { EMPTY_ALLERGENS } from "./allergens";
+import { cardContent } from "./content";
 import { readStorefrontExtras } from "./extras";
 import { displayPriceMap, priceRowsForDisplay, type PriceMap } from "../pricing/prices";
 import { refreshProductPrices } from "../pricing/prices-server";
@@ -144,6 +145,17 @@ export function invalidateCatalog(): void {
   delete shared.__fundaCatalogReadAt;
 }
 
+/** The extras without the texts, photos and search fields only a product's own page shows (0029) — that page gets them with its product. */
+function browserExtras(all: StorefrontExtras): StorefrontExtras {
+  if (!Object.values(all).some((x) => x.content)) return all;
+  const out: StorefrontExtras = {};
+  for (const [id, { content, ...x }] of Object.entries(all)) {
+    const card = cardContent(content);
+    out[id] = card ? { ...x, content: card } : x;
+  }
+  return out;
+}
+
 /**
  * What a storefront page hands to the browser: current display prices and
  * the published products added in the panel — both read together, not one
@@ -158,7 +170,7 @@ export async function getStorefrontData(): Promise<{ prices: PriceMap; products:
     prices: displayPriceMap(allCatalogProducts(), priceRowsForDisplay()),
     products: publishedProducts(),
     hidden: hiddenProductIds(),
-    extras: storefrontExtras(),
+    extras: browserExtras(storefrontExtras()),
   };
 }
 
@@ -166,7 +178,7 @@ export async function getStorefrontData(): Promise<{ prices: PriceMap; products:
  * What a product listing (/lezzetlerimiz, /lezzetlerimiz/[kategori],
  * /hediyelikler…) hands to the browser: only the products of that listing,
  * only the fields a card reads, only their prices, and of the details (0018)
- * only the labels. Ingredients, allergens, descriptions and branch stock stay
+ * only the labels and the card's own fields. Ingredients, allergens, descriptions and branch stock stay
  * on the server — the product page sends them for its one product.
  * `listingSlug` as `resolveCatalogListing` takes it; the order is the
  * catalog's own, unchanged.
@@ -182,7 +194,8 @@ export async function getListingData(listingSlug: string): Promise<{ prices: Pri
   const extras: StorefrontExtras = {};
   for (const id of ids) {
     const x = all[id];
-    if (!x?.label && !x?.marks?.length) continue;
+    const card = cardContent(x?.content);
+    if (!x || (!x.label && !x.marks?.length && !card)) continue;
     extras[id] = {
       label: x.label,
       ...(x.marks?.length ? { marks: x.marks } : {}),
@@ -190,6 +203,7 @@ export async function getListingData(listingSlug: string): Promise<{ prices: Pri
       ...(x.world ? { world: { ...x.world, note: null } } : {}),
       ingredients: null,
       allergens: EMPTY_ALLERGENS,
+      ...(card ? { content: card } : {}),
     };
   }
   return {

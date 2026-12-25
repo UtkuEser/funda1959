@@ -2,7 +2,7 @@ import { useId } from "react";
 import type { TagMark } from "@/lib/catalog/tags";
 
 /*
- * Şefin Seçimi and Çok Satanlar marks (2026-12-22): a seal with a scalloped
+ * Şefin İmza Lezzeti and Çok Satanlar marks (2026-12-22): a seal with a scalloped
  * edge, in the family of the Dünya Lezzetleri ribbon (WorldRibbon). The same
  * champagne gold for the thin frame, the same soft shadow and, every 4.5 s,
  * one gentle light passing over it (globals.css .pm-sweep). With reduced

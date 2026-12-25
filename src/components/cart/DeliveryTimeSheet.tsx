@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { useDelivery } from "@/lib/delivery/context";
 import { useCart } from "@/lib/use-cart";
-import { reasonMessage, type CartAvailabilityResult } from "@/lib/availability";
+import { isDeliveryTypeReason, reasonMessage, type CartAvailabilityResult } from "@/lib/availability";
 import type { DeliveryTime, NewLine } from "@/lib/cart-time";
 import { compactSlot, dateSlotText } from "@/lib/delivery/labels";
 import { addDaysISO, istanbulDateISO, longDateTR, MONTHS_TR_SHORT, WEEKDAYS_TR_SHORT, weekdayOfISO } from "@/lib/time/istanbul";
@@ -98,7 +98,8 @@ export function DeliveryTimeSheet({
   }, [current, slotLabel, chosen, initial, date]);
 
   const blocking = res?.itemIssues.find((i) => i.productId === "*") ?? null;
-  const productIssues = (res?.itemIssues ?? []).filter((i) => i.productId !== "*");
+  const wrongWay = (res?.itemIssues ?? []).filter((i) => isDeliveryTypeReason(i.reason));
+  const productIssues = (res?.itemIssues ?? []).filter((i) => i.productId !== "*" && !isDeliveryTypeReason(i.reason));
 
   return (
     <Sheet onClose={onClose} labelledBy={titleId}>
@@ -171,6 +172,11 @@ export function DeliveryTimeSheet({
           </p>
         ) : (
           <>
+            {wrongWay.map((i) => (
+              <p key={`${i.productId}-${i.variantId ?? ""}`} role="alert" className="mt-4 font-sans text-[12.5px] leading-relaxed text-chocolate-light">
+                {i.productName}: {reasonMessage(i.reason)}
+              </p>
+            ))}
             {productIssues.length > 0 && (
               <p role="alert" className="mt-4 font-sans text-[12.5px] leading-relaxed text-chocolate-light">
                 {productIssues.map((i) => i.productName).join(", ")} önümüzdeki günlerde bu teslimat seçeneğiyle hazırlanamıyor.

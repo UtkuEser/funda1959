@@ -13,7 +13,7 @@ import { readImageHeader } from "../image-header";
 import { catalogProducts } from "../data";
 import { setCodeProductVisibility } from "./visibility";
 import { isProductManagementOpen } from "./config";
-import { checkDraft, imageProblem, IMAGE_RULES, isUuid, publishProblems, type FieldErrors } from "./rules";
+import { checkDraft, imageProblem, IMAGE_RULES, isUuid, publishProblems } from "./rules";
 import { invalidateCatalog } from "./server";
 import { productStore, ProductRefusedError, type Actor, type AdminRow, type ImageRow } from "./store";
 import { imageStorage, productImageUrl } from "./storage";
@@ -38,7 +38,8 @@ export class ProductManagementClosedError extends Error {
 }
 
 export class ProductValidationError extends Error {
-  constructor(readonly errors: FieldErrors) {
+  /** by field; `form`: about the whole */
+  constructor(readonly errors: Partial<Record<string, string>>) {
     super(`product fields refused: ${Object.keys(errors).join(", ")}`);
     this.name = "ProductValidationError";
   }
@@ -51,7 +52,8 @@ export class ImageRejectedError extends Error {
   }
 }
 
-function actorOf(scope: AdminScope): Actor {
+/** Who acts, once it is sure that this deployment manages products and the session is Merkez. */
+export function actorOf(scope: AdminScope): Actor {
   if (!isProductManagementOpen()) throw new ProductManagementClosedError();
   if (scope.user.role !== "SUPER_ADMIN") throw new ProductAccessError();
   return { account: "merkez", name: scope.user.name };

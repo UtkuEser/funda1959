@@ -132,7 +132,7 @@ export async function planReorder(order: AccountOrder): Promise<{ lines: Reorder
       slug: detail.slug,
       productName: detail.name,
       categoryName: detail.categoryName,
-      image: sizeImage(detail.slug, selectedVariant) ?? detail.images[0] ?? detail.image ?? PRODUCT_PLACEHOLDER_IMAGE,
+      image: (selectedVariant ? detail.optionPhotos[selectedVariant]?.[0]?.url : undefined) ?? sizeImage(detail.slug, selectedVariant) ?? detail.images[0] ?? detail.image ?? PRODUCT_PLACEHOLDER_IMAGE,
       selectedVariant,
       variantLabel,
       unitPrice,

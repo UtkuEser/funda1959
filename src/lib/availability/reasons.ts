@@ -15,6 +15,9 @@ export type ReasonCode =
   | "BRANCH_DISABLED"
   | "PRODUCT_DISABLED"
   | "PRODUCT_DISABLED_AT_BRANCH"
+  /** the product is handed over one way only (panel "Teslimat uygunluğu") and the customer chose the other */
+  | "PRODUCT_PICKUP_ONLY"
+  | "PRODUCT_DELIVERY_ONLY"
   | "NEXT_DAY_ONLY"
   /** today: the window has started (or passed) — Europe/Istanbul */
   | "SLOT_STARTED"
@@ -43,6 +46,8 @@ const MESSAGES: Record<ReasonCode, string> = {
   BRANCH_DISABLED: "Bu mağaza şu an sipariş almıyor.",
   PRODUCT_DISABLED: "Bu ürün şu an satışta değil.",
   PRODUCT_DISABLED_AT_BRANCH: "Bu ürün seçtiğiniz bölgede/mağazada şu an sunulmuyor.",
+  PRODUCT_PICKUP_ONLY: "Bu ürün yalnızca mağazadan teslim alınabilir.",
+  PRODUCT_DELIVERY_ONLY: "Bu ürün yalnızca adrese teslim edilir; mağazadan teslim alınamaz.",
   NEXT_DAY_ONLY: "En erken yarına teslim.",
   SLOT_STARTED: "Bu saat aralığı başladı; lütfen daha ileri bir saat seçin.",
   NO_SLOTS_LEFT_TODAY: "Bugün için seçilebilecek teslimat saati kalmadı.",
@@ -64,6 +69,11 @@ export function reasonMessage(code: ReasonCode | null | undefined): string {
 /** D15: the zone's fee is not set or cannot be read — the whole delivery is refused, not one product */
 export function isDeliveryFeeReason(code: ReasonCode | null | undefined): boolean {
   return code === "DELIVERY_FEE_NOT_SET" || code === "DELIVERY_INFO_UNAVAILABLE";
+}
+
+/** the product itself isn't handed over the chosen way (delivery / pickup) — at any branch, on any day */
+export function isDeliveryTypeReason(code: ReasonCode | null | undefined): boolean {
+  return code === "PRODUCT_PICKUP_ONLY" || code === "PRODUCT_DELIVERY_ONLY";
 }
 
 /** codes the customer can fix by supplying more info (not a hard "no") */

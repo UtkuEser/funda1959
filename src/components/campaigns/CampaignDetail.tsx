@@ -204,7 +204,7 @@ function WorldProducts({ products }: { products: CatalogProduct[] }) {
                     <div className="relative aspect-square overflow-hidden rounded-lg bg-cream sm:aspect-[4/5]">
                       <Image
                         src={src}
-                        alt={p.name}
+                        alt={p.imageAlt ?? p.name}
                         fill
                         sizes="(min-width: 1024px) 300px, 46vw"
                         className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"

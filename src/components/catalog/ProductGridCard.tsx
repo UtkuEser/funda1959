@@ -102,7 +102,7 @@ export function ProductGridCard({
           {product.image ? (
             <Image
               src={product.image}
-              alt={product.name}
+              alt={product.imageAlt ?? product.name}
               fill
               sizes="(max-width: 768px) 50vw, (max-width: 1280px) 33vw, 300px"
               loading={rank !== undefined && rank < 4 ? "eager" : undefined}
@@ -129,7 +129,7 @@ export function ProductGridCard({
             <span className="font-sans text-[15px] font-semibold text-burgundy">
               {product.displayPrice}
             </span>
-            {/* sold by weight: the option the price is for ("1 kg") */}
+            {/* what the price is for: the option of a product sold by weight ("1 kg"), or the panel's unit ("1 Kutu") */}
             {product.cardUnit && <span className="font-sans text-[12.5px] text-warm-brown">{product.cardUnit}</span>}
             {showsOldPrice(product) && (
               <span className="font-sans text-[12px] text-taupe line-through">

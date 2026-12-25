@@ -31,12 +31,16 @@ export function ProductAllergenSection({
 }) {
   const declared = info?.status === "declared";
   const warning = info?.warning?.trim() || legacyNote.trim();
-  const nothingDeclared = declared && info.contains.length === 0 && info.mayContain.length === 0 && info.nutsMayContain.length === 0;
+  // the business's own allergens (0029) stand beside the registry's
+  const ownContains = info?.customContains ?? [];
+  const ownMayContain = info?.customMayContain ?? [];
+  const contains = declared && info.contains.length + ownContains.length > 0;
+  const mayContain = declared && info.mayContain.length + info.nutsMayContain.length + ownMayContain.length > 0;
 
   return (
     <div className="space-y-6">
       {description && description.trim() && (
-        <p className="font-sans text-[14px] leading-relaxed text-warm-brown">{description}</p>
+        <p className="whitespace-pre-line font-sans text-[14px] leading-relaxed text-warm-brown">{description}</p>
       )}
 
       <Block title="İçindekiler">
@@ -52,23 +56,25 @@ export function ProductAllergenSection({
           <p className="font-sans text-[13.5px] leading-relaxed text-taupe">
             Bu ürünün alerjen bilgisi henüz girilmedi. Alerjiniz varsa sipariş vermeden önce mağazamıza danışın.
           </p>
-        ) : nothingDeclared ? (
+        ) : !contains && !mayContain ? (
           <p className="font-sans text-[14px] leading-relaxed text-warm-brown">Bu ürün için alerjen bildirilmemiştir.</p>
         ) : (
           <div className="space-y-4">
-            {info.contains.length > 0 && (
+            {contains && (
               <AllergenRow
                 heading="İçerir"
                 ids={info.contains}
                 nuts={info.nutsContain}
+                own={ownContains}
                 text={containsText(info)}
               />
             )}
-            {(info.mayContain.length > 0 || info.nutsMayContain.length > 0) && (
+            {mayContain && (
               <AllergenRow
                 heading="Eser miktarda içerebilir"
-                ids={info.mayContain.length > 0 ? info.mayContain : ["tree_nuts"]}
+                ids={info.mayContain.length === 0 && info.nutsMayContain.length > 0 ? ["tree_nuts"] : info.mayContain}
                 nuts={info.nutsMayContain}
+                own={ownMayContain}
                 text={mayContainText(info)}
                 muted
               />
@@ -104,12 +110,15 @@ function AllergenRow({
   heading,
   ids,
   nuts,
+  own,
   text,
   muted = false,
 }: {
   heading: string;
   ids: string[];
   nuts: string[];
+  /** the business's own allergens, by name */
+  own: string[];
   text: string;
   muted?: boolean;
 }) {
@@ -122,6 +131,12 @@ function AllergenRow({
           <li key={id} className="flex w-[64px] flex-col items-center text-center">
             <AllergenIcon id={id} size={38} muted={muted} />
             <span className="mt-1.5 font-sans text-[11.5px] leading-tight text-warm-brown">{captionOf(id, id === "tree_nuts" ? nuts : [])}</span>
+          </li>
+        ))}
+        {own.map((name) => (
+          <li key={name} className="flex w-[64px] flex-col items-center text-center">
+            <AllergenIcon id={name} size={38} muted={muted} />
+            <span className="mt-1.5 break-words font-sans text-[11.5px] leading-tight text-warm-brown">{name}</span>
           </li>
         ))}
       </ul>

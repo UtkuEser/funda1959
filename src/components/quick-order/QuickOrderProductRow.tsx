@@ -151,7 +151,7 @@ export function QuickOrderProductRow({
           className={`relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-md bg-gradient-to-br sm:h-[84px] sm:w-[84px] ${product.gradient}`}
         >
           {product.image ? (
-            <Image src={product.image} alt={product.name} fill sizes="84px" className="object-cover" />
+            <Image src={product.image} alt={product.imageAlt ?? product.name} fill sizes="84px" className="object-cover" />
           ) : (
             <span className="font-serif text-2xl leading-none text-espresso/25 select-none sm:text-3xl">
               {product.name.charAt(0)}

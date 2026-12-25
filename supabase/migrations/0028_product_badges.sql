@@ -1,6 +1,7 @@
 -- Funda 1959 — ürün rozetleri panelden: ülke, hikâye satırı ve sıra, 2026-12-24.
 -- Apply AFTER 0023 (labels) — any order with 0026 and 0027. TEST project first
--- (SQL editor). Safe to re-run.
+-- (SQL editor). Safe to re-run until 0029 is in (it builds on this file; after it
+-- there is nothing left to do here and the file stops at once).
 --
 --   * product_tag_assignments gets country, note and position. They belong to the
 --     "Dünya Lezzetleri" badge of a product (seed_key world-flavours) and go with it
@@ -14,11 +15,20 @@
 --   * save_product_extras: tag { label_ids } replaces only the text labels and
 --     leaves the badges alone; tag { tag_ids } (Excel) still writes all of them, but
 --     can't put Dünya Lezzetleri on a product without a country.
---   * The three badges can't be deleted or renamed as if they were text labels.
+--   * The three badges can't be deleted or renamed as if they were text labels; the
+--     chef's one is called "Şefin İmza Lezzeti" from here on (it was "Şefin Seçimi").
 --   * product_storefront_extras: the badge's country, note and position come along
 --     in `tags` — one read for the whole catalog, as before.
 --   * product_badges_supported() lets the app see this migration is in.
 --   No product, category, price, stock, photo, text or order is touched.
+
+do $$
+begin
+  if to_regprocedure('public.product_editor_supported()') is not null then
+    raise exception '0028 zaten uygulanmış (0029 da). Bu dosyayı yeniden çalıştırmaya gerek yok; hiçbir şey değiştirilmedi.';
+  end if;
+end;
+$$;
 
 -- ---------------------------------------------------------------------------
 -- country, note, position
@@ -40,10 +50,17 @@ comment on column public.product_tag_assignments.country is 'Dünya Lezzetleri r
 comment on column public.product_tag_assignments.note is 'Dünya Lezzetleri: ürün sayfasındaki kısa hikâye satırı.';
 comment on column public.product_tag_assignments.position is 'Dünya Lezzetleri koleksiyonundaki sıra.';
 
+-- the chef's badge has one name everywhere (the products that carry it keep it)
+update public.product_tags
+   set name = 'Şefin İmza Lezzeti', name_key = 'şefin imza lezzeti', updated_by = 'migration 0028'
+ where seed_key = 'chef-signature'
+   and name_key in ('şefin seçimi', 'şefin imza ürünü')
+   and not exists (select 1 from public.product_tags x where x.name_key = 'şefin imza lezzeti');
+
 -- a badge deleted as a label before this migration comes back as a definition (no product gets it)
 insert into public.product_tags (name, name_key, sort_order, seed_key, created_by, updated_by)
 values
-  ('Şefin Seçimi',      'şefin seçimi',      1, 'chef-signature',  'migration 0028', 'migration 0028'),
+  ('Şefin İmza Lezzeti', 'şefin imza lezzeti', 1, 'chef-signature', 'migration 0028', 'migration 0028'),
   ('Dünya Lezzetleri',  'dünya lezzetleri',  2, 'world-flavours',  'migration 0028', 'migration 0028'),
   ('Çok Satanlar',      'çok satanlar',      7, 'best-seller',     'migration 0028', 'migration 0028')
 on conflict do nothing;

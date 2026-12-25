@@ -21,7 +21,9 @@ import path from "node:path";
 import { isLocalProductPreview, localPreviewExtrasFile } from "../local-preview-mode";
 import { isSupabaseConfigured, SupabaseRestError, supabaseRest, supabaseRestAll } from "../supabase-server";
 import { EMPTY_ALLERGENS, type AllergenInfo, type ProductDetailsFields } from "./allergens";
-import { INITIAL_TAG_NAMES, markOfTag, sortMarks, TAG_MARK_INFO, tagNameKey, type ProductTag, type TagMark } from "./tags";
+import type { ProductContent } from "./content";
+import { productImageUrl } from "./storage";
+import { INITIAL_TAG_NAMES, markOfTag, shownTagName, sortMarks, TAG_MARK_INFO, tagNameKey, type ProductTag, type TagMark } from "./tags";
 import { isWorldCountry, type WorldInfo } from "./world-flavours";
 import { seedPosition, WORLD_SEED } from "./world-seed";
 
@@ -90,12 +92,14 @@ export class ExtrasUnavailableError extends Error {
 export type StorefrontExtra = {
   /** the product's first ACTIVE label that isn't an icon, if any (a small text mark) */
   label: string | null;
-  /** its ACTIVE icon labels (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar) */
+  /** its ACTIVE icon labels (Şefin İmza Lezzeti, Dünya Lezzetleri, Çok Satanlar) */
   marks?: TagMark[];
   /** with the Dünya Lezzetleri badge: its country, story line and place in the collection */
   world?: WorldInfo;
   ingredients: string | null;
   allergens: AllergenInfo;
+  /** what the panel's other fields say (0029); left out while none is filled in */
+  content?: ProductContent;
 };
 
 /** One product's stored extras, as the panel edits them. */
@@ -141,7 +145,26 @@ type StorefrontRow = DetailsRow & {
   tag_id: string | null;
   tag_name: string | null;
   tags?: ({ name: string; seed_key: string | null } & StoredWorld)[] | null;
+  /** 0029: the panel's other fields that are filled in; photos as object paths */
+  content?: StoredContent | null;
 };
+
+type StoredContent = Omit<ProductContent, "gallery"> & {
+  customContains?: string[];
+  customMayContain?: string[];
+  gallery?: { path: string; alt?: string; option?: string }[];
+};
+
+/** The stored fields as the storefront uses them; the business's own allergens belong to the allergens. */
+function contentOf(c: StoredContent | null | undefined): { content?: ProductContent; allergens?: Pick<AllergenInfo, "customContains" | "customMayContain"> } {
+  if (!c) return {};
+  const { customContains, customMayContain, gallery, ...rest } = c;
+  const content: ProductContent = { ...rest, ...(gallery ? { gallery: gallery.map(({ path: p, ...g }) => ({ url: productImageUrl(p), ...g })) } : {}) };
+  return {
+    ...(Object.keys(content).length > 0 ? { content } : {}),
+    ...(customContains || customMayContain ? { allergens: { ...(customContains ? { customContains } : {}), ...(customMayContain ? { customMayContain } : {}) } } : {}),
+  };
+}
 
 /** a product's active labels -> its text label and its icon marks */
 function labelsOf(tags: { name: string; seedKey?: string | null }[]): { label: string | null; marks: TagMark[] } {
@@ -293,7 +316,7 @@ export async function readStorefrontExtras(): Promise<{ map: Record<string, Stor
   }
   try {
     // one row per product, every row (paged past the row limit; an incomplete read throws).
-    // `*`: the view has `tags` from 0023 on (with the badge's country from 0028 on), only `tag_name` before it
+    // `*`: the view has `tags` from 0023 on (with the badge's country from 0028 on), only `tag_name` before it; `content` from 0029 on
     const rows = await supabaseRestAll<StorefrontRow>("/product_storefront_extras?select=*", {
       order: "product_id.asc",
       key: (r) => r.product_id,
@@ -301,7 +324,13 @@ export async function readStorefrontExtras(): Promise<{ map: Record<string, Stor
     for (const r of rows ?? []) {
       const tags = Array.isArray(r.tags) ? r.tags.map((t) => ({ name: t.name, seedKey: t.seed_key })) : r.tag_name ? [{ name: r.tag_name }] : [];
       const world = Array.isArray(r.tags) ? r.tags.find((t) => t.seed_key === TAG_MARK_INFO.world.seedKey) : undefined;
-      map[r.product_id] = { ...shownLabels(r.product_id, tags, world), ingredients: r.ingredients ?? null, allergens: allergensOf(r) };
+      const more = contentOf(r.content);
+      map[r.product_id] = {
+        ...shownLabels(r.product_id, tags, world),
+        ingredients: r.ingredients ?? null,
+        allergens: { ...allergensOf(r), ...more.allergens },
+        ...(more.content ? { content: more.content } : {}),
+      };
     }
     return { map, ready: true };
   } catch (err) {
@@ -489,14 +518,10 @@ async function saveLocal(
 /** `seed_key` is in the admin view from 0023 on */
 type TagRow = { id: string; name: string; is_active: boolean; sort_order: number; product_count: number; seed_key?: string | null };
 
-const tagOfRow = (r: TagRow): ProductTag => ({
-  id: r.id,
-  name: r.name,
-  active: r.is_active,
-  sortOrder: r.sort_order,
-  productCount: r.product_count,
-  mark: markOfTag({ name: r.name, seedKey: r.seed_key }),
-});
+const tagOfRow = (r: TagRow): ProductTag => {
+  const mark = markOfTag({ name: r.name, seedKey: r.seed_key });
+  return { id: r.id, name: shownTagName(r.name, mark), active: r.is_active, sortOrder: r.sort_order, productCount: r.product_count, mark };
+};
 
 const byOrder = (a: ProductTag, b: ProductTag) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "tr");
 
@@ -509,7 +534,10 @@ export async function listTags(): Promise<ProductTag[]> {
     const counts = new Map<string, number>();
     for (const v of Object.values(f.assignments)) for (const t of assignedIds(v)) counts.set(t, (counts.get(t) ?? 0) + 1);
     return f.tags
-      .map((t) => ({ id: t.id, name: t.name, active: t.active, sortOrder: t.sortOrder, productCount: counts.get(t.id) ?? 0, mark: markOfTag({ name: t.name }) }))
+      .map((t) => {
+        const mark = markOfTag({ name: t.name });
+        return { id: t.id, name: shownTagName(t.name, mark), active: t.active, sortOrder: t.sortOrder, productCount: counts.get(t.id) ?? 0, mark };
+      })
       .sort(byOrder);
   }
   const rows = await db("product_tags_admin", () => supabaseRest<TagRow[]>("/product_tags_admin?select=*"));
@@ -621,7 +649,7 @@ export function extrasRefusalMessage(code: ExtrasRefusal): string {
     case "country_required":
       return "Dünya Lezzetleri rozeti için ülke seçin.";
     case "badge_protected":
-      return "Dünya Lezzetleri, Çok Satanlar ve Şefin Seçimi rozetleri silinemez ve adları değiştirilemez; yalnızca etkinleştirilip pasifleştirilebilir.";
+      return "Dünya Lezzetleri, Çok Satanlar ve Şefin İmza Lezzeti rozetleri silinemez ve adları değiştirilemez; yalnızca etkinleştirilip pasifleştirilebilir.";
     case "badges_not_ready":
       return "Bu değişiklik için veritabanı güncellemesi (migration 0028) gerekiyor; ülke ve hikâye bilgisi henüz saklanamıyor. Hiçbir şey kaydedilmedi.";
   }

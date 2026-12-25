@@ -83,11 +83,12 @@ export async function POST(request: Request) {
       ...(p.marks?.length ? { marks: p.marks } : {}),
       ...(country ? { country } : {}),
       image: p.image,
+      ...(p.imageAlt ? { imageAlt: p.imageAlt } : {}),
       gradient: p.gradient,
       price: p.priceValue,
       displayPrice: p.displayPrice,
       sizeLabel: mode.kind === "variant" ? mode.label : null,
-      sizes: mode.kind === "variant" ? pricedSizes(p.id, mode.variants, prices).map((s) => ({ id: s.id, label: s.label, price: s.price })) : [],
+      sizes: mode.kind === "variant" ? pricedSizes(p.id, mode.variants, prices).map((s) => ({ id: s.id, label: s.label, price: s.price, ...(s.preferred ? { preferred: s.preferred } : {}) })) : [],
     });
   }
   timings.push(`pick;dur=${Math.round(performance.now() - t1)}`);

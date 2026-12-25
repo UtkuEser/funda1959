@@ -7,7 +7,7 @@ import { MarkMedal } from "./MarkMedal";
 import { WorldRibbon } from "./WorldRibbon";
 
 /*
- * The icon labels on a product photo (lib/catalog/tags TagMark): Şefin Seçimi,
+ * The icon labels on a product photo (lib/catalog/tags TagMark): Şefin İmza Lezzeti,
  * Dünya Lezzetleri, Çok Satanlar, top-left of the photo, side by side. The
  * name shows under the row: on hover with a mouse, on focus, and on a tap on a phone
  * (a second tap or a tap elsewhere hides it; it never opens the product).
@@ -15,7 +15,7 @@ import { WorldRibbon } from "./WorldRibbon";
  *
  * Dünya Lezzetleri (2026-12-22, design 03): the burgundy ribbon with the
  * gold globe and the product's country flag at its end (WorldRibbon).
- * Şefin Seçimi and Çok Satanlar (2026-12-22): gold-framed seals in the same
+ * Şefin İmza Lezzeti and Çok Satanlar (2026-12-22): gold-framed seals in the same
  * family (MarkMedal), a quarter larger than the old cream discs. All aligned
  * to the top of the row.
  *

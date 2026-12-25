@@ -9,6 +9,7 @@
 
 import { isLocalProductPreview } from "../local-preview-mode";
 import { isSupabaseConfigured, SupabaseRestError, supabaseRest, supabaseRestAll } from "../supabase-server";
+import type { EditorFields, EditorMeta } from "./editor-fields";
 import { localPreviewAdminRows, localPreviewStorefrontRows } from "./local-preview";
 
 if (typeof window !== "undefined") {
@@ -33,7 +34,11 @@ export class ProductStoreUnavailableError extends Error {
 
 /** A rule the database refused (`raise exception` text or a constraint), e.g. "version_conflict". */
 export class ProductRefusedError extends Error {
-  constructor(readonly code: ProductRefusal) {
+  constructor(
+    readonly code: ProductRefusal,
+    /** the field a `version_conflict` of the editor is about (0029) */
+    readonly field: string | null = null,
+  ) {
     super(`catalog product refused: ${code}`);
     this.name = "ProductRefusedError";
   }
@@ -51,7 +56,11 @@ export type ProductRefusal =
   | "incomplete"
   | "not_published"
   | "invalid_upload_id"
-  | "upload_id_reused";
+  | "upload_id_reused"
+  // the editor's save (0029) goes through the details, labels and badges too
+  | "code_taken"
+  | "tag_not_found"
+  | "country_required";
 
 const KNOWN_REFUSALS = new Set<string>([
   "forbidden",
@@ -66,6 +75,9 @@ const KNOWN_REFUSALS = new Set<string>([
   "not_published",
   "invalid_upload_id",
   "upload_id_reused",
+  "code_taken",
+  "tag_not_found",
+  "country_required",
 ]);
 
 const isMissing = (err: unknown) =>
@@ -75,7 +87,7 @@ const isMissing = (err: unknown) =>
 function refusalOf(err: unknown): ProductRefusedError | null {
   if (!(err instanceof SupabaseRestError)) return null;
   const msg = err.dbMessage ?? "";
-  if (KNOWN_REFUSALS.has(msg)) return new ProductRefusedError(msg as ProductRefusal);
+  if (KNOWN_REFUSALS.has(msg)) return new ProductRefusedError(msg as ProductRefusal, err.dbDetail);
   if (err.code === "23514") return new ProductRefusedError(msg.includes("catalog_products_complete") ? "incomplete" : "invalid_fields");
   if (err.code === "23505") return new ProductRefusedError(msg.includes("slug") ? "slug_taken" : "invalid_fields");
   if (err.code === "23503") return new ProductRefusedError("image_not_found");
@@ -144,6 +156,19 @@ export type AdminRow = {
   published_by: string | null;
   unpublished_at: string | null;
   unpublished_by: string | null;
+};
+
+/** One product as `product_editor_state` returns it (0029); the photos as object paths. */
+export type EditorRow = { fields: EditorFields; meta: EditorMeta };
+
+/** One line of `product_change_log` (0029). */
+export type ChangeRow = {
+  id: number;
+  field: string;
+  old_value: unknown;
+  new_value: unknown;
+  changed_by: string;
+  changed_at: string;
 };
 
 export type ImageRow = {
@@ -240,6 +265,49 @@ export const productStore = {
     });
     if (!r?.id) throw new Error("catalog_set_product_status returned no product");
     return r;
+  },
+
+  /** One product with every field of the editor, or null. Before 0029: `ProductNotReadyError`. */
+  async editorState(id: string): Promise<EditorRow | null> {
+    if (isLocalProductPreview()) throw new ProductNotReadyError("product_editor_state: local preview");
+    return rpc<EditorRow | null>("product_editor_state", { p_id: id });
+  },
+
+  /** Stores the named fields, all or nothing; a field changed by somebody else since `from` was read is refused. */
+  async saveEditor(input: {
+    actor: Actor;
+    /** null: a new product, made once per `clientRequestId` */
+    id: string | null;
+    clientRequestId: string | null;
+    /** the addresses its name may get, the first free one is taken */
+    slugs: string[];
+    from: Record<string, unknown>;
+    to: Partial<EditorFields>;
+  }): Promise<EditorRow & { duplicate: boolean }> {
+    const r = await rpc<(EditorRow & { duplicate?: boolean }) | null>("save_product_editor", {
+      p_payload: {
+        actor_account: input.actor.account,
+        actor: input.actor.name,
+        ...(input.id ? { id: input.id } : { client_request_id: input.clientRequestId }),
+        slugs: input.slugs,
+        from: input.from,
+        to: input.to,
+      },
+    });
+    if (!r?.meta?.id) throw new Error("save_product_editor returned no product");
+    return { ...r, duplicate: Boolean(r.duplicate) };
+  },
+
+  /** A product's changes, newest first; `beforeId` = the last one already shown. */
+  async changeLog(id: string, { beforeId, limit }: { beforeId: number | null; limit: number }): Promise<ChangeRow[]> {
+    if (isLocalProductPreview()) throw new ProductNotReadyError("product_change_log: local preview");
+    return (
+      (await call("product_change_log", () =>
+        supabaseRest<ChangeRow[]>(
+          `/product_change_log?select=id,field,old_value,new_value,changed_by,changed_at&product_id=eq.${encodeURIComponent(id)}${beforeId ? `&id=lt.${beforeId}` : ""}&order=id.desc&limit=${limit}`,
+        ),
+      )) ?? []
+    );
   },
 
   /** The registry row of an earlier attempt with the same upload id, if any. */

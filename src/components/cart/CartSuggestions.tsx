@@ -17,7 +17,7 @@ import { slotHasStarted } from "@/lib/delivery/slots";
 import { istanbulDateISO } from "@/lib/time/istanbul";
 import { useNow } from "@/lib/time/use-now";
 import { PRODUCT_PLACEHOLDER_IMAGE } from "@/lib/product-images";
-import { defaultOption, isWeightOnly } from "@/lib/catalog/weight";
+import { openingOption } from "@/lib/catalog/weight";
 
 /** "10:00 – 11:00" -> "10:00" */
 const slotStartOf = (label: string | null) => label?.match(/(\d{2}:\d{2})/)?.[1];
@@ -123,7 +123,7 @@ function SuggestionCard({
     <li className="w-[38%] shrink-0 snap-start sm:w-[168px]">
       <div className={`relative aspect-square overflow-hidden rounded-lg bg-gradient-to-br ${product.gradient}`}>
         {product.image ? (
-          <Image src={product.image} alt={product.name} fill sizes="(max-width: 640px) 40vw, 168px" className="object-cover" />
+          <Image src={product.image} alt={product.imageAlt ?? product.name} fill sizes="(max-width: 640px) 40vw, 168px" className="object-cover" />
         ) : (
           <span className="absolute inset-0 grid place-items-center font-serif text-3xl leading-none text-espresso/25 select-none">
             {product.name.charAt(0)}
@@ -195,8 +195,8 @@ function SizePicker({
   onAdd: (size: Size) => void;
 }) {
   const titleId = useId();
-  // sold only by weight: 1 kg to start with, as on the product page; otherwise never chosen for the customer
-  const [sizeId, setSizeId] = useState<string | null>(isWeightOnly(product.sizes) ? (defaultOption(product.sizes)?.id ?? null) : null);
+  // as on the product page: 1 kg when sold only by weight, or the product's own default; otherwise never chosen for the customer
+  const [sizeId, setSizeId] = useState<string | null>(openingOption(product.sizes));
   const selected = product.sizes.find((s) => s.id === sizeId) ?? null;
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {

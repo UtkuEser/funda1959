@@ -1,6 +1,7 @@
 import { imageFromFolders, PRODUCT_PLACEHOLDER_IMAGE, productImage } from "./product-images";
-import { CAKE_EXTRA_OPTIONS, cardMessageCategory } from "./birthday-card";
+import { cardMessageCategory } from "./birthday-card";
 import type { AllergenInfo } from "./catalog/allergens";
+import { cardMessageAllowed, DELIVERY_INFO, extraOptionsOf, unitText, type ProductContent, type ProductPhoto } from "./catalog/content";
 import { LEGACY_WORLD_CATEGORY, sortMarks, type TagMark } from "./catalog/tags";
 import { currentSizeKey, defaultOption, KG_KEY, sellsByWeight, withWeightOptions } from "./catalog/weight";
 import { worldProducts, type WorldInfo } from "./catalog/world-flavours";
@@ -69,12 +70,14 @@ export type CatalogProduct = Product &
     image: string | null;
     /** premium label ("Ürün Etiketi", 0018) — only an active one Merkez assigned; never generated */
     label?: string;
-    /** icon labels on the photo (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar), in their fixed order */
+    /** icon labels on the photo (Şefin İmza Lezzeti, Dünya Lezzetleri, Çok Satanlar), in their fixed order */
     marks?: TagMark[];
     /** Dünya Lezzetleri: country, story line and place in the collection (only with that mark) */
     world?: WorldInfo;
-    /** a product sold by weight: the option the card's price is for ("500 g", or "Porsiyon" when it comes first) */
+    /** what the card's price is for: the option of a product sold by weight ("1 kg") or with a default of its own, a single-price product's unit ("1 Kutu") */
     cardUnit?: string;
+    /** alternative text of the photo, when the panel has one (else the name) */
+    imageAlt?: string;
   };
 
 const TR_MAP: Record<string, string> = {
@@ -335,6 +338,8 @@ export type ProductVariant = {
   price: number;
   /** struck-through old price of this size, where we set one (D18, D21) */
   oldPrice?: string;
+  /** the default Merkez chose for the product (0029) */
+  preferred?: true;
 };
 
 type ProductDetailMeta = {
@@ -358,9 +363,24 @@ export type ProductDetail = CatalogProduct & {
   longDescription: string;
   images: string[];
   imageLabels: string[];
+  /** the photos' alternative texts (one per image) */
+  imageAlts: string[];
+  /** photos of single options (0029), by size key: they become the gallery once that option is chosen */
+  optionPhotos: Record<string, ProductPhoto[]>;
   maxCakeMessageLength: number | null;
   availableDeliveryTypes: DeliveryType[];
   extraOptions: string[];
+  /** "Kutlama Kartı" comes with a message of the customer's own */
+  cardMessage: boolean;
+  /** the customer can leave a note for this product */
+  noteField: boolean;
+  /** what the single price is for ("1 Kutu"), when the panel says so */
+  unit: string | null;
+  /** "Ürün Bilgilendirmesi" */
+  infoNote: string;
+  /** the panel's own title and description for search results; null = the automatic ones */
+  seoTitle: string | null;
+  seoDescription: string | null;
   /** the older free-text allergen note (code sample data / panel field), shown as a warning when no new one exists */
   allergens: string;
   ingredients: string;
@@ -398,11 +418,14 @@ const SIZE_PRICES: Record<string, ProductVariant[]> = {};
  * "weight" when every name is a weight, else "pack". "none": a single price.
  */
 export function productVariantKind(product: Pick<CatalogProduct, "id" | "categorySlug">): VariantKind {
-  const variants = productSizes(product);
+  return variantKindOf(productSizes(product), product.categorySlug);
+}
+
+export function variantKindOf(variants: ProductVariant[], categorySlug: string): VariantKind {
   if (variants.length === 0) return "none";
   // a 1 kg price: sold by weight, whatever the category (with other options too: "Seçenekler")
   if (sellsByWeight(variants)) return "weight";
-  const kind = variantKindFor(product.categorySlug);
+  const kind = variantKindFor(categorySlug);
   if (kind !== "none") return kind;
   return variants.every((v) => /\b(k?g|gr)\b/i.test(v.label)) ? "weight" : "pack";
 }
@@ -419,6 +442,11 @@ export const SIZE_OPTIONS: Record<Exclude<VariantKind, "none">, { id: string; la
   weight: WEIGHT.map(([id, label]) => ({ id, label })),
   pack: PACK.map(([id, label]) => ({ id, label })),
 };
+
+/** The site's own name of a standard size ("4-6" -> "4–6 Kişilik"), for an option without a name of its own. */
+export function standardOptionLabel(key: string): string | null {
+  return Object.values(SIZE_OPTIONS).flat().find((o) => o.id === key)?.label ?? null;
+}
 
 const productDetailMeta: Record<string, ProductDetailMeta> = {};
 
@@ -500,8 +528,11 @@ export type PublishedProduct = {
   listingOnly?: true;
 };
 
-/** Per product: its active label and badges, ingredients and allergen information (0018), as the storefront shows them. */
-export type StorefrontExtras = Record<string, { label: string | null; marks?: TagMark[]; world?: WorldInfo; ingredients: string | null; allergens: AllergenInfo }>;
+/** Per product: its active label and badges, ingredients and allergen information (0018) and the panel's other fields (0029), as the storefront shows them. */
+export type StorefrontExtras = Record<
+  string,
+  { label: string | null; marks?: TagMark[]; world?: WorldInfo; ingredients: string | null; allergens: AllergenInfo; content?: ProductContent }
+>;
 
 type AddedCatalog = {
   /** published products + hidden code products + extras: changes when any does */
@@ -534,11 +565,19 @@ export function isCodeProductSlug(slug: string): boolean {
   return codeSlugs.has(slug);
 }
 
-function addedSizesOf(p: PublishedProduct): ProductVariant[] {
+/** A product's options as sold, with the default Merkez chose for it marked. */
+function addedSizesOf(p: PublishedProduct, content?: ProductContent): ProductVariant[] {
+  const options = listedSizesOf(p);
+  const chosen = content?.defaultOption;
+  return chosen && options.some((o) => o.id === chosen) ? options.map((o) => (o.id === chosen ? { ...o, preferred: true as const } : o)) : options;
+}
+
+/** The options a product's page lists, in its order (500 g and 750 g along with 1 kg). */
+export function listedSizesOf(p: Pick<PublishedProduct, "categorySlug" | "sizes">): ProductVariant[] {
   // a former key of the 1 kg price ("kg", before 2026-12-18) reads as "1kg"
   const sizes = p.sizes.filter((s) => s.key !== "").map((s) => ({ ...s, key: currentSizeKey(s.key) }));
-  // the product's own size names (local Excel preview): as listed, then the gram options
-  if (sizes.some((s) => s.label)) return withWeightOptions(sizes.map((s) => ({ id: s.key, label: s.label ?? s.key, price: s.price })));
+  // with a name of the product's own among them: as listed, then the gram options
+  if (sizes.some((s) => s.label)) return withWeightOptions(sizes.map((s) => ({ id: s.key, label: s.label ?? standardOptionLabel(s.key) ?? s.key, price: s.price })));
   const kind = variantKindFor(p.categorySlug);
   const prices = new Map(sizes.map((s) => [s.key, s.price]));
   const listed: ProductVariant[] = kind === "none" ? [] : SIZE_OPTIONS[kind].filter((o) => prices.has(o.id)).map((o) => ({ id: o.id, label: o.label, price: prices.get(o.id)! }));
@@ -595,17 +634,22 @@ function withLabel(p: CatalogProduct, extras: StorefrontExtras): CatalogProduct 
   return next;
 }
 
-function toCatalogProduct(p: PublishedProduct): CatalogProduct {
+function toCatalogProduct(p: PublishedProduct, content?: ProductContent): CatalogProduct {
   // an older category value (before the 2026-12-18 taxonomy) reads as its new sub-category
   const categorySlug = productCategoryId(p.categorySlug) ?? p.categorySlug;
   if (p.categorySlug === LEGACY_WORLD_CATEGORY) legacyWorldIds.add(p.id);
   else legacyWorldIds.delete(p.id);
   const marks = sortMarks(baseMarks(p, p.categorySlug === LEGACY_WORLD_CATEGORY));
   const category = categories.find((c) => c.slug === categorySlug);
-  const sizes = addedSizesOf(p);
-  // the starting option: sold only by weight -> 1 kg (2026-12-22), else the first
+  const sizes = addedSizesOf(p, content);
+  // the starting option: Merkez's choice, else sold only by weight -> 1 kg (2026-12-22), else the first
   const smallest = defaultOption(sizes);
   const priceValue = smallest?.price ?? p.sizes.find((s) => s.key === "")?.price ?? 0;
+  const cardUnit = smallest
+    ? sellsByWeight(sizes) || (smallest.preferred && smallest !== sizes[0])
+      ? smallest.label
+      : undefined
+    : content?.salesUnit && unitText(content.salesUnit);
   return {
     id: p.id,
     name: p.name,
@@ -624,8 +668,9 @@ function toCatalogProduct(p: PublishedProduct): CatalogProduct {
     slug: p.slug,
     cardPrice: priceValue,
     displayPrice: tl(priceValue),
-    ...(smallest && sellsByWeight(sizes) ? { cardUnit: smallest.label } : {}),
+    ...(cardUnit ? { cardUnit } : {}),
     image: p.imageUrl ?? PRODUCT_PLACEHOLDER_IMAGE,
+    ...(content?.imageAlt && p.imageUrl ? { imageAlt: content.imageAlt } : {}),
     ...(marks.length > 0 ? { marks } : {}),
   };
 }
@@ -641,6 +686,12 @@ function isStorefrontProduct(p: PublishedProduct): boolean {
   );
 }
 
+/** "Gösterim sırası" (0029): the numbered products first, smallest number first; all others after them, in the order they came. */
+function inDisplayOrder(list: PublishedProduct[], extras: StorefrontExtras): PublishedProduct[] {
+  const place = (p: PublishedProduct) => extras[p.id]?.content?.displayOrder ?? Number.MAX_SAFE_INTEGER;
+  return list.some((p) => extras[p.id]?.content?.displayOrder) ? [...list].sort((a, b) => place(a) - place(b)) : list;
+}
+
 /**
  * Registers the published products (server: after each read; browser: from
  * the page). The same list twice is a no-op, so listings keep their identity.
@@ -650,13 +701,13 @@ export function setPublishedProducts(
   hiddenCodeIds: string[] = hiddenProductIds(),
   extras: StorefrontExtras = storefrontExtras(),
 ): void {
-  const usable = list.filter(isStorefrontProduct);
+  const usable = inDisplayOrder(list.filter(isStorefrontProduct), extras);
   const hidden = [...new Set(hiddenCodeIds.filter((id) => codeIds.has(id)))].sort();
   const xKey = Object.keys(extras).length > 0 ? extrasKey(extras) : "";
   const key = `${usable.map((p) => `${p.id}@${p.updatedAt}${p.listingOnly ? "~" : ""}`).join("|")}#${hidden.join(",")}#${xKey}`;
   if ((addedCatalog()?.key ?? "##") === key) return;
   const labelled = xKey !== "";
-  const products = usable.map((p) => withLabel(toCatalogProduct(p), extras));
+  const products = usable.map((p) => withLabel(toCatalogProduct(p, extras[p.id]?.content), extras));
   const code = labelled ? catalogProducts.map((p) => withLabel(p, extras)) : catalogProducts;
   const hiddenSet = new Set(hidden);
   const visibleCode = hidden.length > 0 ? code.filter((p) => !hiddenSet.has(p.id)) : code;
@@ -713,7 +764,7 @@ export function allCatalogProducts(): CatalogProduct[] {
 
 function addedProductSizes(id: string): ProductVariant[] {
   const p = publishedProduct(id);
-  return p ? addedSizesOf(p) : [];
+  return p ? addedSizesOf(p, storefrontExtras()[id]?.content) : [];
 }
 
 export const getCatalogProductBySlug = (slug: string) =>
@@ -836,6 +887,11 @@ export function productMainCategory(categorySlug: string): { slug: string; label
  * Product detail
  * ------------------------------------------------------------------------- */
 
+/** "Mum Ekle" and "Kutlama Kartı" on their own, while the panel says nothing about them */
+export const offersCakeExtras = (kind: VariantKind, categorySlug: string): boolean => kind === "serving" || cardMessageCategory(categorySlug);
+/** the note field, likewise */
+export const offersNote = (kind: VariantKind, cakeMessage: boolean): boolean => kind === "serving" || cakeMessage;
+
 export function getProductDetail(slug: string): ProductDetail | undefined {
   const base = getCatalogProductBySlug(slug);
   if (!base) return undefined;
@@ -849,6 +905,7 @@ export function getProductDetail(slug: string): ProductDetail | undefined {
   // ingredients and allergens Merkez entered (0018) come first; nothing is
   // generated: a product without them says so on its page
   const extra = storefrontExtras()[base.id];
+  const content = extra?.content;
   const variants = productSizes(base);
   const kind = productVariantKind(base);
   const basePrice = base.priceValue;
@@ -870,27 +927,37 @@ export function getProductDetail(slug: string): ProductDetail | undefined {
     .filter((p): p is CatalogProduct => Boolean(p))
     .slice(0, 4);
 
+  // the panel's further photos: the product's own after the main one, an option's under that option
+  const ownPhotos = (content?.gallery ?? []).filter((g) => !g.option);
+  const optionPhotos: ProductDetail["optionPhotos"] = {};
+  for (const g of content?.gallery ?? []) if (g.option) (optionPhotos[g.option] ??= []).push(g);
+
   return {
     ...base,
     variantKind: kind,
     basePrice,
     variants,
-    longDescription: meta.longDescription ?? base.description,
-    // no photo: no stand-in picture (the page shows the Funda logo placeholder)
-    images: meta.images ?? (base.image ? [base.image] : []),
+    longDescription: content?.longDescription ?? meta.longDescription ?? base.description,
+    // no photo: no stand-in picture (the page shows the Funda logo placeholder); more photos of the panel after it
+    images: [...(meta.images ?? (base.image ? [base.image] : [])), ...ownPhotos.map((g) => g.url)],
     imageLabels: ["Ön Görünüm", "Detay", "Kesit", "Servis"],
+    imageAlts: [base.imageAlt ?? base.name, ...ownPhotos.map((g) => g.alt ?? base.name)],
+    optionPhotos,
     maxCakeMessageLength: meta.maxCakeMessageLength ?? (base.customizable ? 40 : null),
-    availableDeliveryTypes: meta.availableDeliveryTypes ?? ["address", "pickup"],
-    // Pastalar (Yaş / Adet / Baton, 2026-12-20): "Mum Ekle" and "Kutlama Kartı" (with its message) only
-    extraOptions:
-      meta.extraOptions ?? (kind === "serving" || cardMessageCategory(base.categorySlug) ? [...CAKE_EXTRA_OPTIONS] : []),
+    availableDeliveryTypes: content?.deliveryType ? [content.deliveryType] : (meta.availableDeliveryTypes ?? ["address", "pickup"]),
+    // Pastalar (Yaş / Adet / Baton, 2026-12-20): "Mum Ekle" and "Kutlama Kartı" (with its message) only; the panel can add or take away each
+    extraOptions: meta.extraOptions ?? extraOptionsOf({ cake: offersCakeExtras(kind, base.categorySlug), candle: content?.candle, card: content?.card }),
+    cardMessage: cardMessageAllowed(base.categorySlug, content),
+    noteField: content?.orderNote ?? offersNote(kind, Boolean(base.customizable)),
+    unit: variants.length === 0 && content?.salesUnit ? unitText(content.salesUnit) : null,
+    infoNote: content?.infoNote ?? "",
+    seoTitle: content?.seoTitle ?? null,
+    seoDescription: content?.seoDescription ?? null,
     allergens: meta.allergens ?? "",
     ingredients: extra?.ingredients ?? meta.ingredients ?? "",
     allergenInfo: extra ? extra.allergens : null,
-    storageInfo: meta.storageInfo ?? "Serin ve kuru bir yerde, doğrudan güneş ışığından uzakta saklayınız.",
-    deliveryInfo:
-      meta.deliveryInfo ??
-      "Adrese teslim ve mağazadan teslim seçenekleri mevcuttur. Teslimat uygunluğu adres bilgisi sırasında kontrol edilir.",
+    storageInfo: content?.storageInfo ?? meta.storageInfo ?? "Serin ve kuru bir yerde, doğrudan güneş ışığından uzakta saklayınız.",
+    deliveryInfo: content?.deliveryNote ?? meta.deliveryInfo ?? DELIVERY_INFO[content?.deliveryType ?? "both"],
     quantityEnabled: meta.quantityEnabled ?? (kind === "weight" || kind === "pack"),
     relatedProducts,
   };

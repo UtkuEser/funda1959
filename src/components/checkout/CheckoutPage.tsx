@@ -20,7 +20,7 @@ import { useCartOffer } from "@/lib/campaigns/cart-offer";
 import { resolveZone } from "@/lib/delivery/zones";
 import { useDelivery } from "@/lib/delivery/context";
 import { useDeliveryFee } from "@/lib/delivery/use-delivery-fee";
-import { HORIZON_DAYS, reasonMessage, type CartAvailabilityResult, type DeliveryContext } from "@/lib/availability";
+import { HORIZON_DAYS, isDeliveryTypeReason, reasonMessage, type CartAvailabilityResult, type DeliveryContext } from "@/lib/availability";
 import { slotHasStarted } from "@/lib/delivery/slots";
 import { addDaysISO, istanbulDateISO } from "@/lib/time/istanbul";
 import { useNow } from "@/lib/time/use-now";
@@ -343,6 +343,7 @@ export function CheckoutPage({
         lastBranch.current = res.branchId;
         const notOffered = res.itemIssues.filter((i) => i.reason === "PRODUCT_DISABLED_AT_BRANCH").map((i) => i.productName);
         if (notOffered.length > 0) parts.push(`${notOffered.join(", ")} bu bölgede sunulmuyor.`);
+        for (const i of res.itemIssues) if (isDeliveryTypeReason(i.reason)) parts.push(`${i.productName}: ${reasonMessage(i.reason)}`);
         setRegionNotice(parts.length > 0 ? parts.join(" ") : null);
       })
       .catch(() => {});
@@ -409,6 +410,9 @@ export function CheckoutPage({
     if (res.available && res.requestedDate === plan.date) return { ...base, status: "ok", problem: null };
     const place = res.itemIssues.find((i) => i.productId === "*");
     if (place) return blocked(reasonMessage(place.reason));
+    // handed over one way only (panel): not a matter of the branch or the time
+    const wrongWay = res.itemIssues.find((i) => isDeliveryTypeReason(i.reason));
+    if (wrongWay) return blocked(`${wrongWay.productName}: ${reasonMessage(wrongWay.reason)}`);
     const issue = res.itemIssues[0];
     const slot = res.slots.find((s) => s.startTime === planStart);
     const why = issue

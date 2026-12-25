@@ -14,6 +14,8 @@ import { PersistenceUnavailableError, assertPersistentWrite, logPersistenceRefus
 import { DataEnvironmentError } from "../supabase-server";
 import { ImageRejectedError, ProductAccessError, ProductManagementClosedError, ProductValidationError } from "./admin";
 import { isProductManagementOpen } from "./config";
+import { ExtrasNotReadyError, ExtrasRefusedError, extrasRefusalMessage } from "./extras";
+import { EXTRAS_NOT_READY, extrasRefusalStatus } from "./extras-admin";
 import { ImageStorageError } from "./storage";
 import { ProductNotReadyError, ProductRefusedError, ProductStoreUnavailableError } from "./store";
 
@@ -60,6 +62,9 @@ const REFUSAL: Record<string, { status: number; error: string; field?: string }>
   invalid_request_id: { status: 400, error: "İstek kimliği geçersiz; sayfayı yenileyin." },
   invalid_status: { status: 400, error: "Geçersiz durum." },
   invalid_upload_id: { status: 400, error: "Yükleme kimliği geçersiz; görseli yeniden seçin." },
+  code_taken: { status: 409, error: extrasRefusalMessage("code_taken"), field: "productCode" },
+  tag_not_found: { status: 404, error: extrasRefusalMessage("tag_not_found"), field: "labelIds" },
+  country_required: { status: 400, error: extrasRefusalMessage("country_required"), field: "badges" },
 };
 
 /** The message a refusal from the database is shown with. */
@@ -79,6 +84,8 @@ export function productErrorBody(err: unknown, where: string): { status: number;
     const r = REFUSAL[err.code] ?? REFUSAL.invalid_fields;
     return { status: r.status, body: { error: r.error, code: err.code, ...(r.field ? { fields: { [r.field]: r.error } } : {}) } };
   }
+  if (err instanceof ExtrasRefusedError) return { status: extrasRefusalStatus(err.code), body: { error: extrasRefusalMessage(err.code), code: err.code } };
+  if (err instanceof ExtrasNotReadyError) return { status: 503, body: { error: EXTRAS_NOT_READY } };
   if (err instanceof ProductNotReadyError) {
     // nothing was saved: the table this needs is not in the database yet
     return {

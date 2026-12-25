@@ -58,7 +58,7 @@ import { productStore } from "./store";
 import { matchRegistry } from "./product-registry";
 import { KG_KEY } from "./weight";
 import { productCategoryId } from "./taxonomy";
-import { tagNameKey, type ProductTag } from "./tags";
+import { markOfTag, tagNameKey, type ProductTag } from "./tags";
 import { uploadProductImage, ImageRejectedError } from "./admin";
 import { readImageHeader } from "../image-header";
 import { imageProblem } from "./rules";
@@ -284,7 +284,7 @@ function columns(): Column[] {
       key: "tag",
       header: "Ürün Etiketi",
       required: "Hayır",
-      help: "Paneldeki etiketler (Şefin Seçimi, Dünya Lezzetleri, Çok Satanlar …), birden fazlaysa virgülle ayrılır; ya da “Etiketsiz”. Hücre ürünün tüm etiketlerini yazar. Yeni etiket Excel’den oluşturulmaz. Dünya Lezzetleri ülkesiyle birlikte verildiği için ürüne yalnızca panelden (Düzenle → Ürün Rozetleri) eklenir.",
+      help: "Paneldeki etiketler (Şefin İmza Lezzeti, Dünya Lezzetleri, Çok Satanlar …), birden fazlaysa virgülle ayrılır; ya da “Etiketsiz”. Hücre ürünün tüm etiketlerini yazar. Yeni etiket Excel’den oluşturulmaz. Dünya Lezzetleri ülkesiyle birlikte verildiği için ürüne yalnızca panelden (Düzenle → Ürün Rozetleri) eklenir.",
       width: 20,
       aliases: ["Etiket"],
     },
@@ -1022,11 +1022,13 @@ function planExtras(
   }
 
   if (r.tag !== null) {
-    // the cell lists every label of the product ("Şefin Seçimi, Dünya Lezzetleri"); "" = Etiketsiz
+    // the cell lists every label of the product ("Şefin İmza Lezzeti, Dünya Lezzetleri"); "" = Etiketsiz
     const tagIds: string[] = [];
     let tagOk = true;
     for (const written of r.tag === "" ? [] : r.tag.split(/[,;]/).map((t) => t.trim()).filter(Boolean)) {
-      const tag = ctx.tags.find((t) => tagNameKey(t.name) === tagNameKey(written));
+      // a badge also by a name it had before ("Şefin Seçimi")
+      const mark = markOfTag({ name: written });
+      const tag = ctx.tags.find((t) => (mark ? t.mark === mark : tagNameKey(t.name) === tagNameKey(written)));
       if (!tag) errors.push(`“${written}” adlı ürün etiketi yok; önce panelde oluşturun (Excel’den etiket oluşturulmaz).`);
       else if (!tag.active) errors.push(`“${tag.name}” etiketi pasif; önce panelde etkinleştirin.`);
       if (!tag?.active) tagOk = false;

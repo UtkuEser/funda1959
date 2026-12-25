@@ -64,7 +64,7 @@ export function optionFits(categorySlug: string, s: { key: string; label?: strin
 }
 
 /** Problems of an option list as a whole: a single price alone; no stored 500 g / 750 g next to 1 kg (0020). */
-function optionListProblem(sizes: { key: string }[]): string | null {
+export function optionListProblem(sizes: { key: string }[]): string | null {
   const keys = new Set(sizes.map((s) => s.key));
   if (keys.has("") && sizes.length > 1) return "Tek fiyatlı üründe tek fiyat olur.";
   if (keys.has(KG_KEY) && [...DERIVED_WEIGHT_KEYS].some((k) => keys.has(k))) {
@@ -192,7 +192,7 @@ export function checkDraft(raw: unknown): { ok: true; value: ProductFields; slug
 }
 
 /** What is still missing before the product can be published (empty = publishable). */
-export function publishProblems(f: ProductFields): FieldErrors {
+export function publishProblems(f: Pick<ProductFields, "categorySlug" | "sizes" | "branchStock">): FieldErrors {
   const errors: FieldErrors = {};
   if (!isCategory(f.categorySlug)) errors.categorySlug = "Kategori seçin.";
   // description and photo are optional (0019): nothing is made up; without a photo the site shows the Funda logo

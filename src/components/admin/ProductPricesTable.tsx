@@ -14,7 +14,10 @@ import { ProductPriceEditor, type EditorStatus } from "./ProductPriceEditor";
 import { ProductPublishToggle } from "./ProductPublishToggle";
 import { Badge, Panel, Th } from "./ui";
 import { useUnsavedWarning } from "./useUnsavedWarning";
+import { BADGE_FILTERS, hasBadge, hasState, passes, STATE_FILTERS, toggleState, useListFilters, type MissingInfo } from "./product-list-filters";
 import { KG_KEY, weightPrice } from "@/lib/catalog/weight";
+
+export type { MissingInfo };
 
 /** One price of a product: its single price, or one of its sizes. */
 export type ProductPriceEntry = {
@@ -45,10 +48,10 @@ export type ProductPriceProduct = {
   prices: ProductPriceEntry[];
   /** "Yayında" (D48): shown on the site */
   published: boolean;
-  /** a product added in the panel (D45): its status, its form, and whether it has no photo yet (the site shows the Funda logo) */
-  panel: { status: ProductStatus; editHref: string; noImage: boolean } | null;
-  /** a product in the code: where its ingredients, allergens and label are edited (null: not editable here) */
-  extrasHref: string | null;
+  /** a product added in the panel (D45): its status and its editor */
+  panel: { status: ProductStatus; editHref: string } | null;
+  /** what Merkez hasn't filled in yet (without a photo the site shows the Funda logo) */
+  missing: MissingInfo[];
   /** why this product's prices are not edited in this list (else null) */
   priceLock: string | null;
 };
@@ -75,16 +78,7 @@ const HINTS: [EditorStatus, string][] = [
   ["dirty", "Kaydedilmemiş değişiklik"],
 ];
 
-/** "Rozet" filter of the list */
-type BadgeFilter = "all" | TagMark | "none";
-const BADGE_FILTERS: { id: BadgeFilter; label: string }[] = [
-  { id: "all", label: "Tüm ürünler" },
-  { id: "world", label: "Dünya Lezzetleri" },
-  { id: "bestseller", label: "Çok Satanlar" },
-  { id: "chef", label: "Şefin İmza Lezzeti" },
-  { id: "none", label: "Rozetsiz ürünler" },
-];
-const hasBadge = (p: ProductPriceProduct, f: BadgeFilter) => f === "all" || (f === "none" ? p.marks.length === 0 : p.marks.includes(f));
+const MISSING_LABEL: Record<MissingInfo, string> = { photo: "Görsel eksik", ingredients: "İçindekiler eksik", allergens: "Alerjen girilmemiş", description: "Açıklama eksik" };
 
 // a table from xl up; below that every row is a stacked block, so nothing is wider than the screen
 const CELL = "border-b border-neutral-100 px-3 py-2.5 text-neutral-800 max-xl:border-0 max-xl:p-0";
@@ -102,6 +96,23 @@ function StatusCell({ strong, label, changed }: { strong: boolean; label: string
     </>
   );
 }
+
+/** One filter of the list: a radio (one badge at a time) or a checkbox (any number together). On phones a row scrolls sideways. */
+function FilterChip({ type, name, label, count, checked, onChange }: { type: "radio" | "checkbox"; name: string; label: string; count: number; checked: boolean; onChange: () => void }) {
+  return (
+    <label
+      className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12.5px] font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-neutral-900 ${
+        checked ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400"
+      }`}
+    >
+      <input type={type} name={name} className="sr-only" checked={checked} onChange={onChange} />
+      {label}
+      <span className={`tabular-nums ${checked ? "text-white/70" : "text-neutral-500"}`}>{count}</span>
+    </label>
+  );
+}
+
+const FILTER_ROW = "relative -mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden";
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -152,7 +163,7 @@ export function ProductPricesTable({
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [publishSaving, setPublishSaving] = useState(false);
   const [publishNote, setPublishNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const [badge, setBadge] = useState<BadgeFilter>("all");
+  const { filters, active: filtered, setFilters, clear: clearFilters } = useListFilters();
   const router = useRouter();
   const onSaved = useCallback((row: ProductPriceRecord) => setSaved((s) => ({ ...s, [priceKey(row.productId, row.variantKey)]: row })), []);
   const onStatusChange = useCallback((productId: string, variantKey: string, next: EditorStatus) => {
@@ -266,19 +277,16 @@ export function ProductPricesTable({
   /** under the name: a panel product's status and form, off the site, the last tick refusal */
   const nameNotes = (p: ProductPriceProduct) => (
     <>
-      {(p.panel || p.extrasHref || !savedPublished(p)) && (
+      {(p.panel || !savedPublished(p)) && (
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-neutral-500">
           {p.panel && <Badge strong={p.panel.status === "draft"}>{PANEL_STATUS[p.panel.status]}</Badge>}
-          {p.panel?.noImage && <Badge strong>Görsel eksik</Badge>}
+          {p.missing.includes("photo") && <Badge strong>{MISSING_LABEL.photo}</Badge>}
+          {/* the other gaps are named while the list is filtered by one of them */}
+          {filters.states.some((s) => s in MISSING_LABEL) && p.missing.filter((m) => m !== "photo").map((m) => <Badge key={m}>{MISSING_LABEL[m]}</Badge>)}
           {!savedPublished(p) && <span>Sitede görünmüyor</span>}
           {p.panel && (
             <Link href={p.panel.editHref} className="font-semibold text-neutral-700 underline underline-offset-2 hover:text-neutral-900">
               Düzenle
-            </Link>
-          )}
-          {p.extrasHref && (
-            <Link href={p.extrasHref} className="font-semibold text-neutral-700 underline underline-offset-2 hover:text-neutral-900">
-              Alerjen ve etiket
             </Link>
           )}
         </span>
@@ -386,30 +394,51 @@ export function ProductPricesTable({
   };
 
   // a filtered-out product stays in the page, only hidden: a typed price or a running save is not lost
-  const shown = products.filter((p) => hasBadge(p, badge)).length;
+  const listed = products.map((p) => ({ marks: p.marks, missing: p.missing, published: savedPublished(p) }));
+  const visible = listed.map((p) => passes(p, filters));
+  const shown = visible.filter(Boolean).length;
 
   return (
     <Panel>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-neutral-200 px-4 py-3">
-        <div role="radiogroup" aria-label="Rozete göre filtrele" className="flex flex-wrap gap-1.5">
+      <div className="space-y-2 border-b border-neutral-200 px-4 py-3">
+        <div role="radiogroup" aria-label="Rozete göre filtrele" className={FILTER_ROW}>
           {BADGE_FILTERS.map((f) => (
-            <label
+            <FilterChip
               key={f.id}
-              className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-neutral-900 ${
-                badge === f.id ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white text-neutral-700 hover:border-neutral-400"
-              }`}
-            >
-              <input type="radio" name="rozet-filtresi" className="sr-only" checked={badge === f.id} onChange={() => setBadge(f.id)} />
-              {f.label}
-              <span className={`tabular-nums ${badge === f.id ? "text-white/70" : "text-neutral-500"}`}>{products.filter((p) => hasBadge(p, f.id)).length}</span>
-            </label>
+              type="radio"
+              name="rozet-filtresi"
+              label={f.label}
+              count={listed.filter((p) => hasBadge(p, f.id)).length}
+              checked={filters.badge === f.id}
+              onChange={() => setFilters({ ...filters, badge: f.id })}
+            />
           ))}
         </div>
-        <span role="status" className="ml-auto text-[12.5px] font-medium tabular-nums text-neutral-700">
-          {shown} ürün
-        </span>
+        <div role="group" aria-label="Yayın durumuna ve eksik bilgiye göre filtrele" className={FILTER_ROW}>
+          {STATE_FILTERS.map((f) => (
+            <FilterChip
+              key={f.id}
+              type="checkbox"
+              name={`filtre-${f.id}`}
+              label={f.label}
+              count={listed.filter((p) => hasState(p, f.id)).length}
+              checked={filters.states.includes(f.id)}
+              onChange={() => setFilters(toggleState(filters, f.id))}
+            />
+          ))}
+        </div>
+        <div className="flex min-h-6 items-center gap-4 text-[12.5px]">
+          <span role="status" className="font-medium tabular-nums text-neutral-900">
+            {filtered ? `Filtrelere uyan ${shown} ürün` : `${shown} ürün`}
+          </span>
+          {filtered && (
+            <button type="button" onClick={clearFilters} className="font-semibold text-neutral-700 underline underline-offset-2 hover:text-neutral-900">
+              Filtreleri temizle
+            </button>
+          )}
+        </div>
       </div>
-      {shown === 0 && <p className="px-4 py-8 text-center text-[13px] text-neutral-500">Bu filtreye uyan ürün yok.</p>}
+      {shown === 0 && <p className="px-4 py-8 text-center text-[13px] text-neutral-500">Seçtiğiniz filtrelerin hepsine uyan ürün yok.</p>}
       <div className="xl:overflow-x-auto" hidden={shown === 0}>
         <table className="w-full border-collapse text-[13px] max-xl:block">
           <thead className="max-xl:hidden">
@@ -423,8 +452,8 @@ export function ProductPricesTable({
             </tr>
           </thead>
           <tbody className="max-xl:block">
-            {products.map((p) => {
-              const out = !hasBadge(p, badge);
+            {products.map((p, i) => {
+              const out = !visible[i];
               const single = p.prices.length === 1 && p.prices[0].variantKey === "";
               if (single || p.prices.length === 0) {
                 return (
@@ -539,7 +568,7 @@ export function ProductPricesTable({
       )}
       {/* pending "Yayında" changes: saved together, never per tick */}
       {hasPending && (
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-neutral-200 bg-white/95 px-3 py-3 backdrop-blur">
+        <div data-save-bar className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-neutral-200 bg-white/95 px-3 py-3 backdrop-blur">
           <span className="text-[12.5px] text-neutral-700">
             {[toOff > 0 && `${toOff} ürün pasife alınacak`, toOn > 0 && `${toOn} ürün yayına açılacak`].filter(Boolean).join(" · ")}
           </span>

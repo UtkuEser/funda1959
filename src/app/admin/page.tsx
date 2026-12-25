@@ -1,6 +1,7 @@
 import { refreshInventory } from "@/lib/inventory/server-init";
 import "@/lib/campaigns/server-init";
 import "@/lib/orders/server-init";
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { listBranches, getBranch, type Weekday } from "@/lib/branch";
@@ -12,19 +13,31 @@ import { areaAssignments, areasState } from "@/lib/delivery/zones";
 import { adminAreaRecords, areaStoreStatus, refreshDeliveryAreas } from "@/lib/delivery/areas-server";
 import { DeliveryAreaTable } from "@/components/admin/DeliveryAreaTable";
 import { refreshDeliveryFees } from "@/lib/delivery/fees-server";
-import { catalogProducts, catalogWithHidden, categories as catalogCategoriesData, hiddenProductIds, productSizes, SIZE_OPTIONS, storefrontExtras, variantKindFor } from "@/lib/data";
+import {
+  allCatalogProducts,
+  catalogProducts,
+  catalogWithHidden,
+  categories as catalogCategoriesData,
+  hiddenProductIds,
+  productSizes,
+  SIZE_OPTIONS,
+  storefrontExtras,
+  variantKindFor,
+} from "@/lib/data";
 import { sortMarks } from "@/lib/catalog/tags";
 import { worldCountryFor } from "@/lib/catalog/world-flavours";
-import { refreshCatalog } from "@/lib/catalog/server";
-import { mainCategory, productCategoryId, subCategory } from "@/lib/catalog/taxonomy";
+import { CATALOG_DISPLAY_MAX_AGE_MS, refreshCatalog } from "@/lib/catalog/server";
+import { productCategoryId } from "@/lib/catalog/taxonomy";
 import { gramsOf, isStoredPriceKey } from "@/lib/catalog/weight";
-import { getProduct, listProducts } from "@/lib/catalog/admin";
+import { listProducts } from "@/lib/catalog/admin";
+import { editorSupport, readEditor } from "@/lib/catalog/editor";
+import { listTags } from "@/lib/catalog/extras";
 import { isProductManagementOpen } from "@/lib/catalog/config";
 import { ProductNotReadyError, ProductStoreUnavailableError } from "@/lib/catalog/store";
 import { readHiddenProducts } from "@/lib/catalog/visibility";
 import { BRANCH_IDS, type AdminProduct } from "@/lib/catalog/types";
-import { ProductForm, type ProductFormCategory } from "@/components/admin/ProductForm";
-import { ProductLabels } from "@/components/admin/ProductLabels";
+import { ProductEditor } from "@/components/admin/product-editor";
+import type { EditorData } from "@/components/admin/product-editor/context";
 import { ProductImport } from "@/components/admin/ProductImport";
 import {
   catalogPriceSuffix,
@@ -33,7 +46,7 @@ import {
   type ProductPriceRecord,
 } from "@/lib/pricing/prices";
 import { refreshProductPrices } from "@/lib/pricing/prices-server";
-import { ProductPricesTable, type ProductPriceProduct } from "@/components/admin/ProductPricesTable";
+import { ProductPricesTable, type MissingInfo, type ProductPriceProduct } from "@/components/admin/ProductPricesTable";
 import { getOrderRepository, type OrderPage, type StoredOrder } from "@/lib/orders";
 import { displayStatusLabel, type OrderFlow } from "@/lib/order-status";
 import { OrderStatusActions } from "@/components/admin/OrderStatusActions";
@@ -46,6 +59,8 @@ import { getStockView } from "@/lib/inventory/stock-view";
 import { BranchStockManager } from "@/components/admin/BranchStockManager";
 import { getCampaignRepository } from "@/lib/campaigns";
 import { listCampaignSelections } from "@/lib/campaigns/products-server";
+import { membershipNote } from "@/lib/campaigns/selection-note";
+import { CAMPAIGN_STATUS_LABEL_TR, getCampaignStatus } from "@/lib/campaigns/service";
 import { AdminCampaigns } from "@/components/admin/AdminCampaigns";
 import { getFundaPointsAdminPage } from "@/lib/funda-points/service";
 import { FundaPointsNotReadyError } from "@/lib/funda-points/store";
@@ -930,6 +945,19 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
   const codeIds = new Set(catalogProducts.map((p) => p.id));
   const panelById = new Map(panelRead.list.map((p) => [p.id, p]));
   const editHref = (id: string) => `/admin?section=product-edit&id=${encodeURIComponent(id)}`;
+  // badges, ingredients, allergens and texts come with the catalog read, for the products off the site too
+  const extras = storefrontExtras();
+  const missingOf = (a: AdminProduct | undefined): MissingInfo[] => {
+    if (!a) return [];
+    const x = extras[a.id];
+    const gaps: Record<MissingInfo, boolean> = {
+      photo: a.imageId === null,
+      ingredients: !x?.ingredients,
+      allergens: (x?.allergens.status ?? "unknown") === "unknown",
+      description: !a.shortDescription && !x?.content?.longDescription,
+    };
+    return (Object.keys(gaps) as MissingInfo[]).filter((k) => gaps[k]);
+  };
 
   // plain data for the client table (see ZonesSection): one entry per product
   // with its single price, or with each of its sizes (D20)
@@ -954,16 +982,12 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
             )
           : [{ variantKey: "", size: null, catalogPrice: p.priceValue, oldPrice: p.oldPrice ?? null, stored: stored.get(`${p.id}|`) ?? null }],
       published: isCode ? !hidden.has(p.id) : true,
-      panel: isCode
-        ? null
-        : { status: panelById.get(p.id)?.status ?? "published", editHref: editHref(p.id), noImage: panelById.has(p.id) && panelById.get(p.id)!.imageId === null },
-      extrasHref: isCode && managementOpen ? editHref(p.id) : null,
+      panel: isCode ? null : { status: panelById.get(p.id)?.status ?? "published", editHref: editHref(p.id) },
+      missing: missingOf(panelById.get(p.id)),
       priceLock: null,
     };
   });
   // panel products not on the site (drafts, unpublished): listed with their form's prices
-  // (their badges come with the same catalog read)
-  const extras = storefrontExtras();
   const listedIds = new Set(listed.map((p) => p.id));
   for (const a of panelRead.list) {
     if (listedIds.has(a.id)) continue;
@@ -985,8 +1009,8 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
         stored: stored.get(`${a.id}|${s.key}`) ?? null,
       })),
       published: a.status === "published",
-      panel: { status: a.status, editHref: editHref(a.id), noImage: a.imageId === null },
-      extrasHref: null,
+      panel: { status: a.status, editHref: editHref(a.id) },
+      missing: missingOf(a),
       priceLock: "Fiyatlar ürün formunda (Düzenle).",
     });
   }
@@ -996,7 +1020,8 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
   return (
     <>
       <PageIntro>
-        Ürünlerin fiyatları, boyutları ve sitedeki yayın durumu. <strong>“Yayında” işaretli ürün</strong> katalogda, kategori
+        Ürünlerin fiyatları, boyutları ve sitedeki yayın durumu. Bir ürünün açıklaması, içindekileri, alerjenleri, görselleri, rozetleri,
+        seçenekleri ve arama metinleri <strong>Düzenle</strong> ile açılan sekmelerde değişir. <strong>“Yayında” işaretli ürün</strong> katalogda, kategori
         sayfalarında, aramada ve ana sayfada görünür; işaret kaldırılınca bu listelerden çıkar ve yeni teklif ile siparişte kabul
         edilmez (verilmiş siparişler değişmez). Tekrar işaretlenince yayın koşullarını sağlıyorsa yeniden görünür. Bu ayar ürünün bütün
         şubelerdeki genel durumudur; şube stokları (aktif/pasif) “Şube Stokları”ndan ayrı yönetilir. Kaydedilen fiyat katalogda, ürün
@@ -1035,15 +1060,34 @@ async function PricesSection({ scope }: { scope: AdminScope }) {
 
 /* -------------------------------------------------------------------------- */
 
-/** what the product form needs from the catalog: categories with their sizes, branch names */
-function productFormOptions() {
-  const categories: ProductFormCategory[] = catalogCategoriesData.map((c) => {
-    const kind = variantKindFor(c.slug);
-    const group = mainCategory(subCategory(c.slug)?.mainId ?? "")?.label ?? "";
-    return { slug: c.slug, name: c.name, group, sizes: kind === "none" ? [] : SIZE_OPTIONS[kind] };
-  });
+/** What the product editor needs besides the product: labels, campaigns, branch names, the names of the other products on the site. */
+async function editorExtras(productId: string | null): Promise<{ tags: Awaited<ReturnType<typeof listTags>>; data: EditorData }> {
+  const [tags, campaigns, chosen] = await Promise.all([
+    listTags(),
+    getCampaignRepository().list(),
+    listCampaignSelections(),
+    refreshCatalog({ maxAgeMs: CATALOG_DISPLAY_MAX_AGE_MS }),
+  ]);
   const branchNames = new Map(listBranches().map((b) => [b.id, b.name.replace("Funda 1959 ", "")]));
-  return { categories, branches: BRANCH_IDS.map((id) => ({ id, name: branchNames.get(id) ?? id })) };
+  const hidden = new Set(hiddenProductIds());
+  return {
+    tags,
+    data: {
+      branches: BRANCH_IDS.map((id) => ({ id, name: branchNames.get(id) ?? id })),
+      campaigns: campaigns.map((c) => {
+        const status = getCampaignStatus(c);
+        return {
+          id: c.id,
+          title: c.title,
+          status: CAMPAIGN_STATUS_LABEL_TR[status],
+          running: status === "ACTIVE",
+          note: membershipNote(c.seedKey),
+          chosen: chosen.byCampaign[c.id]?.length ?? 0,
+        };
+      }),
+      otherNames: allCatalogProducts().filter((p) => p.id !== productId && !hidden.has(p.id)).map((p) => p.name),
+    },
+  };
 }
 
 function BackToProducts() {
@@ -1056,34 +1100,23 @@ function BackToProducts() {
   );
 }
 
+function ProductNotice({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="mb-4 rounded-md border border-neutral-900 bg-neutral-50 px-3 py-2 text-[12.5px] font-medium text-neutral-900">
+      {children}
+    </p>
+  );
+}
+
 /**
- * "Ürün Ekle" (D45, D46) — Merkez only (section access), test data only. Before
- * the form is shown the product store is asked once: if migration 0013 isn't
- * applied (or nothing can be stored here) the screen says so and the save
- * buttons stay off — no saved / published message without the database.
+ * "Ürün Ekle" (D45, D46) — Merkez only (section access), test data only. The
+ * same editor as "Düzenle". Where nothing can be stored the screen says so
+ * instead of opening a form that can't be saved.
  */
 async function ProductNewSection({ scope }: { scope: AdminScope }) {
-  const open = isProductManagementOpen();
-  let notice: string | null = null;
-  if (!open) {
-    notice = PRODUCTS_CLOSED;
-  } else {
-    try {
-      await listProducts(scope);
-    } catch (err) {
-      if (err instanceof ProductNotReadyError) {
-        notice = "Kayıt yapılamaz: ürün tabloları bu veritabanında henüz kurulmadı (migration 0013 uygulanmadı). Form doldurulabilir ve görsel önizlenebilir, ama hiçbir şey kaydedilmez.";
-      } else if (err instanceof ProductStoreUnavailableError) {
-        notice = "Kayıt yapılamaz: bu ortamda veritabanı bağlantısı yok.";
-      } else {
-        console.error("[admin] product store check failed", (err as Error).message);
-        notice = "Kayıt servisine şu an ulaşılamıyor; kaydetmeyi deneyebilirsiniz, sunucu sonucu bildirir.";
-      }
-    }
-  }
-  const canSave = open && (notice === null || notice.startsWith("Kayıt servisine"));
-  const options = productFormOptions();
-
+  const read = isProductManagementOpen()
+    ? await Promise.all([editorSupport(scope), editorExtras(null)]).catch((err: unknown) => `Yeni ürün eklenemiyor: ${productStoreProblem(err)}.`)
+    : PRODUCTS_CLOSED;
   return (
     <>
       <BackToProducts />
@@ -1092,85 +1125,33 @@ async function ProductNewSection({ scope }: { scope: AdminScope }) {
         arama ve siparişte mevcut ürünler gibi kullanılır. Teslim tarihi ve saati şubedeki aktif/pasif stok durumuna göre belirlenir; hazırlık
         süresi girilmez. Açıklama ve görsel isteğe bağlıdır; görseli olmayan ürünün yerinde sitede Funda logosu görünür.
       </PageIntro>
-      {notice && (
-        <p role="alert" className="mb-4 rounded-md border border-neutral-900 bg-neutral-50 px-3 py-2 text-[12.5px] font-medium text-neutral-900">
-          {notice}
-        </p>
-      )}
-      <ProductForm categories={options.categories} branches={options.branches} canSave={canSave} notice={canSave ? null : notice} />
+      {typeof read === "string" ? <ProductNotice>{read}</ProductNotice> : <ProductEditor initial={null} support={read[0]} {...read[1]} />}
     </>
   );
 }
 
 /**
- * "Ürün Düzenle" (D46, D48) — a product added in the panel (a draft from the
- * Excel import too): its fields and photo; publishing needs every required
- * field. Merkez only, test data only. The 18 code products are not edited here.
+ * "Ürün Düzenle" (D46, D48) — everything the customer sees of one product, on
+ * seven tabs (components/admin/product-editor). Merkez only, test data only.
  */
 async function ProductEditSection({ scope, id }: { scope: AdminScope; id: string | undefined }) {
-  // one of the products in the code: only its badges, ingredients, allergens and labels are edited here (0018)
-  const codeProduct = id ? catalogProducts.find((p) => p.id === id) : undefined;
-  if (codeProduct) {
-    const open = isProductManagementOpen();
-    return (
-      <>
-        <BackToProducts />
-        <PageIntro>
-          {codeProduct.name} · {codeProduct.categoryName}. Bu üründe yalnızca rozetler, içindekiler, alerjen bilgileri, ürün kodu ve etiketler
-          düzenlenir; adı, fiyatı, görseli ve stoğu değişmez.
-        </PageIntro>
-        {!open && (
-          <p role="alert" className="mb-4 rounded-md border border-neutral-900 bg-neutral-50 px-3 py-2 text-[12.5px] font-medium text-neutral-900">
-            {PRODUCTS_CLOSED}
-          </p>
-        )}
-        <div className="space-y-5">
-          <ProductLabels
-            productId={codeProduct.id}
-            productName={codeProduct.name}
-            description={codeProduct.shortDescription}
-            imageUrl={codeProduct.image?.startsWith("/") ? codeProduct.image : null}
-            canSave={open}
-          />
-        </div>
-      </>
-    );
-  }
-  let product: AdminProduct | null = null;
-  let notice: string | null = null;
-  if (!isProductManagementOpen()) {
-    notice = PRODUCTS_CLOSED;
-  } else {
-    try {
-      product = id ? await getProduct(scope, id) : null;
-      if (!product) notice = "Ürün bulunamadı.";
-    } catch (err) {
-      notice = `Ürün açılamadı: ${productStoreProblem(err)}.`;
-    }
-  }
-  const options = productFormOptions();
-
+  const read = isProductManagementOpen()
+    ? await Promise.all([readEditor(scope, id ?? ""), editorExtras(id ?? null)]).catch((err: unknown) => `Ürün açılamadı: ${productStoreProblem(err)}.`)
+    : PRODUCTS_CLOSED;
+  const product = typeof read === "string" ? null : read[0];
   return (
     <>
       <BackToProducts />
       <PageIntro>
-        Panelden eklenen ürünün bilgileri. Taslak sitede görünmez; görsel, fiyat ve her şubenin stok durumu girilince yayınlanabilir.
-        Yayındaki ürünün adresi değişmez. Sitede gösterilip gösterilmeyeceği Ürün Bilgisi listesindeki “Yayında” tikiyle de değişir.
+        Yalnızca değiştirdiğiniz alanlar kaydedilir; yayındaki üründe değişiklik birkaç saniye içinde siteye yansır. Yayındaki ürünün adresi
+        ve verilmiş siparişler bu ekrandan değişmez.
       </PageIntro>
-      {notice && (
-        <p role="alert" className="mb-4 rounded-md border border-neutral-900 bg-neutral-50 px-3 py-2 text-[12.5px] font-medium text-neutral-900">
-          {notice}
-        </p>
-      )}
-      {product && (
-        <ProductForm
-          key={`${product.id}@${product.version}`}
-          initial={product}
-          categories={options.categories}
-          branches={options.branches}
-          canSave
-          notice={null}
-        />
+      {typeof read === "string" ? (
+        <ProductNotice>{read}</ProductNotice>
+      ) : product ? (
+        <ProductEditor key={product.state.meta.id} initial={product.state} support={product.support} {...read[1]} />
+      ) : (
+        <ProductNotice>Ürün bulunamadı.</ProductNotice>
       )}
     </>
   );

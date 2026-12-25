@@ -13,7 +13,7 @@
 import { getCart, type CartItem } from "./cart";
 import { cartDeliveryPlan } from "./cart-fulfillment";
 import type { DeliveryContext } from "./availability/types";
-import { isDeliveryFeeReason, reasonMessage, type CartAvailabilityResult } from "./availability";
+import { isDeliveryFeeReason, isDeliveryTypeReason, reasonMessage, type CartAvailabilityResult } from "./availability";
 import { timeStillOpen } from "./delivery/context";
 
 export type DeliveryTime = { date: string; slotLabel: string };
@@ -95,6 +95,12 @@ export async function checkTimeFit(input: { line: NewLine; context: DeliveryCont
   // one order = one branch: a cart prepared by another branch is completed (or emptied) first
   if (atChosen.branchId && items.some((i) => i.branch != null && i.branch !== atChosen.branchId)) {
     return { kind: "error", message: "Sepetinizde başka bir şubeden ürün var. Önce mevcut siparişi tamamlayın ya da sepeti boşaltın." };
+  }
+  // a product handed over one way only (panel): this one, or one already in the cart
+  const wrongWay = atChosen.itemIssues.find((i) => isDeliveryTypeReason(i.reason));
+  if (wrongWay) {
+    const inCart = wrongWay.productId !== line.productId;
+    return { kind: "error", message: `${inCart ? `Sepetinizdeki ${wrongWay.productName}: ` : ""}${reasonMessage(wrongWay.reason)}` };
   }
   // the whole delivery is refused (no fee for the zone), or the branch doesn't carry this product at all
   const blocking = atChosen.itemIssues.find(
